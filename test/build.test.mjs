@@ -1,0 +1,147 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  mkdtempSync,
+  mkdirSync,
+  existsSync,
+  readFileSync,
+  readdirSync,
+  writeFileSync,
+  rmSync,
+  cpSync,
+} from 'node:fs'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { spawnSync } from 'node:child_process'
+import { JSDOM } from 'jsdom'
+import { analyze, buildSite } from '../lib/build.js'
+import { add, make } from '../lib/scaffold.js'
+
+const repo = fileURLToPath(new URL('../', import.meta.url))
+function directory(t) {
+  const root = mkdtempSync(join(tmpdir(), 'kiem-production-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  return root
+}
+function page(root, name, html) {
+  const path = join(root, 'src/pages', name)
+  mkdirSync(join(path, '..'), { recursive: true })
+  writeFileSync(path, html)
+}
+const text = (path) => readFileSync(path, 'utf8')
+const request = (url) => new Request('https://example.test' + url)
+
+test('create-kiem generates a buildable project and only the counter downloads a runtime', async (t) => {
+  const parent = directory(t)
+  const result = spawnSync(
+    process.execPath,
+    [join(repo, 'packages/create-kiem/index.mjs'), 'first-site', '--json'],
+    { encoding: 'utf8', cwd: parent },
+  )
+  assert.equal(result.status, 0, result.stderr + result.stdout)
+  const root = join(parent, 'first-site')
+  const dir = join(root, 'dist/client')
+  const reports = await buildSite(root)
+  assert.equal(reports.find((r) => r.path === '/guide').jsBytes, 0)
+  assert.doesNotMatch(text(join(dir, 'guide/index.html')), /<script|data-each|data-text/)
+  const home = reports.find((r) => r.path === '/')
+  assert.deepEqual(home.clientSources, ['src/components/Counter.kiem'])
+  const ui = new JSDOM(text(join(dir, 'index.html')), { runScripts: 'outside-only' })
+  t.after(() => ui.window.close())
+  const doc = ui.window.document
+  const bundle = readFileSync(join(dir, doc.querySelector('script').src))
+  assert.equal(home.jsBytes, bundle.byteLength)
+  assert.ok(home.jsBytes > 0)
+  ui.window.eval(bundle.toString())
+  doc.dispatchEvent(new ui.window.Event('DOMContentLoaded'))
+  doc.querySelector('[data-on-click="count++"]').click()
+  assert.equal(doc.querySelector('output').textContent, '1')
+  assert.ok(!existsSync(join(root, 'dist/server')))
+})
+
+test('Node output is portable, keeps static data out of the server and renders request data safely', async (t) => {
+  const root = directory(t)
+  cpSync(join(repo, 'examples/node/src'), join(root, 'src'), { recursive: true })
+  await assert.rejects(buildSite(root), /kiem add node/)
+  add(root, ['node'])
+  page(root, 'index.page.ts', "export const load = () => ({unused: 'PRIVATE_BUILD_FIXTURE'})")
+  page(root, 'rsvp/[slug].kiem', '<p>{{ slug }}</p>')
+  page(
+    root,
+    'rsvp/[slug].page.ts',
+    `export const render = 'request'
+    export function load({params}: {params:{slug:string}}) {return {slug:params.slug}}`,
+  )
+  await buildSite(root)
+  const deploy = directory(t)
+  cpSync(join(root, 'dist'), deploy, { recursive: true })
+  const client = join(deploy, 'client')
+  assert.deepEqual(readdirSync(client), ['index.html'])
+  const entry = join(deploy, 'server/entry.mjs')
+  assert.doesNotMatch(text(entry), /PRIVATE_BUILD_FIXTURE/)
+  assert.doesNotMatch(text(join(client, 'index.html')), /PRIVATE_BUILD_FIXTURE|<script/)
+  const { createApp, handler } = await import(pathToFileURL(entry).href)
+  const app = createApp(client, handler)
+  const a = await app(request('/hello?name=Eli%26an'))
+  assert.match(a.headers.get('cache-control'), /no-store/)
+  assert.match(await a.text(), /Hello, Eli&amp;an!/)
+  const b = await app(request('/hello?name=%3Cimg%3E'))
+  assert.match(await b.text(), /Hello, &lt;img&gt;!/)
+  assert.match(await (await app(request('/rsvp/gent'))).text(), /<p>gent<\/p>/)
+  assert.equal((await app(request('/server/entry.mjs'))).status, 404)
+  assert.equal((await app(request('/src/pages/hello.page.ts'))).status, 404)
+  assert.equal((await app(request('/'))).status, 200)
+})
+
+test('static paths, optional Markdown and safe replacement of previous output', async (t) => {
+  const root = directory(t)
+  make(root, 'page', 'blog/[slug]')
+  page(root, 'about.md', '# About Kiem')
+  await assert.rejects(buildSite(root), /kiem add markdown/)
+  add(root, ['markdown', 'node'])
+  const result = await buildSite(root)
+  assert.deepEqual(result.map((r) => r.path).sort(), ['/about', '/blog/hello'])
+  assert.deepEqual(readdirSync(join(root, 'dist/client')).sort(), ['about', 'blog'])
+  assert.ok(!existsSync(join(root, 'dist/server.mjs')))
+  const post = join(root, 'dist/client/blog/hello/index.html')
+  const before = text(post)
+  assert.match(before, /<h1>hello<\/h1>/)
+  page(root, 'blog/[slug].page.ts', `export const paths = () => [{slug:'../x'}]`)
+  await assert.rejects(buildSite(root), /invalid or missing/)
+  assert.equal(text(post), before)
+  page(
+    root,
+    'blog/[slug].page.ts',
+    `export const paths = () => [{slug:'two'}]
+    export const load=()=>({ title:'Next' })`,
+  )
+  await buildSite(root)
+  assert.ok(!existsSync(post))
+  assert.match(text(join(root, 'dist/client/blog/two/index.html')), /<h1>Next<\/h1>/)
+})
+
+test('unknown scripts fail closed and user-owned output stays intact', async (t) => {
+  const root = directory(t)
+  page(root, 'index.html', '<main>Static</main><script src="https://example.org/a.js"></script>')
+  assert.equal((await analyze(root))[0].unmeasuredScripts, true)
+  const output = join(root, 'dist')
+  mkdirSync(output)
+  writeFileSync(join(output, 'data.txt'), 'saved')
+  await assert.rejects(buildSite(root), /unrelated dist/)
+  assert.equal(text(join(output, 'data.txt')), 'saved')
+})
+
+test('only emits the runtime when a conditional component actually rendered', async (t) => {
+  const root = directory(t)
+  make(root, 'component', 'Box')
+  writeFileSync(
+    join(root, 'src/components/Box.kiem'),
+    `<div data-state='{"n":1}'><span data-value="n">1</span></div>`,
+  )
+  page(root, 'index.kiem', '<Box data-if="visible" />')
+  page(root, 'index.page.ts', 'export const load=()=>({ visible:false })')
+  const [route] = await buildSite(root)
+  assert.equal(route.jsBytes, 0)
+  assert.ok(!existsSync(join(root, 'dist/client/_kiem')))
+})

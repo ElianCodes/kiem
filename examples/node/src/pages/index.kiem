@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Kiem · Two ways to render</title>
+  </head>
+  <body>
+    <main>
+      <h1>This page is static.</h1>
+      <p>Submit the form to render a greeting on Node. Both pages work without JavaScript.</p>
+      <form method="get" action="/hello">
+        <label for="name">Your name</label>
+        <input id="name" name="name" autocomplete="given-name" maxlength="60" required>
+        <button>Say hello</button>
+      </form>
+    </main>
+  </body>
+</html>

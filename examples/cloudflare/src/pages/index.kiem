@@ -1,0 +1,8 @@
+<Frame mode="Static">
+  <h1 class="text-4xl font-semibold tracking-tight">What should we grow?</h1>
+  <form class="mt-8 grid gap-3" action="/plant" method="get">
+    <label for="seed">Name a seed</label>
+    <input id="seed" name="seed" class="rounded-xl bg-white px-4 py-3 text-pine" placeholder="Basil" maxlength="40" required>
+    <button class="cursor-pointer rounded-xl bg-pear p-3 font-semibold hover:bg-white">Plant it →</button>
+  </form>
+</Frame>

@@ -1,0 +1,151 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtemp, mkdir, writeFile, rm, symlink } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { get } from 'node:http'
+import { PassThrough } from 'node:stream'
+import { text } from 'node:stream/consumers'
+import { createApp, createNodeServer, serve } from '../lib/http.js'
+
+const request = (path, method = 'GET') => new Request('http://localhost' + path, { method })
+const noRoute = async () => undefined
+
+async function fixture(t) {
+  const dir = await mkdtemp(join(tmpdir(), 'kiem-http-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const root = join(dir, 'public')
+  await mkdir(join(root, 'guide'), { recursive: true })
+  await writeFile(join(root, 'index.html'), 'home')
+  await writeFile(join(root, 'guide', 'index.html'), 'guide')
+  await writeFile(join(root, 'hello world.css'), 'body {}')
+  return root
+}
+
+test('serves index files and assets with MIME type and HEAD metadata', async (t) => {
+  const app = createApp(await fixture(t), noRoute)
+  assert.equal(await (await app(request('/'))).text(), 'home')
+  for (const path of ['/guide', '/guide/', '/guide?x=1']) {
+    assert.equal(await (await app(request(path))).text(), 'guide')
+  }
+  const response = await app(request('/hello%20world.css'))
+  assert.match(response.headers.get('content-type'), /^text\/css/)
+  assert.equal(await response.text(), 'body {}')
+  const head = await app(request('/guide', 'HEAD'))
+  assert.equal(head.status, 200)
+  assert.equal(head.body, null)
+  assert.equal(head.headers.get('content-length'), '5')
+})
+
+test('prioritizes the request handler, preserving status, headers and query strings', async (t) => {
+  const app = createApp(
+    await fixture(t),
+    async (req) =>
+      new Response(new URL(req.url).search, {
+        status: 201,
+        headers: { 'x-kiem': 'server' },
+      }),
+  )
+  const res = await app(request('/?preview=yes'))
+  assert.equal(res.status, 201)
+  assert.equal(res.headers.get('x-kiem'), 'server')
+  assert.equal(await res.text(), '?preview=yes')
+  assert.equal((await app(request('/', 'HEAD'))).body, null)
+  const rejected = await app(request('/', 'POST'))
+  assert.equal(rejected.status, 405)
+  assert.equal(rejected.headers.get('allow'), 'GET, HEAD')
+})
+
+test('handler failures do not expose internal messages', async (t) => {
+  const app = createApp(await fixture(t), async () => {
+    throw new Error('private data')
+  })
+  const res = await app(request('/'))
+  assert.equal(res.status, 500)
+  assert.equal(await res.text(), 'Internal Server Error')
+})
+
+test('keeps malformed and out-of-root requests away from private files', async (t) => {
+  const root = await fixture(t)
+  const app = createApp(root, noRoute)
+  await writeFile(join(root, '..', 'private.txt'), 'private data')
+  await writeFile(join(root, '.secret'), 'private data')
+  for (const path of ['/unknown', '/.secret', '/%2e%2e%2fprivate.txt', '/..%5cprivate.txt', '/%00', '/%']) {
+    assert.equal((await app(request(path))).status, 404, path)
+  }
+  if (process.platform !== 'win32') {
+    await symlink('../private.txt', join(root, 'file.txt'))
+    await mkdir(join(root, 'nested'))
+    await symlink('../../private.txt', join(root, 'nested', 'index.html'))
+    assert.equal((await app(request('/file.txt'))).status, 404)
+    assert.equal((await app(request('/nested'))).status, 404)
+  }
+})
+
+test('Node request adapter forwards safe headers, uses the socket origin and streams output', async (t) => {
+  const server = createNodeServer(await fixture(t), async (req) => {
+    if (new URL(req.url).pathname !== '/now') return undefined
+    const body = [req.url, req.headers.get('host'), req.headers.get('x-demo')].join(' ')
+    return new Response(body, {
+      status: 201,
+      headers: [
+        ['set-cookie', 'a=1'],
+        ['set-cookie', 'b=2'],
+      ],
+    })
+  })
+  async function send(url, method = 'GET') {
+    const req = {
+      url,
+      method,
+      socket: { localAddress: '127.0.0.1', localPort: 4321 },
+      headers: { host: 'spoofed.invalid', 'x-demo': 'works' },
+    }
+    const res = new PassThrough()
+    let status, headers
+    res.writeHead = (code, values) => {
+      status = code
+      headers = values
+      return res
+    }
+    server.emit('request', req, res)
+    const body = await text(res)
+    return { status, headers, body }
+  }
+  const result = await send('/now?t=5')
+  assert.equal(result.body, 'http://127.0.0.1:4321/now?t=5 127.0.0.1:4321 works')
+  assert.equal(result.status, 201)
+  assert.deepEqual(result.headers['set-cookie'], ['a=1', 'b=2'])
+  assert.equal((await send('/')).body, 'home')
+  assert.equal((await send('/guide', 'HEAD')).body, '')
+  assert.equal((await send('/now', 'TRACE')).status, 405)
+  assert.equal((await send('//spoofed.invalid/path')).status, 400)
+  assert.equal((await send('/%2e%2e/private.txt')).status, 400)
+})
+
+test('Node server uses the bound address and rejects conflicts', async (t) => {
+  const root = await fixture(t)
+  let server
+  try {
+    server = await serve(root, async (req) => new Response(req.url + ' ' + req.headers.get('x-demo')), 0)
+  } catch (error) {
+    if (error.code === 'EPERM' || error.code === 'EACCES') return t.skip('Loopback sockets unavailable')
+    throw error
+  }
+  t.after(() => server.close())
+  const { port } = server.address()
+  const origin = 'http://127.0.0.1:' + port
+  const body = await new Promise((resolve, reject) => {
+    get(origin + '/?ok', { headers: { Host: 'spoofed.invalid', 'x-demo': 'works' } }, (res) => {
+      let text = ''
+      res
+        .setEncoding('utf8')
+        .on('data', (chunk) => {
+          text += chunk
+        })
+        .on('end', () => resolve(text))
+    }).on('error', reject)
+  })
+  assert.equal(body, origin + '/?ok works')
+  await assert.rejects(serve(root, noRoute, port), { code: 'EADDRINUSE' })
+})

@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Getting started · Kiem</title>
+    <meta name="description" content="Make a Kiem page, add a component and inspect your build.">
+    <link rel="icon" href="/mark.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/style.css">
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="frame masthead">
+      <a class="brand" href="/"><img src="/kiem.svg" width="121" height="32" alt="Kiem"></a>
+      <span class="version">0.0.1-alpha</span>
+      <nav aria-label="Main">
+        <a href="/">Home</a>
+        <a aria-current="page" href="/guide/">Guide</a>
+      </nav>
+    </header>
+
+    <main class="frame guide" id="main">
+      <h1>Getting <em>started.</em></h1>
+      <p>This guide is a static page. Kiem renders the command list at build time and sends the browser zero JavaScript.</p>
+
+      <section>
+        <h2>Make a page</h2>
+        <p>To run <code>kiem make page hello</code> with your local installation, use the command below. Open <code>src/pages/hello.kiem</code> and give the page a heading.</p>
+        <pre><code>npm run kiem -- make page hello</code></pre>
+        <pre><code>&lt;h1&gt;Hello, world!&lt;/h1&gt;</code></pre>
+        <p>Start <code>npm run dev</code> and visit <code>/hello</code>. Plain HTML works from the first line.</p>
+      </section>
+
+      <section>
+        <h2>Add a little state</h2>
+        <p>Insert the following tag below your heading. Kiem finds <code>src/components/Counter.kiem</code> by name.</p>
+        <pre><code>&lt;Counter /&gt;</code></pre>
+        <p>Click <strong>Add one</strong> in your browser. The button changes the value defined in <code>data-state</code>. Try adding a second counter to the page. Each instance keeps its own count.</p>
+      </section>
+
+      <section>
+        <h2>See what ships</h2>
+        <p>Compare the <a href="/">home page</a> with this guide. They share the footer, but only the home page uses a counter.</p>
+        <pre><code>kiem why / --js
+kiem why /guide --js</code></pre>
+      </section>
+
+      <section>
+        <h2>Command reference</h2>
+        <p>To change this list, edit <code>src/pages/guide.page.ts</code>. Its <code>load()</code> function supplies the rows below.</p>
+        <dl>
+          <div data-each="entry of commands">
+            <dt><code data-text="entry.command"></code></dt>
+            <dd data-text="entry.description"></dd>
+          </div>
+        </dl>
+      </section>
+    </main>
+
+    <SiteFooter />
+  </body>
+</html>

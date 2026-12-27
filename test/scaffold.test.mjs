@@ -1,0 +1,119 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
+import { join, resolve } from 'node:path'
+import { tmpdir } from 'node:os'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { add, create, make, readConfig } from '../lib/scaffold.js'
+
+function scratch(t) {
+  const dir = mkdtempSync(join(tmpdir(), 'kiem-test-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  return dir
+}
+
+test('add validates all features, merges settings and is idempotent', (t) => {
+  const root = scratch(t)
+  const path = join(root, 'kiem.config.json')
+  assert.deepEqual(readConfig(root), { node: false, markdown: false, cloudflare: false, tailwind: false })
+  assert.deepEqual(add(root, ['markdown'], true).files, ['kiem.config.json'])
+  assert.throws(() => add(root, ['node', 'vue']), /Unknown feature/)
+  assert.deepEqual(readdirSync(root), [])
+  writeFileSync(path, '{"node":false,"mySettings":{"color":"green"}}')
+  assert.deepEqual(add(root, ['node', 'markdown', 'node']).added, ['node', 'markdown'])
+  assert.deepEqual(readConfig(root), { node: true, markdown: true, cloudflare: false, tailwind: false })
+  assert.equal(JSON.parse(readFileSync(path)).mySettings.color, 'green')
+  assert.deepEqual(add(root, ['node', 'markdown']).files, [])
+})
+
+test('add refuses to overwrite a malformed config', (t) => {
+  const root = scratch(t)
+  const path = join(root, 'kiem.config.json')
+  for (const text of ['{"node":"true"}', '[1]', 'null', '{']) {
+    writeFileSync(path, text)
+    assert.throws(() => add(root, ['markdown']), /kiem.config.json/)
+    assert.equal(readFileSync(path, 'utf8'), text)
+  }
+})
+
+test('make generates pages, components and loader modules without overwriting existing files', (t) => {
+  const root = scratch(t)
+  assert.deepEqual(make(root, 'page', 'hello', true).files, ['src/pages/hello.kiem'])
+  assert.deepEqual(readdirSync(root), [])
+  make(root, 'page', 'hello')
+  make(root, 'loader', 'hello')
+  make(root, 'component', 'GuestList')
+  const read = (file) => readFileSync(join(root, 'src', file), 'utf8')
+  assert.match(read('pages/hello.kiem'), /<h1>Hello<\/h1>/)
+  assert.match(read('pages/hello.page.ts'), /export function load/)
+  assert.match(read('components/GuestList.kiem'), /<slot \/>/)
+  writeFileSync(join(root, 'src/pages/hello.kiem'), 'my version')
+  assert.throws(() => make(root, 'page', 'hello'), /already exists/)
+  assert.equal(read('pages/hello.kiem'), 'my version')
+  writeFileSync(join(root, 'src/pages/home.html'), '<p>Home</p>')
+  writeFileSync(join(root, 'src/pages/home.page.mjs'), 'export function load() {}')
+  assert.throws(() => make(root, 'page', 'home'), /already exists/)
+  assert.throws(() => make(root, 'loader', 'home'), /already exists/)
+  assert.throws(() => make(root, 'component', 'my-component'), /PascalCase/)
+  assert.throws(() => make(root, 'widget', 'Card'), /Unknown generator/)
+})
+
+test('dynamic pages get a matching paths() and typed loader', async (t) => {
+  const root = scratch(t)
+  const result = make(root, 'page', 'blog/[slug]')
+  assert.deepEqual(result.files, ['src/pages/blog/[slug].kiem', 'src/pages/blog/[slug].page.ts'])
+  const loader = await import(pathToFileURL(join(root, result.files[1])).href)
+  const [params] = loader.paths()
+  assert.deepEqual(params, { slug: 'hello' })
+  assert.deepEqual(loader.load({ params }), { title: 'hello' })
+})
+
+test('create copies the starter and links the framework checkout', (t) => {
+  const root = scratch(t)
+  const preview = create(root, 'my-site', true)
+  assert.deepEqual(readdirSync(root), [])
+  const created = create(root, 'my-site')
+  assert.deepEqual(preview.files, created.files)
+  const project = join(root, 'my-site')
+  assert.deepEqual(readdirSync(project).sort(), ['.gitignore', 'package.json', 'public', 'src'])
+  const pkg = JSON.parse(readFileSync(join(project, 'package.json')))
+  assert.deepEqual(pkg.scripts, {
+    dev: 'kiem dev',
+    build: 'kiem build',
+    check: 'kiem check',
+    preview: 'kiem preview',
+    kiem: 'kiem',
+  })
+  assert.match(pkg.devDependencies.kiem, /^file:/)
+  assert.equal(
+    resolve(realpathSync(project), pkg.devDependencies.kiem.slice(5)),
+    resolve(fileURLToPath(new URL('../', import.meta.url))),
+  )
+  assert.ok(created.files.includes('my-site/src/pages/index.kiem'))
+  assert.ok(created.files.includes('my-site/public/style.css'))
+  assert.throws(() => create(root, 'my-site'), /already exists/)
+})
+
+test('generators reject traversal, symlinks and dangling links', (t) => {
+  const root = scratch(t)
+  const target = scratch(t)
+  for (const name of ['../escape', '/absolute', 'foo/../test', 'foo\\bar', '.', '..', 'a//file']) {
+    assert.throws(() => make(root, 'page', name))
+    assert.throws(() => create(root, name))
+  }
+  symlinkSync(target, join(root, 'src'), 'dir')
+  symlinkSync(join(target, 'config.json'), join(root, 'kiem.config.json'))
+  symlinkSync(target, join(root, 'my-site'), 'dir')
+  assert.throws(() => make(root, 'page', 'hello'), /symlink/)
+  assert.throws(() => add(root, ['node']), /symlink/)
+  assert.throws(() => create(root, 'my-site'), /symlink/)
+  assert.deepEqual(readdirSync(target), [])
+})

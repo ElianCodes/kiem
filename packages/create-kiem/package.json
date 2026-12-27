@@ -1,0 +1,11 @@
+{
+  "name": "create-kiem",
+  "version": "0.0.1-alpha",
+  "private": true,
+  "description": "Create a Kiem project with a static guide and a native interactive component.",
+  "type": "module",
+  "bin": { "create-kiem": "index.mjs" },
+  "engines": { "node": ">=22.18.0" },
+  "dependencies": { "kiem": "file:../.." },
+  "files": ["index.mjs"]
+}

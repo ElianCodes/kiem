@@ -1,0 +1,5 @@
+<Frame mode="Cloudflare Worker">
+  <h1 class="text-4xl font-semibold tracking-tight break-words">{{ seed }} is in the ground.</h1>
+  <p class="mt-4">Rendered at <time datetime="{{ now }}">{{ now }}</time></p>
+  <a class="mt-8 inline-block rounded-xl bg-pear px-5 py-3 font-semibold text-pine hover:bg-white" href="/">Plant another seed</a>
+</Frame>

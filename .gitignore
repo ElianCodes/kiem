@@ -1,0 +1,8 @@
+node_modules/
+lib/
+dist/
+.kiem/
+.env*
+.DS_Store
+*.tgz
+*.log

@@ -1,0 +1,6 @@
+<main class="grid min-h-screen place-items-center bg-paper p-6 text-pine">
+  <article class="w-full max-w-lg rounded-3xl bg-pine p-8 text-paper sm:p-12">
+    <p class="mb-12 text-sm font-bold tracking-widest text-pear uppercase">Kiem / {{ props.mode }}</p>
+    <slot />
+  </article>
+</main>

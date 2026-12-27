@@ -1,0 +1,94 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { pathToFileURL } from 'node:url'
+import { buildSite } from '../lib/build.js'
+import { add } from '../lib/scaffold.js'
+
+function project(t) {
+  const root = mkdtempSync(join(tmpdir(), 'kiem-worker-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const dist = join(root, 'dist')
+  const pages = join(root, 'src/pages')
+  mkdirSync(pages, { recursive: true })
+  writeFileSync(join(root, 'package.json'), JSON.stringify({ name: '@Kiem/my_site' }))
+  writeFileSync(join(pages, 'index.kiem'), '<h1>Static</h1>')
+  add(root, ['cloudflare'])
+  return { root, pages, dist }
+}
+
+const config = (dist) => JSON.parse(readFileSync(join(dist, 'wrangler.jsonc'), 'utf8'))
+
+test('Cloudflare static sites need only an assets directory', async (t) => {
+  const { root, dist } = project(t)
+  await buildSite(root)
+  const wrangler = config(dist)
+  assert.equal(wrangler.name, 'kiem-my-site')
+  assert.equal(wrangler.main, undefined)
+  assert.deepEqual(wrangler.assets, { directory: './client' })
+  assert.ok(existsSync(join(dist, 'client/index.html')))
+  assert.ok(!existsSync(join(dist, 'worker.mjs')))
+  assert.ok(!existsSync(join(dist, 'server.mjs')))
+})
+
+test('Workers use Web APIs for request routes and fall back to ASSETS for static pages', async (t) => {
+  const { root, pages, dist } = project(t)
+  writeFileSync(join(pages, 'index.page.ts'), "export const load = () => ({ hidden: 'BUILD_ONLY_FIXTURE' })")
+  writeFileSync(join(pages, '[name].kiem'), '<p>{{ greeting }}</p>')
+  writeFileSync(
+    join(pages, '[name].page.ts'),
+    `
+    export const render = 'request'
+    export function load({ request, params }: { request: Request, params: { name: string } }) {
+      if (params.name === 'fail') throw new Error('confidential')
+      return { greeting: params.name + ' ' + new URL(request.url).searchParams.get('msg') }
+    }
+  `,
+  )
+  writeFileSync(join(pages, 'about.kiem'), '<h1>About</h1>')
+  await buildSite(root)
+  const wrangler = config(dist)
+  assert.equal(wrangler.main, './worker.mjs')
+  assert.deepEqual(wrangler.assets, { directory: './client', binding: 'ASSETS' })
+  assert.ok(!existsSync(join(dist, 'server.mjs')))
+  assert.ok(!existsSync(join(dist, 'client/worker.mjs')))
+  const file = join(dist, wrangler.main)
+  assert.doesNotMatch(readFileSync(file, 'utf8'), /node:(fs|http)|BUILD_ONLY_FIXTURE/)
+  const { default: worker } = await import(pathToFileURL(file).href)
+  const env = {
+    ASSETS: {
+      fetch: (req) =>
+        new URL(req.url).pathname === '/about'
+          ? new Response('asset')
+          : new Response('missing', { status: 404 }),
+    },
+  }
+  const get = (path, method = 'GET') => worker.fetch(new Request('https://kiem.test' + path, { method }), env)
+  const hello = await get('/Gent?msg=%3Chello%3E')
+  assert.equal(hello.status, 200)
+  assert.match(hello.headers.get('cache-control'), /no-store/)
+  assert.match(await hello.text(), /<p>Gent &lt;hello&gt;<\/p>/)
+  assert.equal((await get('/Gent', 'HEAD')).body, null)
+  assert.equal((await get('/Gent', 'POST')).status, 405)
+  assert.equal((await get('/%ZZ')).status, 400)
+  assert.equal(await (await get('/about')).text(), 'asset')
+  assert.equal((await get('/missing/data')).status, 404)
+  const failure = await get('/fail')
+  assert.equal(failure.status, 500)
+  assert.doesNotMatch(await failure.text(), /confidential/)
+})
+
+test('Cloudflare rejects Node-only dependencies in a request loader', async (t) => {
+  const { root, pages } = project(t)
+  writeFileSync(
+    join(pages, 'index.page.ts'),
+    `
+    import { readFileSync } from 'node:fs'
+    export const render = 'request'
+    export const load = () => ({ title: readFileSync('title.txt', 'utf8') })
+  `,
+  )
+  await assert.rejects(buildSite(root), /node:fs|Web APIs|Node module/)
+})

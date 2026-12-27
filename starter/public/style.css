@@ -1,0 +1,166 @@
+:root {
+  --ink: #143d30;
+  --lime: #c5f47e;
+  --muted: #50665d;
+  --line: #d3ddd4;
+  --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  color: var(--ink);
+  background: #f9faf5;
+  font: 100%/1.6 "Helvetica Neue", Helvetica, Arial, sans-serif;
+}
+
+* { box-sizing: border-box }
+body, h1, h2, p, pre, dl, dd { margin: 0 }
+a { color: inherit; text-underline-offset: .25em }
+a:hover { text-decoration-thickness: .14em }
+a, button { -webkit-tap-highlight-color: transparent }
+:focus-visible { outline: 3px solid #347ccd; outline-offset: 4px }
+.frame { width: min(1120px, 88%); margin-inline: auto }
+.skip { position: absolute; left: 1rem; top: -6rem; padding: 1rem; background: white }
+.skip:focus { top: 1rem }
+
+.masthead, .brand, nav, .action, .footer {
+  display: flex;
+  align-items: center;
+}
+.masthead { padding-block: 1.5rem; border-bottom: 1px solid var(--line); gap: .9rem }
+.masthead a, .action, .footer a { text-decoration: none }
+.brand { gap: .55rem; font-size: 1.75rem; font-weight: 700; line-height: 1; letter-spacing: -.06em }
+.version { font: .74rem var(--mono); color: var(--muted); padding-top: .25rem }
+nav { margin-left: auto; gap: clamp(1.25rem, 3vw, 2.5rem); font-size: .94rem }
+nav a { position: relative; font-weight: 500; display: block; padding-block: .4rem }
+nav a[aria-current]::before {
+  content: "";
+  position: absolute;
+  width: .38rem;
+  height: .38rem;
+  left: -.72rem;
+  top: calc(50% - .19rem);
+  border-radius: 50%;
+  background: #418047;
+}
+nav a:hover, .footer a:hover { text-decoration: underline }
+
+.hero {
+  display: grid;
+  grid-template-columns: 1.52fr 1fr;
+  gap: 1.5rem;
+  align-items: center;
+  padding-block: clamp(3rem, 5vw, 5rem);
+}
+.sprout { width: 100%; height: auto }
+h1 { font-size: clamp(3rem, 6.05vw, 4.9rem); line-height: 1.02; letter-spacing: -.067em; font-weight: 600 }
+h1 em { font-family: Georgia, "Times New Roman", serif; letter-spacing: -.06em; font-weight: 400; color: #357455 }
+p { color: var(--muted) }
+.hero p, .guide > p { margin-block: 1.45rem; font-size: 1.125rem; max-width: 29rem }
+code { font: .88em/1.55 var(--mono); overflow-wrap: anywhere }
+p code { color: var(--ink); background: #e9eee5; border-radius: .25rem; padding: .15em .3em }
+.action, .counter button {
+  font: inherit;
+  font-size: .95rem;
+  font-weight: 500;
+  background: var(--ink);
+  color: white;
+  border: 0;
+  border-radius: .55rem;
+  padding: .72rem 1.2rem;
+  cursor: pointer;
+}
+.action { width: fit-content; gap: 1.3rem }
+.action span { color: var(--lime); font-size: 1.4em; line-height: 1 }
+.action:hover, .counter button:hover { background: #245c47 }
+
+.demo {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(16rem, 2fr);
+  border-radius: 1.15rem;
+  overflow: hidden;
+  border: 1px solid var(--ink);
+}
+.source, .guide pre { color: #f2f7f2; background: #102e25 }
+.demo h2 {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  padding: .95rem 1.8rem;
+  font: .82rem/1.45 var(--mono);
+  border-bottom: 1px solid #ffffff25;
+}
+.source h2 span { color: var(--lime); font-weight: bold }
+pre { padding: 1.9rem 1.8rem; overflow-x: auto }
+pre:focus-visible { outline-offset: -4px }
+pre code { font-size: clamp(.78rem, 1.18vw, .93rem); line-height: 1.85 }
+pre b { color: #a4d3e2; font-weight: 400 }
+pre i { color: var(--lime); font-style: normal }
+.preview {
+  display: flex;
+  flex-direction: column;
+  background: radial-gradient(#163d3024 .8px, transparent .9px) 0 0/14px 14px, #e6f1dc;
+}
+.preview h2 { border-color: #143d3026; background: #e6f1dc }
+.preview h2::before { content: ""; background: #347845; height: .5rem; width: .5rem; border-radius: 50% }
+.counter {
+  display: grid;
+  grid-template-columns: auto auto;
+  place-content: center;
+  gap: 1.25rem .55rem;
+  padding: 1.5rem;
+  flex: 1;
+}
+.counter output {
+  grid-column: 1 / -1;
+  text-align: center;
+  font: 500 4.5rem/.95 var(--mono);
+  letter-spacing: -.07em;
+}
+.counter button { padding: .55rem 1rem; min-height: 44px }
+.counter button:last-child { color: var(--ink); background: #f9faf5; border: 1px solid #aebfae }
+.counter button:last-child:hover { background: white; border-color: var(--ink) }
+.hint { margin-top: 1rem; font-size: .93rem }
+.footer {
+  justify-content: space-between;
+  margin-top: clamp(3rem, 6vw, 5.5rem);
+  padding-block: 1.7rem;
+  border-top: 1px solid var(--line);
+  font-size: .875rem;
+  color: var(--muted);
+}
+
+.guide { max-width: 46rem; margin-top: clamp(3rem, 6vw, 5.5rem) }
+.guide > p { max-width: 38rem }
+.guide section { padding-top: 2rem; margin-top: 2.5rem; border-top: 1px solid var(--line) }
+.guide h2 { font-size: 1.65rem; line-height: 1.2; letter-spacing: -.035em }
+.guide p { margin-top: 1rem; font-size: 1.0625rem }
+.guide pre { border-radius: .75rem; padding: 1.1rem 1.5rem; margin-top: 1rem }
+.guide pre code { color: var(--lime); font-size: .93rem }
+.guide dl { margin-top: 1.5rem }
+.guide dl div { display: grid; grid-template-columns: 43% 1fr; gap: .6rem; padding-block: .8rem; border-bottom: 1px solid var(--line) }
+.guide dd { color: var(--muted) }
+
+@media (max-width: 980px) {
+  .demo { grid-template-columns: minmax(0, 1fr) 15rem }
+  .demo h2, pre { padding-inline: 1.25rem }
+}
+@media (max-width: 840px) {
+  .demo { grid-template-columns: 100% }
+  .counter { padding: 2rem }
+  .hero { grid-template-columns: 2fr 1fr }
+  h1 { font-size: 6.8vw }
+  .hero p { font-size: 1rem }
+}
+@media (max-width: 670px) {
+  .masthead { padding-block: 1rem; gap: .6rem }
+  .brand { font-size: 1.45rem }
+  .brand img { width: 99px; height: auto }
+  .version { font-size: .66rem }
+  .hero { grid-template-columns: 1fr; gap: 1rem; padding-block: 2.5rem 1.5rem }
+  .sprout { width: min(70%, 15rem); justify-self: center }
+  h1 { font-size: 10.7vw }
+  .hero p { max-width: 24rem; margin-block: 1rem 1.3rem }
+  pre { padding: 1.2rem 1rem }
+  pre code { white-space: pre-wrap; overflow-wrap: anywhere }
+  .guide dl div { grid-template-columns: 1fr; gap: .2rem }
+}
+@media (max-width: 380px) {
+  .version { display: none }
+}

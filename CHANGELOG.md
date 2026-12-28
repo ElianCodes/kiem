@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.0.1-alpha.6
+
+- Ship configurable generator metadata, social cards and public discovery (#104) ([b8226070](https://github.com/Kiemlabs/kiem/commit/b82260705617f9e19d07da4fad59654c06503745))
+- Merge pull request #100 from Kiemlabs/integration/media-and-examples ([f652cc99](https://github.com/Kiemlabs/kiem/commit/f652cc99b91b19747c347e7b2352cff08cf72abc))
+- Merge pull request #95 from Kiemlabs/integration/content-and-docs ([6bf458ca](https://github.com/Kiemlabs/kiem/commit/6bf458ca5ae5f97969f505ad62cb7780d67bf602))
+- Build versioned docs, text exports and a read-only MCP preview (#90) ([cfcec67b](https://github.com/Kiemlabs/kiem/commit/cfcec67b3da31e987e89d3efc79f8f5e60dae9c3))
+- Check rendered SEO and Open Graph metadata with \`kiem check --seo\` (#80) ([f814d393](https://github.com/Kiemlabs/kiem/commit/f814d3936c26f815c2caa4b045c4e47a842c03f4))
+- Make learning the web a Kiem design principle and explore “Why this?” (#77) ([6043005a](https://github.com/Kiemlabs/kiem/commit/6043005a08225c091aa6dfa90d97b0bb9c1960dc))
+
 ## 0.0.1-alpha.5
 
 - Clarify local state and form warnings, measure direct JS and search docs by section (#76) ([c7397cff](https://github.com/Kiemlabs/kiem/commit/c7397cffe23cf6c53dd7d2e825571fdc0eb8055d))

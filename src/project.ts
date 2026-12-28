@@ -211,6 +211,10 @@ export async function discover(root: string, loadModule: (file: string) => Promi
       throw issue('INVALID_RENDER_MODE', 'loader', 'render must be "static" or "request"', {
         ...where, hint: 'Remove the render export to use static rendering.',
       })
+    if (pattern === '/500' && mode === 'request')
+      throw issue('STATIC_ERROR_PAGE', 'loader', 'The 500 error page must render at build time.', {
+        ...where, hint: 'Remove render = "request" from the 500 loader. Keep the error page independent of the failing request.',
+      })
     const target = [template, ...Object.values(page.components)].find(t => t.markdown)
     if (target && (!config.markdown || mode !== 'static')) {
       const location = { file: target.file, route: pattern, ...target.markdown }

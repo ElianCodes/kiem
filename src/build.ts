@@ -18,6 +18,7 @@ import { createApp, serve, type Handler } from './http.js'
 type Resource = { source: string; bytes: number | null }
 
 export interface Report {
+  errorStatus?: 404 | 500
   path: string
   mode: 'static' | 'request'
   file: string
@@ -73,14 +74,16 @@ export async function bundleClient(root: string, features: Set<ClientFeature> = 
 }
 
 // Include only request loaders in the Node artifact. Build-time data never crosses the boundary.
-async function bundleServer(root: string, routes: Route[], files: string[]) {
+async function bundleServer(root: string, routes: Route[], files: string[], errorPage?: string) {
   const entry = 'virtual:kiem-server'
   const { imports, entries } = serverRoutes(root, routes)
   const source = `
     import { requestHandler } from ${JSON.stringify(here('route.js'))}
     export { createApp, serve } from ${JSON.stringify(here('http.js'))}
     ${imports}
-    export const handler = requestHandler([${entries}], ${JSON.stringify(files)}, ${JSON.stringify(readSite(root))})
+    export const handler = requestHandler(
+      [${entries}], ${JSON.stringify(files)}, ${JSON.stringify(readSite(root))}, ${JSON.stringify(errorPage)}
+    )
   `
   const result = await build({
     ...viteOptions(root),
@@ -131,12 +134,12 @@ console.log('Kiem running at http://' + host + ':' + app.address().port)
 }
 
 // Only account for direct references in the emitted HTML. Never fetch remote assets.
-function resources(html: string, path: string, assets: Assets) {
+function resources(html: string, target: string, assets: Assets) {
   const scripts: Resource[] = []
   const stylesheets: Resource[] = []
   const seen = new Set<string>()
   const origin = 'https://kiem.invalid'
-  const documentUrl = origin + path + (path === '/' ? '' : '/')
+  const documentUrl = origin + target
   let base: URL | undefined
   function linked(kind: 'script' | 'style', href: string) {
     const list = kind === 'script' ? scripts : stylesheets
@@ -293,7 +296,9 @@ async function prepare(root: string, links = false) {
           return clientFor(features)
         }, undefined, trace)
         if (typeof html !== 'string') throw new Error(`${route.loader}: static pages must render HTML`)
-        const target = path === '/' ? '/index.html' : path === '/404' ? '/404.html' : path + '/index.html'
+        // A numeric slug produced by paths() is still an ordinary page.
+        const errorStatus = route.pattern === '/404' ? 404 : route.pattern === '/500' ? 500 : undefined
+        const target = errorStatus ? path + '.html' : path === '/' ? '/index.html' : path + '/index.html'
         if (assets.has(target)) throw issue('ASSET_CONFLICT', 'build', `Public file conflicts with route: ${target}`, {
           route: path, file: meta.file, related: [{ file: 'public' + target, message: 'Conflicting file' }],
           hint: 'Rename either the page or the public file so they have different output paths.',
@@ -303,17 +308,18 @@ async function prepare(root: string, links = false) {
         if (selected && !trace.size && route.loader) trace.set(route.loader, [meta.file, route.loader])
         reports.push({
           ...meta,
+          ...(errorStatus && { errorStatus }),
           ...(selected && { clientFeatures: selected }),
           clientSources: selected ? [...trace.keys()] : [],
           clientPaths: selected ? [...trace.values()] : [],
-          ...resources(html, path, assets),
+          ...resources(html, target, assets),
         })
       }
     }
     const site = readSite(root)
     if (site) {
       // Only include concrete, successful static routes. Preserve explicit public files.
-      const urls = reports.filter((r) => r.mode === 'static' && r.path !== '/404').map(({ path }) => {
+      const urls = reports.filter((r) => r.mode === 'static' && !r.errorStatus).map(({ path }) => {
         const url = new URL(path === '/' ? '/' : path + '/', site)
         return '  <url><loc>' + url.href + '</loc></url>'
       })
@@ -353,11 +359,16 @@ export async function buildSite(root: string): Promise<Report[]> {
       file: 'dist', hint: 'Check --root. Move any files you need to keep out of dist before rebuilding.',
     })
   const paths = reports.filter((r) => r.mode === 'static').map((r) => r.path)
+  // Only the rendered document travels with the server, never its loader.
+  const errorPage = reports.some(r => r.errorStatus === 500) && requests.some(r => r.mode === 'request' && 'template' in r)
+    ? assets.get('/500.html')!.toString()
+    : undefined
   const server: Assets =
-    requests.length && config.node ? await bundleServer(root, requests, paths) : new Map()
+    requests.length && config.node ? await bundleServer(root, requests, paths, errorPage) : new Map()
   if (config.cloudflare) {
     const { cloudflare } = await import('./cloudflare.js')
-    for (const [file, bytes] of await cloudflare(root, requests, paths)) server.set(file, bytes)
+    const notFound = reports.some(r => r.errorStatus === 404)
+    for (const [file, bytes] of await cloudflare(root, requests, paths, { notFound, errorPage })) server.set(file, bytes)
   }
   const temp = await mkdtemp(join(root, '.kiem-build-'))
   const next = join(temp, 'new')

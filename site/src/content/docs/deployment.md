@@ -16,7 +16,7 @@ kiem preview
 
 ## [Sitemaps and robots](#site)
 
-Set a production origin to generate `sitemap.xml` and `robots.txt` at build time. Kiem lists concrete static URLs and excludes request routes and the 404 page. Existing files in `public` take priority.
+Set a production origin to generate `sitemap.xml` and `robots.txt` at build time. Kiem lists concrete static URLs and excludes request routes and the 404 and 500 error documents. Existing files in `public` take priority.
 
 ```json kiem.config.json
 {

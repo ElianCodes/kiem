@@ -11,6 +11,7 @@ src/pages/index.kiem         /
 src/pages/notes/index.kiem   /notes/
 src/pages/notes/[slug].kiem  /notes/basil/
 src/pages/404.kiem           /404.html
+src/pages/500.kiem           /500.html
 ```
 
 ## [Enumerate dynamic paths](#generate)
@@ -53,3 +54,5 @@ Create a static `404.kiem` page to emit `404.html`. The dev server and Node prev
 ```
 
 See [Error pages](/docs/error-pages/) for a complete 404 template, host configuration and tests. When a request route matches but a record is missing, [return a 404 response from the loader](/docs/error-pages/#response).
+
+Starting with **Kiem 0.0.1-alpha.4**, [create a static 500 page](/docs/error-pages/#server-error) for uncaught errors on a request page.

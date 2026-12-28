@@ -74,6 +74,7 @@ export async function cloudflare(
   root: string,
   requests: Route[],
   staticPaths: string[],
+  { notFound, errorPage }: { notFound: boolean; errorPage?: string },
 ): Promise<Map<string, Buffer>> {
   const files = new Map<string, Buffer>()
   const writes = requests.some(route => route.methods)
@@ -85,7 +86,7 @@ export async function cloudflare(
     ...(requests.length ? { main: './worker.mjs' } : {}),
     assets: {
       directory: './client',
-      ...(staticPaths.includes('/404') && { not_found_handling: '404-page' }),
+      ...(notFound && { not_found_handling: '404-page' }),
       ...(requests.length ? { binding: 'ASSETS' } : {}),
       ...(writes && { run_worker_first: true }),
     },
@@ -100,7 +101,9 @@ export async function cloudflare(
   const source = `
     import { requestHandler } from ${JSON.stringify(runtime)}
     ${imports}
-    const handler = requestHandler([${entries}], ${JSON.stringify(staticPaths)}, ${JSON.stringify(readSite(root))})
+    const handler = requestHandler(
+      [${entries}], ${JSON.stringify(staticPaths)}, ${JSON.stringify(readSite(root))}, ${JSON.stringify(errorPage)}
+    )
     ${workerModule}
   `
   const result = await build({

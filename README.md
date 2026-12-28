@@ -128,7 +128,8 @@ For two-way input, bind `data-model` to a key of the matching type. See the [int
 For a static host, run `kiem check --static`, then `kiem build` and serve **only `dist/client/`**. Request rendering, form submissions handled by Kiem and API endpoints need the Node or Cloudflare adapter. Keep server code and project metadata outside the public directory. Use `kiem preview` to try the last build locally.
 
 - Create a static `src/pages/404.kiem` to generate `dist/client/404.html`. Configure your static host to serve it for missing paths with status 404. See [Error pages](https://kiem.build/docs/error-pages/) for a complete template, host settings and 404 or 500 responses from request loaders.
-- Add `"site": "https://example.com"` to `kiem.config.json` for a sitemap of static URLs and a `robots.txt` pointing to it. Request routes and the 404 page are excluded. Your own files in `public/` take precedence. See the [website configuration](site/kiem.config.json).
+- Create a static `src/pages/500.kiem` to generate `dist/client/500.html`. Node and Workers return it with HTTP 500 for uncaught request page errors. Development still shows diagnostics. [Test a failing loader](https://kiem.build/docs/error-pages/#test-500).
+- Add `"site": "https://example.com"` to `kiem.config.json` for a sitemap of static URLs and a `robots.txt` pointing to it. Request routes and error pages are excluded. Your own files in `public/` take precedence. See the [website configuration](site/kiem.config.json).
 
 ### Render on request
 

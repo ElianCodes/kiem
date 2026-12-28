@@ -219,7 +219,10 @@ async function checkErrorExamples(t, article) {
   add(root, ['node'])
   mkdirSync(join(root, 'public'), { recursive: true })
   mkdirSync(join(root, 'src/pages/plants'), { recursive: true })
-  for (const file of ['src/pages/404.kiem', 'public/error.css', 'src/pages/plants/[slug].kiem', 'src/pages/plants/[slug].page.ts']) {
+  for (const file of [
+    'src/pages/404.kiem', 'public/error.css', 'src/pages/plants/[slug].kiem', 'src/pages/plants/[slug].page.ts',
+    'src/pages/500.kiem', 'src/pages/broken.kiem', 'src/pages/broken.page.ts',
+  ]) {
     const code = article.querySelector('pre[aria-label="' + file + '"] code')
     assert.ok(code?.querySelector('[class^=tok-]'), file)
     writeFileSync(join(root, file), code.textContent)
@@ -233,6 +236,7 @@ async function checkErrorExamples(t, article) {
     ['/plants/basil/', 200, 'Growing basil'],
     ['/plants/sage/', 404, 'Plant not found'],
     ['/plants/mint/', 500, 'Could not load this plant'],
+    ['/broken/', 500, 'Something went wrong'],
   ]) {
     const response = await app(new Request('https://example.test' + path))
     assert.equal(response.status, status, path)

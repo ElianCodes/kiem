@@ -9,4 +9,5 @@
     <a data-bind-aria-current="props.examples" href="/examples/">Examples</a>
     <a href="https://play.kiem.build/">Playground</a>
   </nav>
+  <a class="repo-link" href="https://github.com/Kiemlabs/kiem">GitHub <span aria-hidden="true">↗</span></a>
 </header>

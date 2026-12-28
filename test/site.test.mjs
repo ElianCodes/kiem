@@ -38,6 +38,11 @@ test('kiem.build uses the local Kiem compiler, route budgets and Cloudflare adap
   assert.ok(!existsSync(join(root, 'dist/worker.mjs')))
 
   const app = createApp(join(root, 'dist/client'), async () => undefined)
+  const imageResponse = await app(new Request('https://kiem.build/og.png'))
+  assert.equal(imageResponse.status, 200)
+  const png = Buffer.from(await imageResponse.arrayBuffer())
+  assert.equal(png.toString('ascii', 1, 4), 'PNG')
+  assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1200, 630])
   const pages = new Map()
   const sitemap = read('client/sitemap.xml')
   assert.match(read('client/robots.txt'), /Sitemap: https:\/\/kiem\.build\/sitemap\.xml/)
@@ -57,6 +62,14 @@ test('kiem.build uses the local Kiem compiler, route budgets and Cloudflare adap
     assert.ok(sitemap.includes('<loc>' + url + '</loc>'))
     assert.equal(doc.querySelector('nav.primary a[aria-current=page]').href,
       path.startsWith('/docs/') ? 'https://kiem.build/docs/' : url)
+    const metadata = key => doc.head.querySelector('meta[property="' + key + '"],meta[name="' + key + '"]')?.content
+    assert.equal(metadata('og:url'), url)
+    assert.equal(metadata('og:image'), 'https://kiem.build/og.png')
+    assert.equal(metadata('og:image:width'), '1200')
+    assert.equal(metadata('og:image:height'), '630')
+    assert.ok(metadata('og:image:alt'))
+    assert.equal(metadata('twitter:card'), 'summary_large_image')
+    assert.equal(metadata('twitter:image'), metadata('og:image'))
     if (path.startsWith('/docs/') && path !== '/docs/')
       assert.equal(doc.querySelector('.doc-nav [aria-current=page]').href, url)
     assert.equal(doc.querySelectorAll('h1').length, 1)
@@ -67,11 +80,19 @@ test('kiem.build uses the local Kiem compiler, route budgets and Cloudflare adap
     }
     pages.set(path, doc)
   }
+  const external = [
+    'https://play.kiem.build/',
+    'https://github.com/Kiemlabs/kiem',
+    'https://github.com/Kiemlabs',
+    'https://github.com/Kiemlabs/kiem/tree/main/site',
+    'https://github.com/sponsors/ElianCodes',
+  ]
   for (const doc of pages.values()) {
+    for (const url of external) assert.ok(doc.querySelector('a[href="' + url + '"]'), url)
     assert.equal(doc.querySelector('nav.primary a[href="https://play.kiem.build/"]').textContent, 'Playground')
     assert.equal(doc.querySelector('script[src*="play.js"],#playground'), null)
     for (const link of doc.links) {
-      if (link.href === 'https://play.kiem.build/') continue
+      if (external.includes(link.href)) continue
       const target = pages.get(link.pathname)
       assert.ok(target, link.href)
       if (link.hash) assert.ok(target.getElementById(link.hash.slice(1)), link.href)

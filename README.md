@@ -5,6 +5,8 @@
 
 # Start with HTML. Grow from there.
 
+[![Sponsor ElianCodes on GitHub](https://img.shields.io/badge/Sponsor-ElianCodes-143d30?logo=githubsponsors&logoColor=ea6d9e&labelColor=253e35)](https://github.com/sponsors/ElianCodes)
+
 Kiem builds static HTML by default. Share a layout across pages, add state to a single component or render one route per request. Use `kiem why` to see which choices send JavaScript to the browser.
 
 [Start a project](packages/create-kiem/README.md) · [Meetup tutorial](https://kiem.build/guide/) · [CLI](https://kiem.build/docs/cli/) · [Website](site/README.md) · [Compiler internals](docs/internals.md) · [Forms and APIs](examples/forms) · [Node](examples/node) · [Cloudflare + Tailwind](examples/cloudflare)

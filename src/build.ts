@@ -10,6 +10,7 @@ import { fixLoaderStack } from './reporter.js'
 import { traceLinks, type LocalLink } from './links.js'
 import type { SeoAudit } from './seo.js'
 import { discover, files, serverRoutes, type Route } from './project.js'
+import { assetRedirects, pageURL, planRedirects, redirectHandler, type RedirectPlan } from './redirects.js'
 import { match, needsClient, renderPage } from './route.js'
 import { clientFeatures, type ClientFeature } from './client.js'
 import { possibleFeatures } from './template.js'
@@ -81,10 +82,14 @@ export async function bundleClient(root: string, features: Set<ClientFeature> = 
 }
 
 // Include only request loaders in the Node artifact. Build-time data never crosses the boundary.
-async function bundleServer(root: string, routes: Route[], files: string[], errorPage?: string) {
+async function bundleServer(root: string, routes: Route[], files: string[], errorPage?: string, redirects?: RedirectPlan) {
   const entry = 'virtual:kiem-server'
   const { imports, entries } = serverRoutes(root, routes)
-  const source = `
+  const source = redirects ? `
+    import { redirectHandler } from ${JSON.stringify(here('redirects.js'))}
+    export { createApp, serve } from ${JSON.stringify(here('http.js'))}
+    export const handler = redirectHandler(${JSON.stringify(redirects)})
+  ` : `
     import { requestHandler } from ${JSON.stringify(here('route.js'))}
     export { createApp, serve } from ${JSON.stringify(here('http.js'))}
     ${imports}
@@ -252,6 +257,10 @@ async function prepare(root: string, { links, seo }: AnalysisOptions = {}) {
       assets.set('/' + file, readFileSync(join(pub, file)))
     }
     const config = readConfig(root)
+    const site = readSite(root)
+    const redirects = planRedirects(config, routes, publicFiles, site)
+    if (redirects?.executor === 'cloudflare-assets' && redirects.rules.length)
+      assets.set('/_redirects', Buffer.from(assetRedirects(redirects)))
     if (config.tailwind) {
       const { tailwind } = await import('./tailwind.js')
       try {
@@ -346,11 +355,10 @@ async function prepare(root: string, { links, seo }: AnalysisOptions = {}) {
         })
       }
     }
-    const site = readSite(root)
     if (site) {
       // Only include concrete, successful static routes. Preserve explicit public files.
       const urls = reports.filter((r) => r.mode === 'static' && !r.errorStatus).map(({ path }) => {
-        const url = new URL(path === '/' ? '/' : path + '/', site)
+        const url = new URL(pageURL(path, config.trailingSlash), site)
         return '  <url><loc>' + url.href + '</loc></url>'
       })
       if (!assets.has('/sitemap.xml') && urls.length)
@@ -363,7 +371,7 @@ async function prepare(root: string, { links, seo }: AnalysisOptions = {}) {
         assets.set('/robots.txt', Buffer.from(`User-agent: *\nAllow: /\nSitemap: ${site}/sitemap.xml\n`))
     }
     if (links) traceLinks(reports, assets, site)
-    return { reports, assets, requests, config }
+    return { reports, assets, requests, config, redirects }
   } catch (error) {
     fixLoaderStack(error, vite)
     throw error
@@ -377,7 +385,7 @@ export async function analyze(root: string, options: AnalysisOptions = {}): Prom
 }
 
 export async function buildSite(root: string): Promise<Report[]> {
-  const { reports, assets, requests, config } = await prepare(root)
+  const { reports, assets, requests, config, redirects } = await prepare(root)
   const output = join(root, 'dist')
   const marker = 'kiem-manifest.json'
   const existing = lstatSync(output, { throwIfNoEntry: false })
@@ -394,11 +402,11 @@ export async function buildSite(root: string): Promise<Report[]> {
     ? assets.get('/500.html')!.toString()
     : undefined
   const server: Assets =
-    requests.length && config.node ? await bundleServer(root, requests, paths, errorPage) : new Map()
+    (requests.length || redirects) && config.node ? await bundleServer(root, requests, paths, errorPage, redirects) : new Map()
   if (config.cloudflare) {
     const { cloudflare } = await import('./cloudflare.js')
     const notFound = reports.some(r => r.errorStatus === 404)
-    for (const [file, bytes] of await cloudflare(root, requests, paths, { notFound, errorPage })) server.set(file, bytes)
+    for (const [file, bytes] of await cloudflare(root, requests, paths, { notFound, errorPage, slash: config.trailingSlash })) server.set(file, bytes)
   }
   const temp = await mkdtemp(join(root, '.kiem-build-'))
   const next = join(temp, 'new')
@@ -413,7 +421,7 @@ export async function buildSite(root: string): Promise<Report[]> {
     await mkdir(join(next, 'client'), { recursive: true })
     for (const [file, bytes] of assets) await emit('client' + file, bytes)
     for (const [file, bytes] of server) await emit(file, bytes)
-    await emit(marker, JSON.stringify({ routes: reports, jsMeasurement }, null, 2) + '\n')
+    await emit(marker, JSON.stringify({ routes: reports, jsMeasurement, redirects }, null, 2) + '\n')
     if (existing) await rename(output, old)
     try {
       await rename(next, output)
@@ -441,6 +449,9 @@ export async function preview(root: string, port: number) {
     const worker = (await import(pathToFileURL(workerEntry).href)).default
     const assets = createApp(join(dir, 'client'), handler)
     handler = Object.assign((req: Request) => worker.fetch(req, { ASSETS: { fetch: assets } }), { acceptsWrites: true })
+  } else {
+    const { redirects } = JSON.parse(readFileSync(join(dir, 'kiem-manifest.json'), 'utf8'))
+    if (redirects) handler = redirectHandler(redirects)
   }
   const app = await serve(join(dir, 'client'), handler, port)
   const address = app.address()

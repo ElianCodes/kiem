@@ -1,3 +1,4 @@
+import type { RedirectConfig } from './redirects.js'
 import type { ClientFeature } from './client.js'
 import { isRead, methodNotAllowed, runEndpoint, type Handlers } from './endpoint.js'
 import { contextualize, DiagnosticError, issue } from './diagnostic.js'
@@ -6,7 +7,7 @@ import { render, validate, type ClientTrace, type Template } from './template.js
 export type { Diagnostic, Phase as DiagnosticPhase } from './diagnostic.js'
 export type { DiagnosticReport } from './reporter.js'
 
-export interface ProjectConfig {
+export interface ProjectConfig extends RedirectConfig {
   generator?: boolean | 'name'
   node?: boolean
   cloudflare?: boolean

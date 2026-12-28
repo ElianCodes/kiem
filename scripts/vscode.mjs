@@ -16,6 +16,8 @@ const stage = mkdtempSync(join(dist, 'stage-'))
 const out = join(stage, 'extension')
 const manifest = JSON.parse(readFileSync(join(source, 'package.json'), 'utf8'))
 const { name, version, publisher, displayName } = manifest
+const { light, dark } = manifest.contributes.languages.find(language => language.id === 'kiem').icon
+const languageIcons = [light, dark].map(path => path.replace(/^\.\//, ''))
 const filename = name + '-' + version + '.vsix'
 
 async function bundle(input, file, format) {
@@ -40,7 +42,7 @@ async function bundle(input, file, format) {
 try {
   mkdirSync(join(out, 'syntaxes'), { recursive: true })
   mkdirSync(join(out, 'snippets'))
-  for (const file of ['package.json', 'language-configuration.json', 'syntaxes/kiem.tmLanguage.json', 'snippets/kiem.json', 'README.md', 'icon.png'])
+  for (const file of ['package.json', 'language-configuration.json', 'syntaxes/kiem.tmLanguage.json', 'snippets/kiem.json', 'README.md', 'icon.png', ...languageIcons])
     copyFileSync(join(source, file), join(out, file))
   await bundle('extension.mjs', 'extension.cjs', 'cjs')
   await bundle('server.mjs', 'server.mjs', 'es')
@@ -61,7 +63,7 @@ try {
     writeFileSync(join(out, '.vscodeignore'), '**/*.map\n**/*.log\n**/.env*\n')
     execFileSync('vsce', ['package', ...(license ? [] : ['--skip-license']), '--out', pkg], { cwd: out, stdio: 'inherit' })
     const entries = execFileSync('unzip', ['-Z1', pkg], { encoding: 'utf8' }).trim().split('\n')
-    for (const file of ['extension.cjs', 'server.mjs', 'icon.png', 'ThirdPartyNotices.txt',
+    for (const file of ['extension.cjs', 'server.mjs', 'icon.png', ...languageIcons, 'ThirdPartyNotices.txt',
       'node_modules/typescript/lib/typescript.js', 'node_modules/typescript/LICENSE.txt',
       'node_modules/typescript/ThirdPartyNoticeText.txt'])
       assert.ok(entries.includes('extension/' + file), 'Missing ' + file + ' in Marketplace package')
@@ -97,6 +99,7 @@ function packageOffline() {
 </PackageManifest>`)
   writeFileSync(join(stage, '[Content_Types].xml'), `<?xml version="1.0" encoding="utf-8"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="svg" ContentType="image/svg+xml"/>
   <Default Extension="png" ContentType="image/png"/>
   <Default Extension="json" ContentType="application/json"/>
   <Default Extension="vsixmanifest" ContentType="text/xml"/>

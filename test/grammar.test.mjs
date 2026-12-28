@@ -5,6 +5,17 @@ import { compile, render, validate } from '../lib/template.js'
 
 const read = path => JSON.parse(readFileSync(new URL('../packages/vscode/' + path, import.meta.url), 'utf8'))
 
+test('the Kiem language provides a file icon for both light and dark themes', () => {
+  const language = read('package.json').contributes.languages.find(language => language.id === 'kiem')
+  assert.ok(language.extensions.includes('.kiem'))
+  const icons = ['light', 'dark'].map(theme => {
+    const svg = readFileSync(new URL('../packages/vscode/' + language.icon[theme], import.meta.url), 'utf8')
+    assert.match(svg, /<svg [^>]*viewBox=/)
+    return svg
+  })
+  assert.notEqual(icons[0], icons[1])
+})
+
 test('Kiem tag and directive patterns distinguish components and ordinary HTML data attributes', () => {
   const { repository, patterns } = read('syntaxes/kiem.tmLanguage.json')
   assert.ok(patterns.some(pattern => pattern.include === 'text.html.basic'))

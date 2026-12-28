@@ -15,6 +15,10 @@ code .
 
 If the `code` command is unavailable, choose **File → Open Folder** in VS Code and select `my-site`. Open `src/pages/index.kiem` and press **F12** on `<CounterDemo />` to see its implementation.
 
+## File icons
+
+The Explorer and editor tabs use the Kiem sprout for `.kiem` files in light and dark themes. File icon themes can override or hide language icons. If you see a generic file, check **Preferences: File Icon Theme** and reload the window after updating the extension.
+
 ## Editing templates
 
 - Start typing `<Cou` or `data-e` and use completion.

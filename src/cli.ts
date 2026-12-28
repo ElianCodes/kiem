@@ -130,8 +130,12 @@ function routePath(target: string) {
 
 function selectRoutes(routes: Report[], path?: string): Report[] {
   if (path === undefined) return routes
+  // Match copied URLs as the server does. Keep the original escaped path
+  // for diagnostics and let malformed escapes fall through to ROUTE_NOT_FOUND.
+  let name = path
+  try { name = decodeURIComponent(path) } catch { /* Invalid route. */ }
   const route =
-    routes.find((r) => r.path === path) ?? routes.find((r) => r.mode === 'request' && match(r.path, path))
+    routes.find((r) => r.path === name) ?? routes.find((r) => r.mode === 'request' && match(r.path, name))
   if (!route) {
     const suggestion = suggest(path, routes.map(r => r.path))
     throw issue('ROUTE_NOT_FOUND', 'cli', `No route matches ${path}.`, {
@@ -430,7 +434,8 @@ export async function main(args: string[], wizard?: CreateWizard): Promise<void>
     if (!command && parseFailure) {
       const { positionals, values } = parseArgs({ args, options, strict: false, allowPositionals: true })
       if (Object.hasOwn(commands, positionals[0])) command = positionals[0]
-      unknownFlag = Object.keys(values).find(flag => !Object.hasOwn(options, flag))
+      if ((error as NodeJS.ErrnoException).code === 'ERR_PARSE_ARGS_UNKNOWN_OPTION')
+        unknownFlag = Object.keys(values).find(flag => !Object.hasOwn(options, flag))
     }
     const cli = error instanceof CliError ? error : parseFailure ? new CliError('USAGE', error.message) : undefined
     let diagnostics: Diagnostic[]

@@ -142,13 +142,15 @@ route to see the whole site. Combine flags to add details to the report.
 Kiem runs static loaders across the site before filtering the report.
 Request pages show possible dependencies without calling load().`,
 
-  check: `kiem check [route] [--static] [--links] [--max-js <bytes>] [--root <dir>] [--json]
+  check: `kiem check [route] [--static] [--links] [--seo] [--deny-warnings] [--max-js <bytes>] [--root <dir>] [--json]
 
 Validate the project without replacing dist/. Kiem runs static loaders across
 the site. Supply a route to limit the rules below to one path.
 
   --static   Reject request rendering, API endpoints and form actions
   --links    Check local links, anchors and assets in generated HTML
+  --seo      Warn about titles, descriptions, canonicals, Open Graph and JSON-LD
+  --deny-warnings  Exit with 1 on SEO warnings (requires --seo)
   --max-js   Limit direct, uncompressed JavaScript bytes per route
              Kiem skips imports and scripts added at runtime.
              Use bytes, kb, kib, mb or mib. Unknown script sizes fail.
@@ -157,8 +159,12 @@ the site. Supply a route to limit the rules below to one path.
 
   kiem check / --static --max-js 0
   kiem check --links
+  kiem check / --seo
+  kiem check --seo --deny-warnings --json
   kiem check / --max-js 5kb --json
 
+SEO checks skip request routes, error pages and pages marked noindex.
+Even for one route, Kiem compares titles and canonicals across the site.
 Site-wide link checks skip request bodies. A request route selected with
 --links fails because it has no static HTML. External URLs are never fetched.
 Checks exit with 1 on failure. Use kiem why / --js to trace a budget failure.`,

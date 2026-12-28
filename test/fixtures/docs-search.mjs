@@ -2,6 +2,9 @@
 // of the site's URL format. A null result means no documented match.
 export const queries = [
   ['--max-js', 'cli#check'],
+  ['--seo', 'cli#seo'],
+  ['duplicate title', 'cli#seo'],
+  ['SEO_MISSING_OG', 'cli#seo'],
   ['.page.ts', 'routing#files'],
   ['.page.js', 'routing#files'],
   ['.page.mjs', 'routing#files'],

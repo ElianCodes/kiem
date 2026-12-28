@@ -34,6 +34,7 @@ const tasks: Record<string, string> = {
   'cli#lint': 'kiem lint --fix --deny-warnings',
   'cli#why': 'kiem why inspect routes --js --server --css',
   'cli#links': '--links broken links',
+  'cli#seo': '--seo seo duplicate title canonical open graph sharing preview seo_duplicate_title seo_missing_og',
   'cli#check': 'kiem check --max-js --static budget limit bytes javascript js zero json-ld structured data',
   'cli#doctor': 'kiem doctor version --version -v',
   'diagnostics#scope': 'unknown_property',

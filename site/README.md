@@ -71,7 +71,7 @@ Use a language followed by a caption for a file example. An empty fence such as 
 
 Kiem’s opt-in adapter renders the guide and articles in static loaders. The [public Markdown examples](src/content/docs/styling.md) show how to use it in another site. Only include trusted author content. Markdown supports raw HTML for native controls such as details and radio buttons. Keep a blank line between HTML tags and nested Markdown. Template expressions and fenced snippets stay literal. No MDX code runs.
 
-Run `npm run site:check` to validate all local links, fragments and direct asset references. `npm test` exercises the compiled guide examples in a new project, the docs search and the interactive pass. Kiem writes the sitemap, robots.txt and a custom 404.html from the site configuration and pages.
+Run `npm run site:check` to validate all local links, fragments and direct asset references. It also reports SEO warnings for the rendered pages. To enforce them locally, run `npm run kiem -- check --root site --seo --deny-warnings`. `npm test` exercises the compiled guide examples in a new project, the docs search and the interactive pass. Kiem writes the sitemap, robots.txt and a custom 404.html from the site configuration and pages.
 
 The offline preview reads the build manifest, merges the navigable pages, rewrites links to local anchors and embeds CSS, SVGs and the browser scripts once. The error document stays in the production build. The preview generator is separate from the deployed site.
 

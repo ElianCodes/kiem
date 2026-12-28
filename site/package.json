@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "kiem dev",
     "build": "kiem build",
-    "check": "kiem check --static --links && kiem check /guide --max-js 0 && kiem check / --max-js 3kb && kiem check /examples --max-js 4kb",
+    "check": "kiem check --static --links --seo && kiem check /guide --max-js 0 && kiem check / --max-js 3kb && kiem check /examples --max-js 4kb",
     "preview": "kiem preview",
     "kiem": "kiem"
   },

@@ -11,6 +11,15 @@
     <meta property="og:type" content="website">
     <meta property="og:url" content="https://play.kiem.build/">
     <link rel="canonical" href="https://play.kiem.build/">
+    <meta property="og:site_name" content="Kiem">
+    <meta property="og:image" content="https://play.kiem.build/og.png">
+    <meta property="og:image:type" content="image/png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="Kiem Playground · Edit a template and see it live.">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:image" content="https://play.kiem.build/og.png">
+    <meta name="twitter:image:alt" content="Kiem Playground · Edit a template and see it live.">
     <link rel="icon" href="/mark.svg" type="image/svg+xml">
     <link rel="stylesheet" href="/style.css">
     <link rel="stylesheet" href="/play.css">
@@ -23,7 +32,8 @@
         <a class="brand" href="https://kiem.build/"><img src="/kiem.svg" width="121" height="32" alt="Kiem"></a>
         <nav class="primary" aria-label="Kiem">
           <a href="https://kiem.build/guide/">Guide</a>
-          <a href="https://kiem.build/docs/">Documentation <span aria-hidden="true">↗</span></a>
+          <a href="https://kiem.build/docs/">Docs</a>
+          <a href="https://github.com/Kiemlabs/kiem/tree/main/apps/playground">GitHub <span aria-hidden="true">↗</span></a>
         </nav>
       </header>
 

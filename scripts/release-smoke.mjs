@@ -138,7 +138,10 @@ try {
     assert.equal(manifest.version, version)
     assert.equal(manifest.publishConfig?.tag ?? 'latest', channel)
     assert.ok(!manifest.private, name + ' is still private')
-    if (name === 'create-kiem') assert.equal(manifest.dependencies.kiem, dependency)
+    if (name === 'create-kiem') {
+      assert.equal(manifest.dependencies.kiem, dependency)
+      assert.ok(manifest.dependencies['@clack/prompts'])
+    } else assert.ok(!manifest.dependencies['@clack/prompts'])
     register(manifest, 'sha512-' + createHash('sha512').update(readFileSync(path)).digest('base64'), path)
   }
   // With no terminal or explicit flags, creation must stay free of subprocess side effects.
@@ -159,7 +162,10 @@ try {
   assert.equal(json(join(installed, 'package.json')).version, version)
   assert.equal(json(join(installed, 'package.json')).name, framework)
   execFileSync(process.execPath, ['--input-type=module', '-e', "await import('kiem/types')"], { cwd: site, env: environment() })
-  const entry = json(join(site, 'package-lock.json')).packages['node_modules/kiem']
+  const installedPackages = json(join(site, 'package-lock.json')).packages
+  assert.ok(!Object.keys(installedPackages).some(path => path.includes('node_modules/@clack/')),
+    'The generator’s prompts must not be installed in the generated project')
+  const entry = installedPackages['node_modules/kiem']
   assert.equal(entry.resolved, packages.get(framework).versions[version].dist.tarball)
   assert.equal(entry.integrity, packages.get(framework).versions[version].dist.integrity)
   await dev()

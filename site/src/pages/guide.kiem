@@ -11,6 +11,7 @@
     <meta property="og:title" content="Getting started with Kiem">
     <meta property="og:description" content="Create a Kiem project, build a meetup schedule, generate a URL per talk and add a personalized welcome page.">
     <meta property="og:type" content="article">
+    <SocialImage />
     <link rel="icon" href="/mark.svg" type="image/svg+xml">
     <link rel="stylesheet" href="/style.css">
   </head>

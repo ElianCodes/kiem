@@ -8,6 +8,7 @@ import { diagnosticsFor, formatDiagnostics, report } from './reporter.js'
 import { match } from './route.js'
 import { describeClient } from './describe-client.js'
 import type { Report } from './build.js'
+import type { CreateWizard } from './create-site.js'
 
 const framework = fileURLToPath(new URL('../', import.meta.url))
 const pkg = JSON.parse(readFileSync(join(framework, 'package.json'), 'utf8'))
@@ -164,7 +165,7 @@ function explain(r: Report, { js, css, server, links }: Filters): string[] {
   return lines
 }
 
-export async function main(args: string[]): Promise<void> {
+export async function main(args: string[], wizard?: CreateWizard): Promise<void> {
   let command = ''
   let root = process.cwd()
   let json = args.includes('--json')
@@ -272,8 +273,9 @@ export async function main(args: string[]): Promise<void> {
     const [first, second] = positionals
     if (command === 'create') {
       const { createSite } = await import('./create-site.js')
-      const { fields, text } = await createSite(root, first, values)
-      return output(fields, text)
+      const result = await createSite(root, first, values, wizard)
+      if (!result) return
+      return output(result.fields, result.text)
     }
     if (command === 'add' || command === 'make') {
       const dry = !!values['dry-run']

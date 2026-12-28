@@ -61,10 +61,6 @@ function selected(value: string, choices: string[]) {
   return choices[Number(value) - 1] ?? value.toLowerCase()
 }
 
-function menu(choices: string[], labels: Record<string, string>) {
-  return choices.map((name, i) => '\n  ' + (i + 1) + '  ' + (labels[name] ?? name)).join('') + '\n'
-}
-
 function confirm(answer: string) {
   if (/^(y|yes)$/i.test(answer)) return true
   if (/^(n|no)$/i.test(answer)) return false
@@ -73,9 +69,36 @@ function confirm(answer: string) {
 
 type Ask = (prompt: string) => Promise<string>
 
-// Keep the questions separate from terminal I/O so cancellation and retries can
-// be tested without requiring a pseudo-terminal on every runtime.
-export async function chooseProject(root: string, name: string | undefined, flags: Options, ask?: Ask) {
+type Project = { name: string; template: string; features: string[]; git: boolean; install: boolean }
+type Option = { value: string; label: string; hint: string }
+
+export type CreateWizard = (input: {
+  preset: Partial<Project>
+  manager: string
+  templates: Option[]
+  integrations: Option[]
+  validateName: (name: string) => string | undefined
+}) => Promise<Project | undefined>
+
+function options(choices: string[], labels: Record<string, [string, string]>): Option[] {
+  return choices.map(value => {
+    const [label, hint] = labels[value] ?? [value, '']
+    return { value, label, hint }
+  })
+}
+
+const templates = options(templatesList, {
+  minimal: ['Minimal', 'One static page, zero browser JS'],
+  demo: ['Demo', 'A working counter and a stylesheet'],
+})
+const integrations = options(featuresList, {
+  tailwind: ['Tailwind CSS', 'Utility classes'],
+  markdown: ['Markdown', 'Pages from .md files'],
+  node: ['Node.js', 'Node server'],
+  cloudflare: ['Cloudflare', 'Workers adapter'],
+})
+
+function presets(root: string, name: string | undefined, flags: Options): Partial<Project> {
   for (const key of ['git', 'install'] as const) {
     if (flags[key] && flags[`no-${key}`])
       throw issue('USAGE', 'cli', `Choose either --${key} or --no-${key}.`)
@@ -85,10 +108,25 @@ export async function chooseProject(root: string, name: string | undefined, flag
     template: flags.template,
     features: additions?.length === 1 && additions[0] === 'none' ? [] : additions,
   })
+  return {
+    name: name === undefined ? undefined : validateProjectName(root, name),
+    template: flags.template === undefined ? undefined : initial.template,
+    features: flags.add ? initial.features : undefined,
+    git: flags.git ?? (flags['no-git'] ? false : undefined),
+    install: flags.install ?? (flags['no-install'] ? false : undefined),
+  }
+}
+
+// The standalone CLI and permission-limited runtimes don't depend on a prompt library.
+export async function chooseProject(root: string, name: string | undefined, flags: Options, ask?: Ask) {
+  const preset = presets(root, name, flags)
   if (!ask) {
     if (name === undefined && !flags.yes)
       throw issue('USAGE', 'cli', 'Provide a project name, e.g. kiem create my-site.')
-    return { name: name ?? 'my-site', ...initial, git: !!flags.git, install: !!flags.install }
+    return {
+      name: name ?? 'my-site', template: preset.template ?? 'minimal', features: preset.features ?? [],
+      git: !!preset.git, install: !!preset.install,
+    }
   }
 
   const question = async <T>(prompt: string, fallback: string, parse: (answer: string) => T): Promise<T> => {
@@ -104,33 +142,38 @@ export async function chooseProject(root: string, name: string | undefined, flag
     }
   }
 
-  const project = name === undefined
-    ? await question('Project name (my-site)', 'my-site', value => validateProjectName(root, value))
-    : validateProjectName(root, name)
-  const template = flags.template ?? await question(
-    menu(templatesList, {
-      minimal: 'Minimal   One static page, zero browser JS',
-      demo: 'Demo      A working counter and a stylesheet',
-    }) + 'Template (1)',
-    initial.template, answer => templateOptions({ template: selected(answer, templatesList) }).template)
-  const integrations = flags.add ? initial.features : await question(
-    menu(featuresList, {
-      tailwind: 'Tailwind     Utility CSS',
-      markdown: 'Markdown     Pages from .md files',
-      node: 'Node         Node.js server',
-      cloudflare: 'Cloudflare   Workers adapter',
-    }) + 'Integrations (numbers or names, comma-separated, Enter for none)', 'none', answer => {
-      if (answer.toLowerCase() === 'none') return []
-      const items = answer.split(/[,\s]+/).map(item => selected(item, featuresList))
-      return templateOptions({ features: items }).features
-    })
-  const git = flags.git ?? (!flags['no-git'] && await question('Initialize a Git repository? (Y/n)', 'yes', confirm))
-  const install = flags.install ?? (!flags['no-install'] &&
-    await question(`Install dependencies with ${packageManager()}? (Y/n)`, 'yes', confirm))
-  return { name: project, template, features: integrations, git, install }
+  const project = preset.name ?? await question('Project name (my-site)', 'my-site', value => validateProjectName(root, value))
+  const template = preset.template ?? await question(
+    templates.map(({ label, hint }, index) => '\n  ' + (index + 1) + '  ' + label + '  ' + hint).join('') + '\nTemplate (1)',
+    'minimal', answer => templateOptions({ template: selected(answer, templatesList) }).template)
+  const features = preset.features ?? []
+  if (!preset.features) {
+    for (const { value, label, hint } of integrations) {
+      if (await question(`Add ${label} (${hint})? (y/N)`, 'no', confirm)) features.push(value)
+    }
+  }
+  const git = preset.git ?? await question('Initialize a Git repository? (Y/n)', 'yes', confirm)
+  const install = preset.install ?? await question(`Install dependencies with ${packageManager()}? (Y/n)`, 'yes', confirm)
+  return { name: project, template, features, git, install }
 }
 
-async function interactive(root: string, name: string | undefined, flags: Options) {
+async function interactive(root: string, name: string | undefined, flags: Options, wizard?: CreateWizard) {
+  // Deno can scaffold with only read/write permissions. Prompt libraries also read the environment.
+  if (wizard && !process.versions.deno) {
+    const preset = presets(root, name, flags)
+    if (Object.values(preset).every(value => value !== undefined)) return preset as Project
+    return wizard({
+      preset, manager: packageManager(), templates, integrations,
+      validateName(name) {
+        try {
+          validateProjectName(root, name)
+        } catch (error) {
+          if (!(error instanceof DiagnosticError)) throw error
+          return error.diagnostic.message
+        }
+      },
+    })
+  }
   const terminal = createInterface({ input: process.stdin, output: process.stdout })
   const lines = terminal[Symbol.asyncIterator]()
   terminal.on('SIGINT', () => terminal.close())
@@ -180,10 +223,11 @@ function run(cwd: string, tool: string, json: boolean, pendingInstall?: string) 
   })
 }
 
-export async function createSite(root: string, name: string | undefined, flags: Options) {
+export async function createSite(root: string, name: string | undefined, flags: Options, wizard?: CreateWizard) {
   const dry = !!flags['dry-run']
   const prompt = !dry && !flags.json && !flags.yes && process.stdin.isTTY && process.stdout.isTTY && !inCI()
-  const choices = prompt ? await interactive(root, name, flags) : await chooseProject(root, name, flags)
+  const choices = prompt ? await interactive(root, name, flags, wizard) : await chooseProject(root, name, flags)
+  if (!choices) return
   const { git, install } = choices
   const plan = create(root, choices.name, dry, choices)
   const cwd = join(root, plan.name)

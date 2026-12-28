@@ -75,13 +75,15 @@ Run `npm run site:check` to validate all local links, fragments and direct asset
 
 The offline preview reads the build manifest, merges the navigable pages, rewrites links to local anchors and embeds CSS, SVGs and the browser scripts once. The error document stays in the production build. The preview generator is separate from the deployed site.
 
-## Deploy kiem.build
+## Deploy kiem.build and play.kiem.build
 
-The [Kiem workflow](../.github/workflows/ci.yml) deploys the marketing site, guide and docs after all four runtime checks pass on a push to `Kiemlabs/kiem`’s `main` branch. The deployment uses the Node 24 build from that run, checks the static Worker configuration and runs a Wrangler dry run before uploading. Deployments run one at a time. If `main` has moved on, the older run skips the upload. Pull requests, forks and the separate package release checks cannot deploy the site. The playground has its own deployment.
+The [Kiem workflow](../.github/workflows/ci.yml) deploys both sites after all four runtime checks pass on a push to `Kiemlabs/kiem`’s `main` branch. Pull requests, forks and the separate package release checks cannot deploy either site.
 
-Set up the GitHub environment `cloudflare` once. Restrict its deployment branches to `main` and add environment secrets `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` for the Cloudflare account that owns `kiem.build`. Only the upload step receives these credentials.
+The Node 24 job packages the tested static builds together. The deployment job verifies both Worker configurations and runs a Wrangler dry run for each before publishing anything. Deployments run one at a time. If `main` has moved on, the older run skips both uploads. The playground (`kiem-playground`) goes live before the marketing site, guide and docs (`kiem-build`). If the second upload fails, the new playground can already be live.
 
-If an upload fails, fix the configuration and rerun the failed job on the current `main` push. The site artifact expires after seven days. Rerun all jobs to rebuild an expired artifact. To undo a published change, revert it through a PR so the next successful build deploys the corrected site.
+Set up the GitHub environment `cloudflare` once. Restrict its deployment branches to `main` and add environment secrets `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` for the Cloudflare account that owns both Workers. The token must be able to deploy both. Only the upload step receives these credentials.
+
+If an upload fails, fix the configuration and rerun the failed job on the current `main` push. The combined artifact expires after seven days. Rerun all jobs to rebuild an expired artifact. To undo a published change, revert it through a PR so the next successful build deploys both corrected sites.
 
 ## Manual deployment
 

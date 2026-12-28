@@ -64,27 +64,6 @@ jobs:
         timeout-minutes: 2
       - run: ${{ matrix.task }} site:check
       - run: ${{ matrix.task }} site:build
-      - name: Save the checked static site, including hidden assets
-        id: site
-        if: >-
-          github.repository == 'Kiemlabs/kiem' && github.event_name == 'push' &&
-          github.ref == 'refs/heads/main' && !inputs.release &&
-          matrix.runtime == 'node' && matrix.version == '24'
-        working-directory: site/dist
-        run: |
-          test -s client/index.html
-          test -s client/guide/index.html
-          test -s client/docs/getting-started/index.html
-          test -z "$(find client ! -type f ! -type d -print -quit)"
-          tar -czf "$RUNNER_TEMP/kiem-site.tar.gz" wrangler.jsonc client
-      - uses: actions/upload-artifact@v7
-        if: steps.site.outcome == 'success'
-        with:
-          name: kiem-site-${{ github.sha }}
-          path: ${{ runner.temp }}/kiem-site.tar.gz
-          if-no-files-found: error
-          overwrite: true
-          retention-days: 7
       - name: Test the browser playground and package the editor extension
         if: matrix.runtime == 'node' && matrix.version == '24'
         run: |
@@ -98,6 +77,31 @@ jobs:
           fi
           unzip -q "$vsix"/kiem-*.vsix -d "$RUNNER_TEMP/kiem-vsix"
           KIEM_TEST_SERVER="$RUNNER_TEMP/kiem-vsix/extension/server.mjs" node --test test/lsp.test.mjs
+      - name: Package both checked static sites, including hidden assets
+        if: matrix.runtime == 'node' && matrix.version == '24'
+        run: |
+          test -s site/dist/client/guide/index.html
+          test -s site/dist/client/docs/getting-started/index.html
+          test -s apps/playground/dist/client/play.js
+          for dist in apps/playground/dist site/dist; do
+            test -s "$dist/client/index.html"
+            test -s "$dist/wrangler.jsonc"
+            unexpected=$(find "$dist/client" "$dist/wrangler.jsonc" ! -type f ! -type d -print -quit)
+            test -z "$unexpected"
+          done
+          tar -czf "$RUNNER_TEMP/kiem-sites.tar.gz" \
+            apps/playground/dist/{wrangler.jsonc,client} site/dist/{wrangler.jsonc,client}
+      - uses: actions/upload-artifact@v7
+        if: >-
+          github.repository == 'Kiemlabs/kiem' && github.event_name == 'push' &&
+          github.ref == 'refs/heads/main' && !inputs.release &&
+          matrix.runtime == 'node' && matrix.version == '24'
+        with:
+          name: kiem-sites-${{ github.sha }}
+          path: ${{ runner.temp }}/kiem-sites.tar.gz
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
       - name: Install and build a standalone starter
         run: |
           ${{ matrix.run }} packages/create-kiem/index.mjs my-site --root "$RUNNER_TEMP" --install
@@ -128,7 +132,7 @@ jobs:
           retention-days: 7
 
   deploy-site:
-    name: Deploy kiem.build
+    name: Deploy play.kiem.build and kiem.build
     needs: test
     if: >-
       github.repository == 'Kiemlabs/kiem' && github.event_name == 'push' &&
@@ -146,17 +150,22 @@ jobs:
           package-manager-cache: false
       - uses: actions/download-artifact@v8
         with:
-          name: kiem-site-${{ github.sha }}
-      - name: Verify the Cloudflare target and rehearse deployment
+          name: kiem-sites-${{ github.sha }}
+      - name: Verify both Cloudflare targets and rehearse both deployments
         run: |
-          tar -xzf kiem-site.tar.gz
-          jq -e '. == {
-            name: "kiem-build", compatibility_date: .compatibility_date,
-            routes: [{pattern: "kiem.build", custom_domain: true}],
-            assets: {directory: "./client"}
-          }' wrangler.jsonc
+          tar -xzf kiem-sites.tar.gz
+          verify_target() {
+            jq -e --arg name "$2" --arg domain "$3" '. == {
+              name: $name, compatibility_date: .compatibility_date,
+              routes: [{pattern: $domain, custom_domain: true}],
+              assets: {directory: "./client"}
+            }' "$1/wrangler.jsonc"
+          }
+          verify_target apps/playground/dist kiem-playground play.kiem.build
+          verify_target site/dist kiem-build kiem.build
           npm install --prefix "$RUNNER_TEMP/tools" --no-save --ignore-scripts --no-audit --no-fund wrangler@4.168.0
-          "$RUNNER_TEMP/tools/node_modules/.bin/wrangler" deploy --config wrangler.jsonc --dry-run
+          "$RUNNER_TEMP/tools/node_modules/.bin/wrangler" deploy --config apps/playground/dist/wrangler.jsonc --dry-run
+          "$RUNNER_TEMP/tools/node_modules/.bin/wrangler" deploy --config site/dist/wrangler.jsonc --dry-run
       - name: Skip superseded commits, including retries of old runs
         id: current
         env:
@@ -168,7 +177,7 @@ jobs:
           else
             echo "Skipping $GITHUB_SHA because main now points to $head."
           fi
-      - name: Publish the tested site
+      - name: Publish the tested playground and then the site
         if: steps.current.outputs.deploy == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -176,4 +185,5 @@ jobs:
         run: |
           : "${CLOUDFLARE_API_TOKEN:?Set CLOUDFLARE_API_TOKEN in the cloudflare environment}"
           : "${CLOUDFLARE_ACCOUNT_ID:?Set CLOUDFLARE_ACCOUNT_ID in the cloudflare environment}"
-          "$RUNNER_TEMP/tools/node_modules/.bin/wrangler" deploy --config wrangler.jsonc
+          "$RUNNER_TEMP/tools/node_modules/.bin/wrangler" deploy --config apps/playground/dist/wrangler.jsonc
+          "$RUNNER_TEMP/tools/node_modules/.bin/wrangler" deploy --config site/dist/wrangler.jsonc

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -10,8 +10,9 @@ const root = fileURLToPath(new URL('../', import.meta.url))
 const registry = 'https://registry.npmjs.org/'
 const generator = 'packages/create-kiem'
 const badges = ['starter/src/pages/index.kiem', 'starter/src/pages/guide.kiem', 'site/src/components/SiteHeader.kiem']
-const guides = ['README.md', generator + '/README.md', 'starter/src/components/Guide.kiem',
-  'site/src/pages/index.kiem', 'site/src/shared/reference.ts']
+const docs = 'site/src/content/docs/'
+const tutorial = 'starter/src/content/guide.md'
+const guides = ['README.md', generator + '/README.md', 'site/src/pages/index.kiem']
 const names = ['@kiemlabs/kiem', 'create-kiem']
 const dependency = (name, version) => 'npm:' + name + '@' + version
 export const archiveName = (name, version) => name.replace(/^@/, '').replace('/', '-') + '-' + version + '.tgz'
@@ -78,11 +79,20 @@ export function versionFiles(dir, bump = 'current', { historical = false } = {})
     assert.ok(source.includes(badge(old)), 'Unexpected version badge in ' + path)
     edits.set(path, source.replace(badge(old), badge(version)))
   }
-  for (const path of guides) {
+  // Reconstruct pre-Markdown proposals with the exact source list on their
+  // parent commit. Never fall back to the old files for a new proposal.
+  const beforeMarkdown = historical && !existsSync(join(dir, tutorial))
+  const installs = beforeMarkdown
+    ? [...guides, 'starter/src/components/Guide.kiem', 'site/src/shared/reference.ts']
+    : [...guides, tutorial, docs + 'getting-started.md', docs + 'cli.md']
+  const lookups = beforeMarkdown ? [] : [docs + 'runtimes.md', docs + 'troubleshooting.md']
+  for (const path of [...installs, ...lookups]) {
     const source = read(path)
     const command = 'kiem@' + channel(old)
-    assert.ok(source.includes('npm create kiem my-site') || (historical && source.includes(command)),
-      'Missing install command in ' + path)
+    if (installs.includes(path))
+      assert.ok(source.includes('npm create kiem my-site') || (historical && source.includes(command)),
+        'Missing install command in ' + path)
+    else assert.ok(source.includes('create-' + command), 'Missing installer tag in ' + path)
     edits.set(path, source.replaceAll(command, 'kiem@' + tag))
   }
   if (version !== old) {

@@ -14,7 +14,7 @@ What happens to `<Counter />` between saving a file and clicking **Add one**? Fo
 | Oxc via Vite | Transform TypeScript loaders to JavaScript and minify the browser module | [bundleClient](../src/build.ts) explicitly selects `minify: 'oxc'` |
 | Rolldown 1.3 | Resolve and bundle the graphs Vite receives, including virtual server entries | [Node build](../src/build.ts) and [Worker build](../src/cloudflare.ts) |
 | Tailwind 4.3 + Oxide | Discover utility classes in source and produce CSS when enabled | [tailwind.ts](../src/tailwind.ts) |
-| Marked 18 | Convert trusted Markdown into a page when enabled | [project.ts](../src/project.ts) |
+| Marked 18 | Render trusted pages, static loader fragments and code fences | [markdown.ts](../src/markdown.ts) |
 
 Run `npm run --silent kiem -- doctor --json` for runtime identity, installed Vite and Rolldown versions and enabled features. Read `runtime.name` and `runtime.version` for the executable running Kiem. The older `node` field exposes the Node compatibility version on Bun and Deno. Vite supplies Oxc transitively. Kiem's template traversal, loader orchestration and HTML validation run in JavaScript. Oxc and Tailwind's Oxide are separate tools.
 
@@ -35,15 +35,12 @@ Under `src/pages/api/`, a `.ts`, `.js` or `.mjs` file defines a standalone endpo
 For example, the page passes its loader data to [Guide.kiem](../starter/src/components/Guide.kiem), which contains this loop.
 
 ```html
-<div data-each="entry of props.commands">
-  <dt><code data-text="entry.command"></code></dt>
-  <dd data-text="entry.description"></dd>
-</div>
+<section data-each="part of props.tutorial.further" data-bind-id="part.id" data-markdown="part.body"></section>
 ```
 
-The render plan records a list lookup for `props.commands`, a local alias `entry` and two text lookups. The compiler accepts dotted property paths. A call such as `format(entry)` belongs in the loader. This small grammar keeps source edits predictable and leaves general-purpose code in ordinary TypeScript.
+The render plan records a list lookup for `props.tutorial.further`, a local alias `part`, an ID binding and a Markdown target. The compiler accepts dotted property paths. A call such as `format(part)` belongs in the loader. This small grammar keeps source edits predictable and leaves general-purpose code in ordinary TypeScript.
 
-[renderPage()](../src/route.ts) calls the loader and passes its data to the renderer. The guide turns into a plain description list. At a component boundary, attributes become `props`. A slot keeps the caller's scope, including the current loop item. Interpolated text and attribute values are escaped. Static markup, authored scripts, Markdown and loader code are trusted project inputs.
+[renderPage()](../src/route.ts) calls the loader and passes its data to the renderer. When the Markdown adapter is enabled, static loaders receive `markdown`. The [article helper](../starter/src/shared/article.ts) reads top-level blocks with `markdown.blocks(source)` and renders each section with `markdown(source, snippets)`. Only these rendered values can fill a `data-markdown` target. The fragments bypass the template parser, so braces stay literal. Request loaders do not receive the adapter. At a component boundary, attributes become `props`. A slot keeps the caller's scope, including the current loop item. Interpolated text and attribute values are escaped. Static markup, authored scripts, Markdown and loader code are trusted project inputs.
 
 Layouts supply the document shell. The compiler requires one layout at the page root when a layout is used, plus exactly one default `<slot />` in its body. A direct `<template slot="head">` child fills the matching `<slot name="head" />`. Kiem renders any fallback content only when the caller leaves the slot empty. Duplicate or unknown slot names produce diagnostics. The [docs index](../site/src/pages/docs/index.kiem) fills the [layout's head slot](../site/src/layouts/DocsShell.kiem) with a search script. Individual reference pages leave it empty, so that script stays off those pages.
 
@@ -53,7 +50,7 @@ The assembled document passes through [validate()](../src/template.ts). This cat
 
 The [diagnostic types](../src/diagnostic.ts) travel with errors from tokenization through rendering. A failed parse carries the original source range. A composed HTML error carries a generated position unless Kiem can trace the binding back to a single source. The [reporter](../src/reporter.ts) maps loader stacks while Vite still holds the module graph, then renders a terminal frame or a [versioned JSON report](../diagnostics.schema.json). Development pages use that report too. Production handlers keep error details out of HTTP responses.
 
-The guide uses `<code data-syntax="kiem" data-text="props.source"></code>`. The [display tokenizer](../src/highlight.ts) preserves the input as text, and the renderer escapes every token. This is independent of parsing or type checking. For a static route only HTML spans and the site's CSS reach the browser.
+The guide’s Markdown fences and `<code data-syntax="kiem" data-text="props.source"></code>` use the same highlighter. The [display tokenizer](../src/highlight.ts) preserves the input as text, and the renderer escapes every token. This is independent of parsing or type checking. For a static route only HTML spans and the site's CSS reach the browser.
 
 ### Checking source before rendering
 

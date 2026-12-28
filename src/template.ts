@@ -6,6 +6,7 @@ import {
   type DefaultTreeAdapterTypes as DOM,
   type Token,
 } from 'parse5'
+import { escape, Markdown } from './markup.js'
 import { tokenize } from './highlight.js'
 import { DiagnosticError, issue, suggest } from './diagnostic.js'
 import { parseAction, parseState, assertKey, assertModel, StateError, type State } from './client.js'
@@ -27,6 +28,7 @@ type Element = Point & {
   each?: Expression & { alias: string }
   when?: Expression
   text?: Expression
+  markdown?: Expression
 }
 type Part = string | Expression | Element
 
@@ -35,6 +37,7 @@ export interface Template {
   file: string
   components: string[]
   interactive: boolean
+  markdown?: Point
   body: Part[]
   slots?: string[]
 }
@@ -220,12 +223,13 @@ export function compile(source: string, file: string, { kind, layouts }: Compile
     part++
   }
   let interactive = false
+  let markdown: Point | undefined
   let offset = 0
   const children = () => stack.at(-1)?.node.children ?? body
   // Keep contiguous static subtrees as original HTML. The renderer can copy
   // them without traversing each tag or allocating an attributes object.
   const close = (node: Element, start: number) => {
-    if (node.component || node.tag === 'slot' || node.each || node.when || node.text) return
+    if (node.component || node.tag === 'slot' || node.each || node.when || node.text || node.markdown) return
     if (node.tag === 'code' && node.attrs.some(a => a.name === 'data-syntax')) return
     if (!node.children.every((c) => typeof c === 'string')) return
     if (node.attrs.some((a) => a.value.some((v) => typeof v !== 'string'))) return
@@ -342,7 +346,15 @@ export function compile(source: string, file: string, { kind, layouts }: Compile
             const index = source.slice(startOfValue, end).lastIndexOf(match[2])
             element.each = { alias: match[1], ...expression(match[2], startOfValue + Math.max(0, index)) }
           } else if (key === 'data-if') element.when = expression(value, startOfValue)
-          else if (key === 'data-text') {
+          else if (key === 'data-markdown') {
+            if (rawTags.has(name) || voidTags.has(name) || component || ['title', 'textarea', 'slot'].includes(name)
+              || token.attrs.some(attr => attr.name === 'data-text'))
+              throw issue('INVALID_MARKDOWN_TARGET', 'compile', 'Use data-markdown on a container without data-text.', {
+                ...span(file, point(start), key.length), hint: 'Use an article, section or div for Markdown content.',
+              })
+            markdown ??= point(start)
+            element.markdown = expression(value, startOfValue)
+          } else if (key === 'data-text') {
             if (rawTags.has(name) || voidTags.has(name) || component)
               throw issue('INVALID_TEXT_TARGET', 'compile', `data-text is not supported on <${tag}>`, {
                 ...span(file, point(start), key.length), hint: 'Use data-text on a regular element such as <span>.',
@@ -437,7 +449,7 @@ export function compile(source: string, file: string, { kind, layouts }: Compile
       })
     }
   }
-  const template = { file, body, components: [...components], interactive, ...(slots.size && { slots: [...slots] }) }
+  const template = { file, body, components: [...components], interactive, ...(markdown && { markdown }), ...(slots.size && { slots: [...slots] }) }
   if (bindings.length) stateBindings.set(template, bindings)
   return template
 }
@@ -476,14 +488,6 @@ function lookup(data: Data, expr: Expression, file: string, optional = false): u
     obj = (obj as Data)[key]
   }
   return obj
-}
-
-function escape(value: unknown): string {
-  return String(value ?? '')
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
 }
 
 // Highlight plain, escaped text only. Keep authored markup intact.
@@ -616,6 +620,16 @@ export function render(
           }
           throw error
         }
+      }
+      if (node.markdown) {
+        const value = lookup(locals, node.markdown, t.file)
+        if (!(value instanceof Markdown))
+          throw issue('INVALID_MARKDOWN_CONTENT', 'render', 'data-markdown requires rendered Markdown from a static loader.', {
+            ...span(t.file, node.markdown, node.markdown.path.length),
+            hint: 'Run "kiem add markdown" and return markdown(source) from load({ markdown }). Use data-text for plain text.',
+          })
+        // Markdown fills a container even when the template uses <article ... />.
+        return `<${node.tag}${attrString(props)}>${value.html}</${node.tag}>`
       }
       const syntax = node.tag === 'code' && props['data-syntax']
       if (typeof syntax === 'string' && syntax) {

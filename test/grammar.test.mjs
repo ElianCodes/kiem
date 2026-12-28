@@ -23,7 +23,7 @@ test('Kiem tag and directive patterns distinguish components and ordinary HTML d
   for (const tag of ['<Card>', '</Card>', '<Talk_2 />', '<slot />']) assert.match(tag, component)
   for (const tag of ['<article>', '<x-card>', '<slot-list>']) assert.doesNotMatch(tag, component)
   const directive = new RegExp(repository.directive.begin)
-  for (const attr of ['data-each', 'data-bind-aria-label', 'data-on-click', 'data-state']) {
+  for (const attr of ['data-each', 'data-markdown', 'data-bind-aria-label', 'data-on-click', 'data-state']) {
     assert.match(attr + '="value"', directive)
   }
   for (const attr of ['data-id', 'data-stateful', 'data-text-color']) assert.doesNotMatch(attr, directive)

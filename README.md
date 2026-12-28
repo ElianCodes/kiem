@@ -81,7 +81,7 @@ Run `kiem make page 'talks/[slug]'` to generate that route and its `paths()` loa
 - **Bindings** use property paths. Text and attribute substitutions are escaped. Add `data-if="visible"` for a condition, `data-text="title"` for text replacement or `data-bind-disabled="busy"` for a boolean attribute.
 - **Components** live in `src/components/Name.kiem`. Use `<Card title="Hello">Body</Card>` with `<article><h2>{{ props.title }}</h2><slot /></article>` inside Card. Use `data-bind-title="talk.title"` for a computed prop. Props stay in the component. Slot content keeps the caller's data.
 - **Assets** in `public/` are copied to the site root. Reference them with root-relative URLs. Kiem reserves `/_kiem/`.
-- **Markdown** pages under `src/pages` require `kiem add markdown`. Use trusted author content only.
+- **Markdown** pages under `src/pages` require `kiem add markdown`. A static loader can also return `markdown(source)` for a `data-markdown` container. Use trusted author content only. [See the example](site/src/content/docs/styling.md).
 
 ## Reuse a layout
 
@@ -298,9 +298,9 @@ The [website](site/README.md) runs the framework in this monorepo. Use `npm run 
 | VS Code extension and language server | [Extension](packages/vscode/) and [LSP](src/lsp.ts) |
 | Compiler, CLI, runtime and adapters | [src](src/) and [bin](bin/) |
 | Generator and project templates | [create-kiem](packages/create-kiem/) and [templates](templates/) |
-| Shared guide and snippets | [Guide.kiem](starter/src/components/Guide.kiem) and [guide.page.ts](starter/src/pages/guide.page.ts) |
+| Shared guide and snippets | [Markdown tutorial](starter/src/content/guide.md) and [guide.page.ts](starter/src/pages/guide.page.ts) |
 | Marketing and live examples | [Homepage](site/src/pages/index.kiem) and [examples](site/src/pages/examples.kiem) |
-| Searchable documentation and topic pages | [Templates](site/src/pages/docs/) and [reference data](site/src/shared/reference.ts) |
+| Searchable documentation and topic pages | [Markdown articles](site/src/content/docs/), [templates](site/src/pages/docs/) and [navigation](site/src/shared/reference.ts) |
 
 Run `npm run build` after editing shared starter files. The [sync script](scripts/site.mjs) refreshes the generated copies used by the website.
 

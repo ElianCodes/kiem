@@ -21,8 +21,9 @@ function project(t) {
   git('remote', 'add', 'origin', join(temp, 'remote'))
   for (const file of ['package.json', 'package-lock.json', 'packages/create-kiem/package.json', 'packages/vscode/package.json',
     'README.md', 'packages/create-kiem/README.md', 'starter/src/pages/index.kiem', 'starter/src/pages/guide.kiem',
-    'starter/src/components/Guide.kiem', 'site/src/components/SiteHeader.kiem', 'site/src/pages/index.kiem',
-    'site/src/shared/reference.ts']) {
+    'starter/src/content/guide.md', 'site/src/components/SiteHeader.kiem', 'site/src/pages/index.kiem',
+    'site/src/content/docs/getting-started.md', 'site/src/content/docs/cli.md', 'site/src/content/docs/runtimes.md',
+    'site/src/content/docs/troubleshooting.md']) {
     mkdirSync(dirname(join(dir, file)), { recursive: true })
     copyFileSync(new URL('../' + file, import.meta.url), join(dir, file))
   }
@@ -209,4 +210,33 @@ test('a pre-transfer proposal can be refreshed under the new scope but cannot pu
   assert.equal(read('package.json').name, '@kiemlabs/kiem')
   assert.equal(read('packages/create-kiem/package.json').dependencies.kiem, 'npm:@kiemlabs/kiem@' + version)
   assert.equal(read('package-lock.json').packages['packages/create-kiem'].dependencies.kiem, 'npm:@kiemlabs/kiem@' + version)
+})
+
+test('an existing pre-Markdown release PR can be refreshed without publishing its old tree', async t => {
+  const { dir, git, head, commit, verify, current, gh, branch, pr } = project(t)
+  const docs = ['starter/src/content/guide.md', 'site/src/content/docs']
+  const former = ['starter/src/components/Guide.kiem', 'site/src/shared/reference.ts']
+  git('rm', '-q', '-r', ...docs)
+  for (const file of former) {
+    mkdirSync(dirname(join(dir, file)), { recursive: true })
+    writeFileSync(join(dir, file), 'npm create kiem my-site\nnpm view create-kiem@alpha version\n')
+  }
+  commit('Existing proposal')
+  const before = head()
+  assert.throws(() => versionFiles(dir, 'minor'), /guide\.md/)
+  const { version } = versionFiles(dir, 'minor', { historical: true })
+  const subject = '- Existing proposal ([' + before.slice(0, 8) + '](https://github.com/Kiemlabs/kiem/commit/' + before + '))'
+  writeFileSync(join(dir, 'CHANGELOG.md'), '# Changelog\n\n## ' + version + '\n\n' + subject + '\n')
+  pr.title = 'Release Kiem v' + version
+  commit(pr.title)
+  git('push', '-q', 'origin', 'HEAD:refs/heads/' + branch)
+  await assert.rejects(verify(), /guide\.md/)
+  git('switch', '-q', '--detach', before)
+  git('rm', '-q', ...former)
+  git('restore', '--source', 'v' + current, '--', ...docs)
+  commit('Migrate documentation')
+  prepare(dir, 'auto', gh)
+  git('merge', '--no-ff', '-m', 'Merge refreshed Markdown proposal', 'origin/' + branch)
+  assert.equal((await verify()).version, version)
+  assert.match(readFileSync(join(dir, docs[0]), 'utf8'), /create-kiem@latest/)
 })

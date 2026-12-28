@@ -194,7 +194,7 @@ pre .tok-operator { color: #a2cec0 }
   padding: .5rem;
   font-size: .92rem;
 }
-.toc strong, .guide h2 > span, .why legend {
+.toc strong, .guide .step h2::before, .why legend {
   font: 600 .76rem/1.5 var(--mono);
   text-transform: uppercase;
   letter-spacing: .07em;
@@ -217,8 +217,8 @@ pre .tok-operator { color: #a2cec0 }
 }
 .toc a:hover, .toc a:focus-visible { background: #143d3010; border-color: var(--ink) }
 .guide h1 { font-size: clamp(3rem, 5.4vw, 4.15rem) }
-.guide .lead { font-size: 1.23rem; margin-top: 1.2rem; max-width: 40rem }
-.guide .lead code { background: transparent; padding: 0 }
+.guide .intro p { font-size: 1.23rem; margin-top: 1.2rem; max-width: 40rem }
+.guide .intro p code { background: transparent; padding: 0 }
 .guide section { padding-top: 2.5rem; margin-top: 3rem; border-top: 1px solid var(--line) }
 .guide section:target { border-color: #357455 }
 .guide h2, .explain h2, .learn h2 {
@@ -228,13 +228,22 @@ pre .tok-operator { color: #a2cec0 }
   font-weight: 600;
   text-wrap: balance;
 }
-.guide h2 > span { display: block; margin-bottom: .6rem }
+.guide h2 a { text-decoration: none }
+.guide h2 a:hover { text-decoration: underline }
+.guide article { counter-reset: step }
+.guide .step h2::before {
+  counter-increment: step;
+  content: counter(step, decimal-leading-zero);
+  display: block;
+  margin-bottom: .6rem;
+}
 .guide h2 code { font-size: .93em; line-height: inherit }
 .guide h3 { font-size: 1.22rem; letter-spacing: -.02em; line-height: 1.3; margin-top: 1.6rem }
 .guide p { margin-top: 1rem; font-size: 1.06rem; line-height: 1.7 }
 .guide p a, .guide p strong { color: var(--ink) }
 #main .offline { display: none }
-.guide .note { border-left: 3px solid #609359; padding: .7rem 1rem; background: #ffffff60; font-size: .98rem }
+.guide .note, .guide blockquote { margin: 1rem 0 0; border-left: 3px solid #609359; padding: .7rem 1rem; background: #ffffff60; font-size: .98rem }
+.guide :is(.note, blockquote) p { font-size: inherit; margin-top: 0 }
 .guide pre, .example { border-radius: .75rem; margin-top: 1.2rem }
 .guide pre { padding: 1.05rem 1.4rem; white-space: pre-wrap }
 .guide pre code { color: #f2f7f2; font-size: .91rem; line-height: 1.75 }
@@ -249,16 +258,17 @@ pre .tok-operator { color: #a2cec0 }
 .example figcaption::before { content: "</>"; color: var(--lime); margin-right: .75rem }
 .example pre { margin-top: 0; border-radius: 0 }
 .example pre code { color: #f2f7f2 }
-.guide dl { margin-top: 1.3rem }
-.guide dl div {
-  display: grid;
-  grid-template-columns: var(--term, 11rem) minmax(0, 1fr);
-  gap: 1rem;
+.guide table { margin-top: 1.3rem; width: 100%; table-layout: fixed; border-collapse: collapse }
+.guide th, .guide td {
+  text-align: left;
+  vertical-align: top;
   padding-block: .9rem;
   border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
 }
-.commands { --term: 42% }
-.guide dd { color: var(--muted) }
+.guide :is(th, td):first-child { width: min(38%, 12rem); padding-right: 1rem }
+.guide #commands :is(th, td):first-child { width: 42% }
+.guide td + td { color: var(--muted) }
 .guide details { margin-top: 1.25rem; padding: .85rem 1.1rem; border: 1px solid var(--line); border-radius: .65rem }
 .guide summary { font-weight: 500; cursor: pointer }
 .guide summary:hover { text-decoration: underline; text-underline-offset: .25em }
@@ -305,12 +315,12 @@ pre .tok-operator { color: #a2cec0 }
 @media (max-width: 670px) {
   .guide { margin-top: 1.5rem }
   .guide h1 { font-size: 10.4vw }
-  .guide .lead { font-size: 1.08rem }
+  .guide .intro p { font-size: 1.08rem }
   .guide p { font-size: 1rem }
   .guide pre, .example figcaption { padding-inline: 1rem }
   .guide pre code { font-size: .8rem }
   .guide section { padding-top: 1.8rem; margin-top: 2rem }
-  .guide dl div { grid-template-columns: 1fr; gap: .2rem }
+  .guide table { font-size: .92rem }
   .toc { gap: .6rem; padding: 0; font-size: .85rem }
   .toc strong, .why legend { font-size: .67rem }
   .toc a { padding-inline: .42rem }
@@ -385,6 +395,7 @@ pre .tok-operator { color: #a2cec0 }
 .welcome-docs ul { list-style: none; display: grid; grid-template-columns: repeat(2, 1fr); column-gap: 2rem; padding: 0 }
 .welcome-docs a { color: var(--ink) }
 .welcome-docs li a { display: flex; justify-content: space-between; gap: .75rem; padding-block: .9rem; border-bottom: 1px solid var(--line); text-decoration: none }
+.welcome-docs li a::after { content: "→" / "" }
 .welcome-docs li a:hover { text-decoration: underline }
 @media (max-width: 840px) {
   .route-proof { grid-template-columns: 100%; gap: 1.4rem }

@@ -7,28 +7,33 @@
 
 Kiem builds static HTML by default. Share a layout across pages, add state to a single component or render one route per request. Use `kiem why` to see which choices send JavaScript to the browser.
 
-[Start a project](packages/create-kiem/README.md) · [Meetup tutorial](starter/src/components/Guide.kiem) · [Website](site/README.md) · [Compiler internals](docs/internals.md) · [Forms and APIs](examples/forms) · [Node](examples/node) · [Cloudflare + Tailwind](examples/cloudflare)
+[Start a project](packages/create-kiem/README.md) · [Meetup tutorial](https://kiem.build/guide/) · [CLI](https://kiem.build/docs/cli/) · [Website](site/README.md) · [Compiler internals](docs/internals.md) · [Forms and APIs](examples/forms) · [Node](examples/node) · [Cloudflare + Tailwind](examples/cloudflare)
 
 ## Create a site
 
-Use **Node.js 22.18+** and npm. Check `npm view create-kiem@alpha version` first. If it prints a version, run these commands where you want to create `my-site`. Before the first npm release, or if the tag is missing, use the [source checkout](#run-from-a-source-checkout).
+Use **Node.js 22.18+** and npm. Run this in the parent directory of your new site.
 
 ```sh
 npm create kiem@alpha my-site
+```
+
+Choose **minimal** for a static homepage or **demo** for a working counter. Pick any integrations you want, decide whether to initialize Git and accept dependency installation. If you skip installation or your generator has no prompts, run `npm install` inside `my-site` before starting the dev server.
+
+```sh
 cd my-site
-npm install
 npm run dev
 ```
 
-The generator installs [@eliancodes/kiem](https://www.npmjs.com/package/@eliancodes/kiem) under the local name `kiem`. To add Kiem to an existing project, run `npm install --save-dev kiem@npm:@eliancodes/kiem@alpha`. This keeps the `kiem` CLI and `kiem/types` imports available.
+Open the URL Vite prints. Edit `src/pages/index.kiem` and save to see the result. The [meetup guide](https://kiem.build/guide/) and [CLI reference](https://kiem.build/docs/cli/) live on kiem.build.
 
-Open the URL Vite prints. Edit `src/pages/index.kiem` to change the homepage. Visit `/guide/` to build a meetup schedule with reusable components. The homepage ships a counter. The guide runs its TypeScript loader at build time and sends 0 B of JavaScript. Compare them in a second terminal inside `my-site`.
+The generator pins [@eliancodes/kiem](https://www.npmjs.com/package/@eliancodes/kiem) under the local name `kiem`. To add Kiem to an existing project, run `npm install --save-dev kiem@npm:@eliancodes/kiem@alpha`. If npm cannot find the generator, check `npm view create-kiem@alpha version` or use the [source checkout](#run-from-a-source-checkout).
+
+Inspect the homepage in a second terminal inside `my-site`. The minimal template sends 0 B of JavaScript. The demo adds one shared client module.
 
 ```sh
 npm run kiem -- why / --js --css
-npm run kiem -- why /guide --server
-npm run kiem -- inspect /guide --json
-npm run kiem -- check /guide --static --max-js 0
+npm run kiem -- inspect / --json
+npm run kiem -- check / --static
 npm run kiem -- doctor
 npm run build
 ```
@@ -92,7 +97,7 @@ Use the layout as the only root element of a page. Named slots also work in comp
 
 ## Add a little state
 
-This is the complete [counter](starter/src/components/Counter.kiem). Each instance owns its state. Remove the component and the starter homepage drops its runtime.
+This is the complete [counter](starter/src/components/Counter.kiem). Each instance owns its state. In the demo, remove the component from the homepage to drop its runtime.
 
 ```html
 <div class="counter" data-state='{"count":0}'>
@@ -191,7 +196,8 @@ Run `kiem add tailwind` in a project. Write full utility classes in markup. Kiem
 
 | Command | Result |
 | --- | --- |
-| `kiem create my-site` | Create a local starter in a new directory |
+| `kiem create my-site` | Choose a template, integrations, Git and dependency installation |
+| `kiem create my-site --yes --template demo --add tailwind --install` | Set up a demo with Tailwind and dependencies without prompts |
 | `kiem add cloudflare tailwind` | Enable features in `kiem.config.json`. Also accepts `node` and `markdown` |
 | `kiem make page about` | Create a page without overwriting existing files |
 | `kiem make component Card` | Create a reusable component |
@@ -204,11 +210,11 @@ Run `kiem add tailwind` in a project. Write full utility classes in markup. Kiem
 | `kiem inspect /` | Trace a route to its page, loader and components |
 | `kiem why`, `kiem why /` | Explain every route or focus on a single page |
 | `kiem why / --js` | Trace component paths, the shared client module and authored scripts |
-| `kiem why /guide --css` | Show direct stylesheets, inline style blocks and generated Tailwind CSS |
-| `kiem why /hello --server` | Explain which page or loader determines the render mode |
-| `kiem why /guide --links` | List local destinations from generated HTML with line numbers |
+| `kiem why / --css` | Show direct stylesheets, inline style blocks and generated Tailwind CSS |
+| `kiem why / --server` | Explain which page or loader determines the render mode |
+| `kiem why / --links` | List local destinations from generated HTML with line numbers |
 | `kiem check --links` | Fail on broken local links, anchors or referenced files in static pages |
-| `kiem check /guide --static --max-js 0` | Fail on a rendering or script budget violation |
+| `kiem check / --static --max-js 0` | Require a static homepage with zero JS, as in the minimal template |
 | `kiem fmt --check` | Report unformatted templates without writing files |
 | `kiem lint --deny-warnings` | Fail on template warnings as well as errors |
 | `kiem lsp --stdio` | Start the Kiem language server on standard input and output |
@@ -246,14 +252,13 @@ Source positions use one-based lines and UTF-16 columns with an exclusive end. I
 
 ## Run from a source checkout
 
-Before publication or when contributing, start at the repository root. The [local generator](packages/create-kiem/README.md) links your project to that checkout with a relative `file:` dependency. Keep the two directories together.
+To try the latest generator before its npm release, start at the repository root. The [local generator](packages/create-kiem/README.md) links your project to that checkout with a relative `file:` dependency. Keep the two directories together.
 
 ```sh
 npm ci
 npm run build
-node packages/create-kiem/index.mjs my-site
+node packages/create-kiem/index.mjs my-site --yes --install
 cd my-site
-npm install
 npm run dev
 ```
 
@@ -288,7 +293,7 @@ The [website](site/README.md) runs the framework in this monorepo. Use `npm run 
 | Browser playground for play.kiem.build | [Separate Kiem app](apps/playground/README.md) |
 | VS Code extension and language server | [Extension](packages/vscode/) and [LSP](src/lsp.ts) |
 | Compiler, CLI, runtime and adapters | [src](src/) and [bin](bin/) |
-| Generator and project template | [create-kiem](packages/create-kiem/) and [starter](starter/) |
+| Generator and project templates | [create-kiem](packages/create-kiem/) and [templates](templates/) |
 | Shared guide and snippets | [Guide.kiem](starter/src/components/Guide.kiem) and [guide.page.ts](starter/src/pages/guide.page.ts) |
 | Marketing and live examples | [Homepage](site/src/pages/index.kiem) and [examples](site/src/pages/examples.kiem) |
 | Searchable documentation and topic pages | [Templates](site/src/pages/docs/) and [reference data](site/src/shared/reference.ts) |

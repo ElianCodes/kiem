@@ -78,6 +78,13 @@ export function load({ params }: { params: { slug: string } }) {
 
   linked: `<h2><a href="/talks/{{ props.item.slug }}/">{{ props.item.title }}</a></h2>`,
 
+  styles: `.frame {
+  max-width: 42rem;
+  margin: 3rem auto;
+  padding: 0 1rem;
+  font: 1.125rem/1.5 system-ui, sans-serif;
+}`,
+
   layout: `<!doctype html>
 <html lang="en">
   <head>
@@ -142,7 +149,7 @@ export function load({ request, headers }: { request: Request, headers: Headers 
 }
 
 const commands = [
-  { command: 'kiem create my-site', description: 'Copy the starter into a new directory. Published builds pin the installed version. A source build links the local checkout.' },
+  { command: 'kiem create my-site', description: 'Choose a template, integrations, Git and dependency installation. Use --yes for a minimal project without prompts.' },
   { command: 'kiem dev --port 5173', description: 'Develop with Vite. Save a page or component to reload it.' },
   { command: 'kiem make page meetup', description: 'Create src/pages/meetup.kiem. Use a quoted name like \'talks/[slug]\' to generate a parameterized route and loader.' },
   { command: 'kiem make loader meetup', description: 'Create a matching .page.ts file with a load() function.' },
@@ -154,7 +161,7 @@ const commands = [
   { command: 'kiem routes', description: 'List discovered routes, render modes and browser JS sizes.' },
   { command: 'kiem inspect /', description: 'Find the page file, loader and components. Add --js, --css or --server for explanations.' },
   { command: 'kiem why /', description: 'Explain the render mode, scripts and styles. Omit the route to compare all pages.' },
-  { command: 'kiem check /guide --static --max-js 0', description: 'Fail if this page needs a server or exceeds the JS budget. Omit both constraints for basic validation.' },
+  { command: 'kiem check /talks/html --static --max-js 0', description: 'Fail if the talk page needs a server or exceeds the JS budget. Omit both constraints for basic validation.' },
   { command: 'kiem check --links', description: 'Check local destinations in static HTML. Use kiem why / --links to follow individual references.' },
   { command: 'kiem fmt --check', description: 'Report templates that need formatting. Omit --check to write the changes.' },
   { command: 'kiem lint --deny-warnings', description: 'Fail on template errors or warnings. Run kiem lint --fix to remove redundant roles.' },

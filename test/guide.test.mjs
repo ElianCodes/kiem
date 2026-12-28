@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -9,7 +9,19 @@ import { buildSite } from '../lib/build.js'
 import { createApp } from '../lib/http.js'
 import { add, create, make } from '../lib/scaffold.js'
 
-test('the published guide builds a meetup, independent counters, talk links and a request page', async (t) => {
+// The tutorial lives on kiem.build. Build its source separately from the reader’s project.
+async function buildGuide(t) {
+  const root = mkdtempSync(join(tmpdir(), 'kiem-tutorial-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  for (const dir of ['src', 'public']) {
+    cpSync(new URL('../starter/' + dir, import.meta.url), join(root, dir), { recursive: true })
+  }
+  const routes = await buildSite(root)
+  assert.equal(routes.find((r) => r.path === '/guide').jsBytes, 0)
+  return (file) => readFileSync(join(root, 'dist/client', file), 'utf8')
+}
+
+test('the published guide builds a meetup, independent counters, talk links and a request page from minimal', async (t) => {
   const parent = mkdtempSync(join(tmpdir(), 'kiem-guide-'))
   t.after(() => rmSync(parent, { recursive: true, force: true }))
   create(parent, 'site')
@@ -20,8 +32,9 @@ test('the published guide builds a meetup, independent counters, talk links and 
   const talk = 'src/components/Talk.kiem'
 
   // Copy what a reader sees, including the actual file captions and decoded HTML.
-  await buildSite(root)
-  const guide = JSDOM.fragment(client('guide/index.html'))
+  const tutorial = await buildGuide(t)
+  const guide = JSDOM.fragment(tutorial('guide/index.html'))
+  assert.deepEqual((await buildSite(root)).map((r) => r.path), ['/'])
   function copy(section, file, edit = (source) => source) {
     const example = [...guide.querySelectorAll('#' + section + ' > .example')].find(
       (figure) => figure.querySelector('figcaption').textContent === file,
@@ -93,12 +106,20 @@ test('the published guide builds a meetup, independent counters, talk links and 
     assert.equal(detail.querySelector('script'), null)
   }
 
+  mkdirSync(join(root, 'public'))
+  copy('layouts', 'public/style.css')
   make(root, 'layout', 'Shell')
   copy('layouts', 'src/layouts/Shell.kiem')
   copy('layouts', page)
   copy('layouts', 'src/pages/talks/[slug].kiem')
   const withLayout = await buildSite(root)
   assert.equal(withLayout.find((r) => r.path === '/meetup').jsBytes, interactive.jsBytes)
+  assert.equal(client('style.css'), read('public/style.css'))
+  for (const code of guide.querySelectorAll('#why pre code, #checks pre code')) {
+    for (const [, path] of code.textContent.matchAll(/(?:why|inspect|check) (\/\S*)/g)) {
+      assert.ok(withLayout.some((route) => route.path === path), 'Unknown tutorial route ' + path)
+    }
+  }
   for (const link of links) {
     const detail = new JSDOM(client(link.href + 'index.html')).window
     t.after(() => detail.close())
@@ -149,13 +170,7 @@ test('the published guide builds a meetup, independent counters, talk links and 
 })
 
 test('all five setup choices show public commands without browser scripts', async (t) => {
-  const parent = mkdtempSync(join(tmpdir(), 'kiem-setup-'))
-  t.after(() => rmSync(parent, { recursive: true, force: true }))
-  create(parent, 'site')
-  const root = join(parent, 'site')
-  const routes = await buildSite(root)
-  assert.equal(routes.find((r) => r.path === '/guide').jsBytes, 0)
-  const read = (file) => readFileSync(join(root, 'dist/client', file), 'utf8')
+  const read = await buildGuide(t)
   const { window } = new JSDOM(read('guide/index.html'))
   t.after(() => window.close())
   const doc = window.document
@@ -173,11 +188,11 @@ test('all five setup choices show public commands without browser scripts', asyn
     )
     assert.equal(visible.length, 1)
     assert.equal(visible[0].className, 'setup-' + name)
-    const commands = visible[0].querySelector('pre code').textContent
+    const commands = [...visible[0].querySelectorAll('pre code')].map((el) => el.textContent).join('\n')
     const generator = name === 'deno'
-      ? `deno run --allow-read --allow-write npm:create-kiem@${tag}`
-      : `npm create kiem@${tag}`
-    assert.ok(commands.startsWith(`${generator} my-site\ncd my-site\n`), name)
+      ? `deno run --allow-read --allow-write npm:create-kiem@${tag} my-site`
+      : `npm create kiem@${tag} my-site`
+    assert.ok(commands.startsWith(`${generator}\ncd my-site\n`), name)
     assert.doesNotMatch(commands, /npm ci|packages\/create-kiem/)
     assert.ok(commands.split('\n').at(-1).startsWith(name))
   }

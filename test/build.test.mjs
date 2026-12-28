@@ -16,7 +16,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { spawnSync } from 'node:child_process'
 import { JSDOM } from 'jsdom'
 import { analyze, buildSite } from '../lib/build.js'
-import { add, make } from '../lib/scaffold.js'
+import { add, create, make } from '../lib/scaffold.js'
 
 const repo = fileURLToPath(new URL('../', import.meta.url))
 function directory(t) {
@@ -32,7 +32,13 @@ function page(root, name, html) {
 const text = (path) => readFileSync(path, 'utf8')
 const request = (url) => new Request('https://example.test' + url)
 
-test('create-kiem generates a buildable project and only the counter downloads a runtime', async (t) => {
+function assertDocsLinks(doc) {
+  assert.deepEqual([...doc.querySelectorAll('nav a')].map((link) => link.href), [
+    'https://kiem.build/guide/', 'https://kiem.build/docs/cli/',
+  ])
+}
+
+test('create-kiem defaults to one static page with external docs and zero client JS', async (t) => {
   const parent = directory(t)
   const result = spawnSync(
     process.execPath,
@@ -41,16 +47,31 @@ test('create-kiem generates a buildable project and only the counter downloads a
   )
   assert.equal(result.status, 0, result.stderr + result.stdout)
   const root = join(parent, 'first-site')
+  const reports = await buildSite(root)
+  assert.deepEqual(reports.map((r) => r.path), ['/'])
+  assert.equal(reports[0].jsBytes, 0)
+  const doc = JSDOM.fragment(text(join(root, 'dist/client/index.html')))
+  assert.equal(doc.querySelector('script, [data-state]'), null)
+  assertDocsLinks(doc)
+})
+
+test('the demo adds one working counter and can enable Tailwind at creation', async (t) => {
+  const parent = directory(t)
+  create(parent, 'demo', false, { template: 'demo', features: ['tailwind'] })
+  const root = join(parent, 'demo')
   const dir = join(root, 'dist/client')
   const reports = await buildSite(root)
-  assert.equal(reports.find((r) => r.path === '/guide').jsBytes, 0)
-  const guide = JSDOM.fragment(text(join(dir, 'guide/index.html')))
-  assert.equal(guide.querySelector('script, [data-each], [data-text], [data-state]'), null)
-  const home = reports.find((r) => r.path === '/')
+  assert.deepEqual(reports.map((r) => r.path), ['/'])
+  const [home] = reports
   assert.deepEqual(home.clientSources, ['src/components/Counter.kiem'])
   const ui = new JSDOM(text(join(dir, 'index.html')), { runScripts: 'outside-only' })
   t.after(() => ui.window.close())
   const doc = ui.window.document
+  assertDocsLinks(doc)
+  for (const href of ['/style.css', '/_kiem/tailwind.css']) {
+    assert.ok(doc.querySelector(`link[rel="stylesheet"][href="${href}"]`))
+    assert.ok(text(join(dir, href)).length > 0)
+  }
   const bundle = readFileSync(join(dir, doc.querySelector('script').src))
   assert.equal(home.jsBytes, bundle.byteLength)
   assert.ok(home.jsBytes > 0)
@@ -58,6 +79,8 @@ test('create-kiem generates a buildable project and only the counter downloads a
   doc.dispatchEvent(new ui.window.Event('DOMContentLoaded'))
   doc.querySelector('[data-on-click="count++"]').click()
   assert.equal(doc.querySelector('output').textContent, '1')
+  doc.querySelector('[data-on-click="count = 0"]').click()
+  assert.equal(doc.querySelector('output').textContent, '0')
   assert.ok(!existsSync(join(root, 'dist/server')))
 })
 

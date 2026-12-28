@@ -80,20 +80,28 @@ test('kiem.build uses the local Kiem compiler, route budgets and Cloudflare adap
   assert.ok(!existsSync(join(root, 'dist/client/play.js')))
   assert.deepEqual(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).devDependencies, { kiem: 'file:..' })
   const { tag } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).publishConfig
-  const availability = `npm view create-kiem@${tag} version`
-  const quickstart = `npm create kiem@${tag} my-site\ncd my-site\nnpm install\nnpm run dev`
+  const quickstart = `npm create kiem@${tag} my-site`
   for (const [path, selector] of [['/', '#get-started'], ['/guide/', '#start'], ['/docs/getting-started/', '#install']]) {
     const section = pages.get(path).querySelector(selector)
-    assert.ok(section.textContent.includes(availability), path)
     assert.equal(section.querySelector('pre code').textContent, quickstart)
     assert.ok(section.querySelector('pre code .tok-command'))
+    assert.match(section.textContent, /minimal.*demo.*Git/s)
+    assert.match(pages.get(path).body.textContent, /npm install/)
+    assert.match(pages.get(path).body.textContent, /npm run dev/)
   }
   for (const path of ['README.md', 'packages/create-kiem/README.md']) {
     const readme = readFileSync(new URL('../' + path, import.meta.url), 'utf8')
-    assert.ok(readme.includes(availability), path)
+    assert.ok(readme.includes(`npm view create-kiem@${tag} version`), path)
     assert.equal(readme.match(/```sh\n([\s\S]*?)\n```/)?.[1], quickstart, path)
+    assert.ok(readme.includes('cd my-site\nnpm run dev'), path)
+    assert.doesNotMatch(readme, /(?:why|check|inspect) \/guide\b/, path)
   }
   const cli = pages.get('/docs/cli/')
+  assert.ok(cli.querySelector('#create code').textContent.includes(quickstart + ' -- --template demo --add tailwind,markdown --git --install'))
+  for (const path of ['/', '/guide/', '/docs/getting-started/', '/docs/cli/']) {
+    for (const code of pages.get(path).querySelectorAll('pre code'))
+      assert.doesNotMatch(code.textContent, /(?:why|check|inspect) \/guide\b/, path)
+  }
   assert.match(cli.querySelector('#lsp code').textContent, /kiem-lsp --stdio/)
   assert.match(cli.querySelector('#ci code').textContent, /fmt --check[\s\S]+lint --deny-warnings/)
   assert.equal(cli.querySelector('#navigation .tok-binding').textContent, '{{ post.title }}')

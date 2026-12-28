@@ -106,13 +106,14 @@ async function dev() {
         if (address) resolve(address[0])
       })
     })
-    for (const [path, marker] of [['/', 'data-on-click="count++"'], ['/guide/', 'id="state"']]) {
-      const response = await fetch(new URL(path, url), { redirect: 'error', signal: AbortSignal.timeout(10000) })
-      assert.equal(response.status, 200, path)
-      const html = await response.text()
-      assert.ok(html.includes('/@vite/client') && html.includes(marker), 'Missing dev content on ' + path)
-      console.log('PASS dev GET ' + path)
-    }
+    const get = path => fetch(new URL(path, url), { redirect: 'error', signal: AbortSignal.timeout(10000) })
+    const home = await get('/')
+    assert.equal(home.status, 200)
+    const html = await home.text()
+    assert.ok(html.includes('/@vite/client') && html.includes('data-on-click="count++"'))
+    assert.equal((await get('/_kiem/tailwind.css')).status, 200)
+    assert.equal((await get('/guide/')).status, 404)
+    console.log('PASS dev counter and Tailwind, no local guide')
   } finally {
     clearTimeout(timer)
     stop()
@@ -140,10 +141,19 @@ try {
     if (name === 'create-kiem') assert.equal(manifest.dependencies.kiem, dependency)
     register(manifest, 'sha512-' + createHash('sha512').update(readFileSync(path)).digest('base64'), path)
   }
-  await npm(temp, 'create', 'kiem@' + channel, 'my-site')
+  // With no terminal or explicit flags, creation must stay free of subprocess side effects.
+  await npm(temp, 'create', 'kiem@' + channel, 'minimal-site')
   for (const name of releases) assert.ok(downloaded.has(name), 'npm did not download ' + name)
+  const minimal = join(temp, 'minimal-site')
+  assert.equal(json(join(minimal, 'package.json')).devDependencies.kiem, dependency)
+  assert.ok(existsSync(join(minimal, 'src/pages/index.kiem')))
+  for (const path of ['.git', 'node_modules', 'package-lock.json', 'kiem.config.json', 'src/components', 'src/pages/guide.kiem'])
+    assert.ok(!existsSync(join(minimal, path)), 'Unexpected path in minimal template: ' + path)
+
+  await npm(temp, 'create', 'kiem@' + channel, 'my-site', '--', '--template', 'demo', '--add', 'tailwind', '--git', '--install')
   assert.equal(json(join(site, 'package.json')).devDependencies.kiem, dependency)
-  await npm(site, 'install')
+  assert.ok(existsSync(join(site, '.git/HEAD')))
+  assert.equal(json(join(site, 'kiem.config.json')).tailwind, true)
   const installed = join(site, 'node_modules/kiem')
   assert.ok(lstatSync(installed).isDirectory(), 'Expected an installed package, not a checkout link')
   assert.equal(json(join(installed, 'package.json')).version, version)
@@ -160,8 +170,10 @@ try {
   assert.match(html, /data-on-click="count\+\+"/)
   const script = html.match(/src="(\/_kiem\/client-[\w-]+\.js)"/)?.[1]
   assert.ok(script && readFileSync(join(client, script)).length, 'Missing counter runtime')
-  assert.doesNotMatch(readFileSync(join(client, 'guide/index.html'), 'utf8'), /<script\b/i)
-  for (const file of ['style.css', 'kiem.svg', 'mark.svg', 'sprout.svg']) assert.ok(readFileSync(join(client, file)).length)
+  for (const href of ['https://kiem.build/guide/', 'https://kiem.build/docs/cli/', '/_kiem/tailwind.css'])
+    assert.ok(html.includes('href="' + href + '"'), 'Missing link to ' + href)
+  assert.ok(!existsSync(join(client, 'guide')))
+  for (const file of ['style.css', '_kiem/tailwind.css']) assert.ok(readFileSync(join(client, file)).length)
   console.log('PASS isolated npm install and production build · Kiem ' + version)
 } finally {
   server.close()

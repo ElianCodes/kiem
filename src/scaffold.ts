@@ -3,7 +3,6 @@ import {
   existsSync,
   lstatSync,
   mkdirSync,
-  readdirSync,
   readFileSync,
   realpathSync,
   renameSync,
@@ -15,7 +14,12 @@ import { fileURLToPath } from 'node:url'
 import { issue, suggest } from './diagnostic.js'
 
 const framework = fileURLToPath(new URL('../', import.meta.url))
-const featuresList = ['node', 'markdown', 'cloudflare', 'tailwind']
+export const featuresList = ['tailwind', 'markdown', 'node', 'cloudflare']
+const templates: Record<string, string[]> = {
+  minimal: ['src/pages/index.kiem'],
+  demo: ['src/pages/index.kiem', 'src/components/Counter.kiem', 'public/style.css'],
+}
+export const templatesList = Object.keys(templates)
 const configFile = 'kiem.config.json'
 const json = (object: unknown) => JSON.stringify(object, null, 2) + '\n'
 type Files = Record<string, string | Buffer>
@@ -113,19 +117,23 @@ export function readCloudflareDomain(root: string) {
   return config(root).cloudflareDomain
 }
 
-export function add(root: string, features: string[], dryRun = false) {
-  if (!features.length) throw issue('USAGE', 'scaffold', 'Usage: kiem add node | markdown | cloudflare | tailwind')
-  const current = config(root)
+function uniqueFeatures(features: string[], command: string) {
   for (const name of features) {
     if (!featuresList.includes(name)) {
       const suggestion = suggest(name, featuresList)
       throw issue('UNKNOWN_FEATURE', 'scaffold', `Unknown feature "${name}".`, {
         suggestion,
-        hint: suggestion ? `Did you mean "kiem add ${suggestion}"?` : 'Choose node, markdown, cloudflare or tailwind.',
+        hint: suggestion ? `Did you mean "${command} ${suggestion}"?` : 'Choose node, markdown, cloudflare or tailwind.',
       })
     }
   }
-  const added = [...new Set(features)].filter((name) => current[name] !== true)
+  return [...new Set(features)]
+}
+
+export function add(root: string, features: string[], dryRun = false) {
+  if (!features.length) throw issue('USAGE', 'scaffold', 'Usage: kiem add node | markdown | cloudflare | tailwind')
+  const current = config(root)
+  const added = uniqueFeatures(features, 'kiem add').filter((name) => current[name] !== true)
   if (!added.length) return { files: [], added, dryRun }
   for (const name of added) current[name] = true
   if (!dryRun) {
@@ -261,7 +269,7 @@ ${param ? loader(param) + '\n' : ''}export async function POST({ request }: Requ
   return generate(root, files, dryRun)
 }
 
-export function create(root: string, name: string, dryRun = false) {
+export function validateProjectName(root: string, name: string) {
   if (!name || !/^[a-z0-9][a-z0-9_-]*$/.test(name))
     throw issue('INVALID_PROJECT_NAME', 'scaffold', 'Choose a directory name like my-site.', {
       hint: 'Start with a lowercase letter or digit and use only lowercase letters, digits, hyphens and underscores.',
@@ -270,6 +278,26 @@ export function create(root: string, name: string, dryRun = false) {
   if (existsSync(project)) throw issue('ALREADY_EXISTS', 'scaffold', `Directory already exists: ${name}`, {
     file: name, hint: 'Choose a new directory name so the existing project stays intact.',
   })
+  return name
+}
+
+type TemplateOptions = { template?: string; features?: string[] }
+
+export function templateOptions(options: TemplateOptions) {
+  const template = options.template ?? 'minimal'
+  if (!templatesList.includes(template)) {
+    const suggestion = suggest(template, templatesList)
+    throw issue('UNKNOWN_TEMPLATE', 'scaffold', `Unknown template "${template}".`, {
+      suggestion,
+      hint: suggestion ? `Did you mean "--template ${suggestion}"?` : 'Choose --template minimal or --template demo.',
+    })
+  }
+  return { template, features: uniqueFeatures(options.features ?? [], '--add') }
+}
+
+export function create(root: string, name: string, dryRun = false, options: TemplateOptions = {}) {
+  validateProjectName(root, name)
+  const { template, features } = templateOptions(options)
   const pkg = JSON.parse(readFileSync(join(framework, 'package.json'), 'utf8'))
   const local = existsSync(join(framework, 'src', 'scaffold.ts'))
   // npm resolves relative dependencies against the physical path (e.g. /private/var on macOS).
@@ -313,18 +341,13 @@ export function create(root: string, name: string, dryRun = false) {
       },
     })
   }
-  function collect(dir: string) {
-    const from = join(framework, 'starter', dir)
-    for (const entry of readdirSync(from, { withFileTypes: true })) {
-      if (entry.name.startsWith('.')) continue
-      const file = dir + '/' + entry.name
-      if (entry.isDirectory()) collect(file)
-      else if (entry.isFile()) files[name + '/' + file] = readFileSync(join(from, entry.name))
-    }
+  if (features.length) {
+    files[name + '/' + configFile] = json(Object.fromEntries(features.map((feature) => [feature, true])))
   }
-  collect('src')
-  collect('public')
-  return { ...generate(root, files, dryRun), name }
+  for (const file of templates[template]) {
+    files[name + '/' + file] = readFileSync(join(framework, 'templates', template, file))
+  }
+  return { ...generate(root, files, dryRun), name, template, features }
 }
 
 /** An explicit production origin opts a project into static discovery files. */

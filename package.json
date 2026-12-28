@@ -20,8 +20,7 @@
   "files": [
     "bin",
     "lib",
-    "starter/src",
-    "starter/public",
+    "templates",
     "diagnostics.schema.json",
     "README.md"
   ],

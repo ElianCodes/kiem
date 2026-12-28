@@ -25,25 +25,21 @@ jobs:
             run: node
             task: npm run
             suite: node --test
-            install: npm install
           - runtime: node
             version: '24'
             run: node
             task: npm run
             suite: node --test
-            install: npm install
           - runtime: bun
             version: '1.5.0'
             run: bun
             task: bun --bun run
             suite: bun test --timeout 30000
-            install: bun install
           - runtime: deno
             version: '2.9.10'
             run: deno run -A
             task: deno task
             suite: deno test -A
-            install: deno install
     steps:
       - uses: actions/checkout@v7
         with:
@@ -77,9 +73,8 @@ jobs:
           KIEM_TEST_SERVER="$RUNNER_TEMP/kiem-vsix/extension/server.mjs" node --test test/lsp.test.mjs
       - name: Install and build a standalone starter
         run: |
-          ${{ matrix.run }} packages/create-kiem/index.mjs my-site --root "$RUNNER_TEMP"
+          ${{ matrix.run }} packages/create-kiem/index.mjs my-site --root "$RUNNER_TEMP" --install
           cd "$RUNNER_TEMP/my-site"
-          ${{ matrix.install }}
           ${{ matrix.task }} build
           ${{ matrix.task }} check
       - name: Test the packed npm installer in isolation

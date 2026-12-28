@@ -4,16 +4,15 @@ Write [Kiem](https://kiem.build/) templates with syntax highlighting, completion
 
 ## Try it in a new project
 
-With Node.js 22.18 or newer, run these commands in a terminal.
+With Node.js 22.18 or newer, create a site. If prompted, choose the demo template and install dependencies.
 
 ```sh
 npm create kiem@alpha my-site
 cd my-site
-npm install
 code .
 ```
 
-If the `code` command is unavailable, choose **File → Open Folder** in VS Code and select `my-site`. Open `src/pages/index.kiem` and press **F12** on `<CounterDemo />` to see its implementation.
+If the generator skipped installation, run `npm install` in `my-site`. If the `code` command is unavailable, choose **File → Open Folder** in VS Code and select `my-site`. Open `src/pages/index.kiem` and press **F12** on the counter component to see its implementation.
 
 ## Editing templates
 

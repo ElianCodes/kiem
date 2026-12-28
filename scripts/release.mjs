@@ -103,15 +103,18 @@ function pack({ version }) {
     assert.equal(result.version, version)
     assert.equal(result.filename, archiveName(name, version))
     const paths = result.files.map(file => file.path)
-    const required = name === names[0]
-      ? ['bin/kiem.mjs', 'bin/kiem-lsp.mjs', 'lib/cli.js', 'lib/lsp.js', 'lib/route.d.ts',
-        'starter/src/pages/index.kiem', 'starter/public/style.css', 'diagnostics.schema.json']
-      : ['index.mjs']
-    for (const path of ['package.json', 'README.md', ...required])
+    const required = ['package.json', 'README.md']
+    if (name === names[0]) {
+      required.push('bin/kiem.mjs', 'bin/kiem-lsp.mjs', 'lib/cli.js', 'lib/lsp.js', 'lib/route.d.ts',
+        'templates/minimal/src/pages/index.kiem', 'templates/demo/src/pages/index.kiem',
+        'templates/demo/src/components/Counter.kiem', 'templates/demo/public/style.css', 'diagnostics.schema.json')
+    } else required.push('index.mjs')
+    for (const path of required)
       assert.ok(paths.includes(path), 'Missing ' + name + '/' + path)
-    const allowed = name === names[0] ? /^(bin\/kiem(-lsp)?\.mjs|lib\/[\w-]+\.(js|d\.ts)|starter\/(src|public)\/[^.][\w/.-]*\.(kiem|ts|css|svg)|diagnostics\.schema\.json)$/ : /^index\.mjs$/
-    for (const path of paths)
-      assert.ok(['package.json', 'README.md'].includes(path) || allowed.test(path), 'Unexpected package file ' + path)
+    for (const path of paths) {
+      const compiled = name === names[0] && /^lib\/[\w-]+\.(js|d\.ts)$/.test(path)
+      assert.ok(required.includes(path) || compiled, 'Unexpected package file ' + path)
+    }
     console.log(result.filename, result.integrity)
   }
 }

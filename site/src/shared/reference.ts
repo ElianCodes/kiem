@@ -25,17 +25,18 @@ export function meta(title: string, description: string, path: string) {
 
 export const topics = [
   topic('First steps', 'getting-started', 'Getting started', 'Create a project with npm, edit the homepage and check the production HTML.', [
-    part('install', 'Create your project', 'Use Node.js 22.18 or newer and npm. Check npm view create-kiem@alpha version first. If it prints a version, run the commands below where you want to create my-site. Before the first npm release or if the tag is missing, see the source checkout instructions at the end of this page.',
-      'Terminal · parent directory', `npm create kiem@alpha my-site
-cd my-site
-npm install
+    part('install', 'Create your project', 'Use Node.js 22.18 or newer and npm. Run this in the parent directory of your new site. Omit my-site to choose a name at the prompt.',
+      'Terminal · parent directory', `npm create kiem@alpha my-site`,
+      'Choose minimal for one static homepage or demo for a counter. Add Tailwind, Markdown, Node or Cloudflare if you need them. Decide whether to initialize Git and install dependencies.'),
+    part('start', 'Start the dev server', 'If you skipped installation or the generator showed no prompts, run npm install inside my-site before npm run dev. Open the URL Vite prints.',
+      'Terminal · parent directory', `cd my-site
 npm run dev`,
-      'npm runs create-kiem, which pins the framework version in your new package.json. Open the URL Vite prints. Try the counter at / and the meetup tutorial at /guide/.'),
+      'If npm cannot find the generator, check npm view create-kiem@alpha version or follow the source checkout instructions below.'),
     part('edit', 'Edit the homepage', 'Replace the contents of the file below and save. You should see your new heading after a reload. Kiem supplies a document shell when you write a fragment.',
       'src/pages/index.kiem', `<main>
   <h1>Field notes</h1>
   <p>Small experiments in the garden.</p>
-  <a href="/guide/">Read the guide</a>
+  <a href="https://kiem.build/guide/">Read the guide</a>
 </main>`),
     part('structure', 'Where files go', 'Create components in src/components, full document shells in src/layouts and routes in src/pages. Files in public are copied to the root of your site. A loader sits next to the page it feeds.',
       'A small site', `src/pages/index.kiem
@@ -45,7 +46,7 @@ src/layouts/Shell.kiem
 public/style.css
 kiem.config.json`,
       'The config file is optional. Commands such as kiem add markdown create it when needed.'),
-    part('verify', 'Check the result', 'Run these commands in a second terminal in my-site. After replacing the counter, the homepage should be static with 0 B JS. The preview serves the most recent build.',
+    part('verify', 'Check the result', 'Run these commands in a second terminal in my-site. The edited homepage should be static with 0 B JS. The preview serves the most recent build.',
       'Terminal · my-site', `npm run kiem -- why /
 npm run kiem -- check / --static --max-js 0
 npm run build
@@ -54,9 +55,8 @@ npm run preview`,
     part('checkout', 'Start from a source checkout', 'If the npm tag is unavailable or you want to contribute to Kiem, run these commands from the framework repository. This generator links the project to the local checkout. Keep the two directories together.',
       'Terminal · repository root', `npm ci
 npm run build
-node packages/create-kiem/index.mjs my-site
+node packages/create-kiem/index.mjs my-site --yes --install
 cd my-site
-npm install
 npm run dev`,
       'At the repository root, npm run build compiles Kiem. In my-site it builds your site.'),
   ]),
@@ -85,7 +85,7 @@ npm run dev`,
       'Keep expressions, calls and HTML strings out of bindings. Kiem rejects dynamic event attributes, inline style bindings and unsafe URL schemes.'),
     part('syntax', 'Show code with syntax highlighting', 'Use data-syntax on a code element. Bind the example as text so the tags and double braces appear as source. Kiem creates colored spans during rendering. The source stays copyable and a static page ships no JavaScript for highlighting.',
       'src/components/Example.kiem', `<pre tabindex="0"><code data-syntax="kiem" data-text="props.source"></code></pre>`,
-      'Choose kiem, html, ts, js, json, css or shell. A filename such as welcome.page.ts also works. Style the tok-* classes in your CSS. See the starter stylesheet for the full palette.'),
+      'Choose kiem, html, ts, js, json, css or shell. A filename such as welcome.page.ts also works. Style the tok-* classes in your CSS. See starter/public/style.css in the Kiem repository for the full palette.'),
     part('props', 'Extract a component', 'Use a PascalCase filename and the matching tag. A literal attribute passes a string. data-bind-item passes the object itself. Inside the component, values live under props. The caller supplies the slot contents.',
       'src/components/Note.kiem', `<article>
   <h2>{{ props.item.title }}</h2>
@@ -278,9 +278,12 @@ Plant **basil** after the last frost.
       'Use a .kiem page for bindings. Double braces in Markdown stay literal.'),
   ]),
   topic('Tools', 'cli', 'CLI reference', 'Create files, inspect a route and enforce rendering and JavaScript budgets in CI.', [
-    part('create', 'Create and extend', 'Run create in a parent folder. In a project, add enables one or more features in kiem.config.json. Repeat calls preserve existing settings. make writes files without overwriting existing ones. Preview any of these changes with --dry-run.',
-      'Terminal', `kiem create my-site --dry-run
-kiem add node markdown --dry-run
+    part('create', 'Create a project', 'Pass generator options after npm’s --. Choose --template minimal or --template demo. Use --add with a comma-separated list of tailwind, markdown, node and cloudflare, or use --add none. Choose --git or --no-git and --install or --no-install to answer the remaining questions up front.',
+      'Terminal · parent directory', `npm create kiem@alpha my-site -- --template demo --add tailwind,markdown --dry-run --json
+npm create kiem@alpha my-site -- --template demo --add tailwind,markdown --git --install`,
+      'The first command previews the plan without writing files or starting Git or installation. The second runs it. Use --yes (-y) to skip prompts. CI, non-interactive terminals, --json and --dry-run also skip prompts. Defaults are minimal, no integrations, no Git and no installation.'),
+    part('extend', 'Extend a project', 'In a project, add enables features in kiem.config.json. Repeat calls preserve existing settings. make writes files without overwriting existing ones. Preview either command with --dry-run.',
+      'Terminal', `kiem add node markdown --dry-run
 kiem make page about
 kiem make loader about
 kiem make page signup
@@ -327,23 +330,22 @@ kiem inspect / --json
 kiem why
 kiem why / --js
 kiem why / --css
-kiem why /guide --server
+kiem why / --server
 kiem why / --server --css --js --json`,
       'Sizes are direct, uncompressed bytes. Static routes report bindings that actually rendered. Request routes show possible template dependencies.'),
     part('links', 'Check local links', 'Use --links to resolve page links, anchors, form actions and direct asset references against production output. Set site in kiem.config.json to include absolute links to your own origin. The report names the rendered HTML line and omits query values.',
       'Terminal', `kiem check --links
-kiem why /guide --links
+kiem why / --links
 kiem inspect / --links --json`,
       'External URLs are never fetched. Links to request routes are matched by path. The whole-project check skips request bodies and cannot validate anchors in them.'),
-    part('ci', 'Run CI checks locally', 'Run these commands from your generated project before pushing. The first two check source files without writing. The last two execute trusted project code to inspect links and the guide’s production output.',
+    part('ci', 'Run CI checks locally', 'Run these commands from your generated project before pushing. The first two check source files without writing. The last two execute trusted project code to inspect links and the homepage’s production output.',
       'Terminal · generated project', `npm run kiem -- fmt --check
 npm run kiem -- lint --deny-warnings
 npm run kiem -- check --links
-npm run kiem -- check /guide --static --max-js 0`,
-      'Replace /guide with your own static route if you removed the starter guide. Use npm run --silent kiem -- lint --deny-warnings --json to collect structured diagnostics.'),
+npm run kiem -- check / --static --max-js 0`,
+      'The zero-byte budget fits the minimal template. For the demo counter, use --max-js 5kb. Use npm run --silent kiem -- lint --deny-warnings --json to collect structured diagnostics.'),
     part('check', 'Set budgets', 'check exits with 1 on a violation. --static rejects request rendering, API endpoints and page actions. --max-js accepts raw bytes, kb, kib, mb and mib. An unknown external script size fails the check. A zero-byte budget includes your own scripts.',
-      'Terminal · starter', `kiem check /guide --static --max-js 0
-kiem check / --max-js 5kb
+      'Terminal · demo project', `kiem check / --static --max-js 5kb
 kiem check / --max-js 0 --json`,
       'The counter intentionally fails the final command. Its JSON result includes violations and a matching why command.'),
     part('doctor', 'Diagnose the project', 'doctor reads configuration and file names without running loaders. Check runtime.name and runtime.version in the JSON before comparing builds. For scripts, suppress npm’s banner with --silent.',
@@ -398,7 +400,7 @@ bun --bun run check
 bun --bun run build
 bun --bun run dev`,
       'A fresh bun install needs access to registry package metadata. You can also use npm install and run the scripts with Bun.'),
-    part('deno', 'Deno (experimental)', 'Run the generator under Deno to get native tasks in deno.json. This command requires a published generator. Review loader code and dependencies before granting file, environment or native module access.',
+    part('deno', 'Deno (experimental)', 'Run the generator under Deno to get native tasks in deno.json. If prompted, skip Git and dependency installation to avoid granting subprocess permissions. Review loader code and dependencies before granting file, environment or native module access.',
       'Terminal · parent directory', `deno run --allow-read --allow-write npm:create-kiem@alpha my-site
 cd my-site
 deno install

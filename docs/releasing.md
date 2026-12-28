@@ -12,7 +12,9 @@ npm run release:version -- current
 npm run release:check
 ```
 
-`current` checks the version without changing files. The check builds Kiem and packs both archives into `.kiem/artifacts/`. It starts a temporary npm registry on loopback and runs the documented installation in a fresh directory with an empty npm cache. It verifies the installed dependency and integrity, starts the dev server on a free port, requests `/` and `/guide/`, then checks and builds the generated site. The test can fetch missing third-party tarballs from the public URLs in the lockfile. Both Kiem packages always come from the local archives.
+`current` checks the version without changing files. The release check builds Kiem and packs both archives into `.kiem/artifacts/`. It starts a temporary npm registry on loopback and runs `npm create` in a fresh directory with an empty npm cache. The test can fetch missing third-party tarballs from the public URLs in the lockfile. Both Kiem packages always come from the local archives.
+
+The first run verifies that non-interactive defaults create a minimal project and skip Git and dependency installation. The second selects the demo with Tailwind, initializes Git and installs dependencies. It verifies package integrity, starts the dev server on a free port and checks that the counter and stylesheet load. The production build must link to the public guide and CLI reference and leave `/guide/` available for the project to use.
 
 ## First release
 

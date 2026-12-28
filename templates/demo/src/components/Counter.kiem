@@ -1,0 +1,5 @@
+<div class="counter" data-state='{"count":0}'>
+  <output data-value="count" aria-label="Count">0</output>
+  <button type="button" data-on-click="count++">Add one</button>
+  <button type="button" data-on-click="count = 0">Reset</button>
+</div>

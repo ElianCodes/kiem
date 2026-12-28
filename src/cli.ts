@@ -2,7 +2,7 @@ import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
-import { add, create, make, readConfig } from './scaffold.js'
+import { add, make, readConfig } from './scaffold.js'
 import { issue, suggest, type Diagnostic } from './diagnostic.js'
 import { diagnosticsFor, formatDiagnostics, report } from './reporter.js'
 import { match } from './route.js'
@@ -18,18 +18,9 @@ const runtime = process.versions.deno
     : { name: 'node', version: process.versions.node }
 const runtimeLabel = { deno: 'Deno', bun: 'Bun', node: 'Node' }[runtime.name]
 
-function startCommands(directory: string) {
-  const cd = 'cd ' + (/^[\w./-]+$/.test(directory) ? directory : "'" + directory.replaceAll("'", "'\\''") + "'")
-  if (runtime.name === 'deno') return [cd, 'deno install', 'deno task dev']
-  if (runtime.name === 'bun') return [cd, 'bun install', 'bun --bun run dev']
-  const manager = process.env.npm_config_user_agent?.split('/')[0]
-  if (manager === 'pnpm' || manager === 'yarn') return [cd, manager + ' install', manager + ' dev']
-  return [cd, 'npm install', 'npm run dev']
-}
-
 const help = `Kiem ${pkg.version}   ·   Static HTML with opt-in interactivity
 
-  kiem create <name>                 Scaffold a new site
+  kiem create [name]                 Start a new site. See kiem create --help for options
   kiem add <feature> [...]           Enable node, cloudflare, tailwind or markdown
   kiem make page|component|layout|loader|api|action <name>
                                      Create source files without overwriting existing ones
@@ -81,7 +72,7 @@ Use kiem inspect to list source files and components. Use kiem check to
 enforce a rule, e.g. kiem check /guide --static --max-js 0.`
 
 const commands: Record<string, { min?: number; max?: number; options?: string[] }> = {
-  create: { min: 1, max: 1, options: ['dry-run'] },
+  create: { max: 1, options: ['dry-run', 'template', 'add', 'git', 'no-git', 'install', 'no-install', 'yes'] },
   add: { min: 1, max: Infinity, options: ['dry-run'] },
   make: { min: 2, max: 2, options: ['dry-run'] },
   fmt: { max: Infinity, options: ['check', 'scripts'] },
@@ -195,6 +186,13 @@ export async function main(args: string[]): Promise<void> {
         scripts: { type: 'boolean' },
         'deny-warnings': { type: 'boolean' },
         'dry-run': { type: 'boolean' },
+        template: { type: 'string' },
+        add: { type: 'string', multiple: true },
+        git: { type: 'boolean' },
+        'no-git': { type: 'boolean' },
+        install: { type: 'boolean' },
+        'no-install': { type: 'boolean' },
+        yes: { type: 'boolean', short: 'y' },
         static: { type: 'boolean' },
         'max-js': { type: 'string' },
         js: { type: 'boolean' },
@@ -210,6 +208,10 @@ export async function main(args: string[]): Promise<void> {
     }
     if (values.version || command === 'version') return output({ version: pkg.version }, pkg.version)
     const topic = command === 'help' ? positionals[0] : values.help ? command : undefined
+    if (topic === 'create') {
+      const { createHelp } = await import('./create-site.js')
+      return output({ help: createHelp }, createHelp)
+    }
     if (topic === 'fmt' || topic === 'lint') {
       const flags = topic === 'fmt' ? '[--check]' : '[--fix] [--deny-warnings]'
       const text = [
@@ -266,20 +268,17 @@ export async function main(args: string[]): Promise<void> {
       root = join(root, 'starter')
     }
     const [first, second] = positionals
-    if (command === 'create' || command === 'add' || command === 'make') {
+    if (command === 'create') {
+      const { createSite } = await import('./create-site.js')
+      const { fields, text } = await createSite(root, first, values)
+      return output(fields, text)
+    }
+    if (command === 'add' || command === 'make') {
       const dry = !!values['dry-run']
-      const plan =
-        command === 'create'
-          ? create(root, first, dry)
-          : command === 'add'
-            ? add(root, positionals, dry)
-            : make(root, first, second, dry)
+      const plan = command === 'add' ? add(root, positionals, dry) : make(root, first, second, dry)
       const lines = plan.files.map((file) => '  ' + file)
       const heading = !lines.length ? 'Already enabled.' : dry ? 'Planned changes' : 'Updated files'
-      const nextSteps =
-        command === 'create' && !dry ? startCommands(values.root ? join(root, first) : first) : undefined
-      if (nextSteps) lines.push('', ...nextSteps.map((step) => '  ' + step))
-      return output({ root, ...plan, nextSteps }, [heading, ...lines].join('\n'))
+      return output({ root, ...plan }, [heading, ...lines].join('\n'))
     }
 
     if (command === 'fmt' || command === 'lint') {
@@ -435,7 +434,9 @@ export async function main(args: string[]): Promise<void> {
       let hint = choice ? `Did you mean "kiem ${choice}"?` : undefined
       if (code === 'USAGE') {
         message = message.split('. To specify a positional argument')[0]
-        if (command === 'why') {
+        if (command === 'create') {
+          hint = 'Try "kiem create --help" for templates, integrations and installation options.'
+        } else if (command === 'why') {
           hint = 'Try "kiem why --help" for examples with --js, --css and --server.'
         } else if (!hint && !message.includes('--help')) hint = 'Run kiem --help to see commands and flags.'
       }

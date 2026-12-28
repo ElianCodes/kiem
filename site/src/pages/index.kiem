@@ -35,43 +35,42 @@
       <section id="get-started" class="explain" aria-labelledby="create-site">
         <div>
           <h2 id="create-site">Start your own site</h2>
-          <p>Use Node.js 22.18 or newer and npm. Check <code>npm view create-kiem@alpha version</code> first. If the npm tag is available, run these commands in a new project’s parent directory.</p>
+          <p>Use Node.js 22.18 or newer and npm. Pick a minimal homepage or a demo with a counter. Choose your integrations and whether to initialize Git and install dependencies.</p>
           <a href="/docs/getting-started/">Installation and source checkout <span aria-hidden="true">→</span></a>
         </div>
-        <pre tabindex="0" aria-label="Create a site with npm"><code data-syntax="shell">npm create kiem@alpha my-site
-cd my-site
-npm install
-npm run dev</code></pre>
+        <div>
+          <pre tabindex="0" aria-label="Create a site with npm"><code data-syntax="shell">npm create kiem@alpha my-site</code></pre>
+          <p>Inside <code>my-site</code>, run <code>npm install</code> if the generator skipped installation. Then run <code>npm run dev</code>.</p>
+        </div>
       </section>
 
       <section class="explain route-proof" aria-labelledby="cost">
         <div>
           <h2 id="cost">What did that button cost?</h2>
           <p>Kiem built this site. The counter adds a single browser module to this page. The guide shows the same component as a code sample and sends 0 B of JavaScript.</p>
-          <p>Run these commands in <code>my-site</code> to compare the same routes in your starter. The server example follows the <a href="/guide/#server">request rendering tutorial</a>.</p>
+          <p>Run <code>kiem why</code> in your own project. Compare the two homepage templates or follow the <a href="/guide/#server">request rendering tutorial</a> to try a server route.</p>
           <a href="/guide/#why">Explore <code>kiem why</code> <span aria-hidden="true">→</span></a>
         </div>
         <fieldset class="route-trace">
           <legend>Compare routes</legend>
           <input type="radio" name="route-trace" id="trace-home" checked>
-          <label for="trace-home">Home</label>
+          <label for="trace-home">Demo</label>
           <input type="radio" name="route-trace" id="trace-guide">
-          <label for="trace-guide">Guide</label>
+          <label for="trace-guide">Minimal</label>
           <input type="radio" name="route-trace" id="trace-hello">
           <label for="trace-hello">SSR example</label>
           <div class="trace-home">
-            <pre tabindex="0" aria-label="Trace the counter in the starter"><code data-syntax="shell">npm run kiem -- why / --js</code></pre>
+            <pre tabindex="0" aria-label="Trace the counter in the demo"><code data-syntax="shell">npm run kiem -- why / --js</code></pre>
             <p><strong>/</strong> · Static HTML · One client module</p>
             <ol>
               <li>src/pages/index.kiem</li>
-              <li>src/components/CounterDemo.kiem</li>
               <li>src/components/Counter.kiem</li>
             </ol>
           </div>
           <div class="trace-guide">
-            <pre tabindex="0" aria-label="Trace the static guide"><code data-syntax="shell">npm run kiem -- why /guide --server --js</code></pre>
-            <p><strong>/guide</strong> · Static HTML · 0 B JS</p>
-            <p><code>guide.page.ts</code> loads the code samples at build time. The browser gets ordinary HTML, including the examples.</p>
+            <pre tabindex="0" aria-label="Trace the minimal homepage"><code data-syntax="shell">npm run kiem -- why / --server --js</code></pre>
+            <p><strong>/</strong> · Static HTML · 0 B JS</p>
+            <p>The minimal template renders <code>src/pages/index.kiem</code> at build time. No counter means no browser module.</p>
           </div>
           <div class="trace-hello">
             <pre tabindex="0" aria-label="Trace the welcome page"><code data-syntax="shell">npm run kiem -- why /welcome --server</code></pre>
@@ -83,7 +82,7 @@ npm run dev</code></pre>
 
       <section class="learn journey">
         <h2>Build a meetup schedule</h2>
-        <p>Start with a list of talks. Let organizers count raised hands and give every talk a page. Follow the walkthrough at <code>/guide/</code> in your starter or explore the examples here.</p>
+        <p>Start with a list of talks. Let organizers count raised hands and give every talk a page. Follow the walkthrough alongside your project or explore the examples here.</p>
         <ol>
           <li data-each="step of steps">
             <a data-bind-href="step.link">{{ step.label }} <span aria-hidden="true">→</span></a>

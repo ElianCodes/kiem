@@ -1,21 +1,52 @@
 # create-kiem
 
-Create a Kiem project with a static guide and an interactive counter. Use **Node.js 22.18+** and npm. Choose a new directory name such as `my-site`.
-
-## Node and npm
-
-Check `npm view create-kiem@alpha version` first. If it prints a version, run the commands below. Before the first npm release, or if the tag is missing, use the [source checkout](#run-from-a-source-checkout).
+Start a Kiem site with **Node.js 22.18+** and npm. Run this in a parent directory where `my-site` does not exist yet.
 
 ```sh
 npm create kiem@alpha my-site
+```
+
+Omit `my-site` to choose a project name in the terminal. Press Enter at each prompt to accept the minimal template, skip integrations, initialize Git and install dependencies.
+
+1. Choose **minimal** for one static homepage or **demo** for a working `Counter.kiem`.
+2. Enter integration names or numbers separated by commas, for example `tailwind,markdown`. Node and Cloudflare enable server features. You can also add integrations later with `npm run kiem -- add tailwind`.
+3. Choose whether to initialize a local Git repository.
+4. Choose whether to install dependencies. If you skip this step or your version has no prompts, run `npm install` inside `my-site` before starting the dev server.
+
+```sh
 cd my-site
-npm install
 npm run dev
 ```
 
-The generator pins the matching version of `@eliancodes/kiem` under the local name `kiem`. This keeps the CLI and `kiem/types` imports consistent with the guide. To preview the files without creating a directory, run `npm create kiem@alpha my-site -- --dry-run --json`.
+Edit `src/pages/index.kiem` and open the URL Vite prints. Follow the [meetup guide](https://kiem.build/guide/) or browse the [CLI reference](https://kiem.build/docs/cli/).
+
+The generator pins its matching version of `@eliancodes/kiem` under the local name `kiem`. If npm cannot find the generator, check `npm view create-kiem@alpha version` or use the [source checkout](#run-from-a-source-checkout).
+
+## Choose options up front
+
+Pass generator options after npm’s `--`. If `npm create kiem@alpha -- --help` does not list `--template`, use the [source checkout](#run-from-a-source-checkout) to try these options. Use the first command to preview the files and the second to create a demo project with Tailwind and Markdown.
+
+```sh
+npm create kiem@alpha my-site -- --template demo --add tailwind,markdown --dry-run --json
+npm create kiem@alpha my-site -- --template demo --add tailwind,markdown --git --install
+```
+
+| Option | Effect |
+| --- | --- |
+| `--template minimal` or `--template demo` | Choose the starting page. |
+| `--add tailwind,markdown` | Choose from `tailwind`, `markdown`, `node` and `cloudflare`. Repeat `--add` or separate names with commas. Use `--add none` to skip integrations. |
+| `--git` or `--no-git` | Initialize a local repository or skip Git. |
+| `--install` or `--no-install` | Install dependencies now or leave installation to you. |
+| `--yes` or `-y` | Use defaults for unanswered questions. |
+| `--dry-run` | Preview the plan without writing files or running Git or installation. |
+| `--json` | Print a machine-readable result. |
+| `--root <dir>` | Use a different parent directory. |
+
+In CI, outside an interactive terminal or with `--yes`, `--dry-run` or `--json`, Kiem skips questions. Unspecified options default to the minimal template, no integrations, no Git and no installation. In `npm create --yes kiem@alpha my-site -- --yes --install` the first `--yes` lets npm fetch the generator and the second skips Kiem’s questions.
 
 ## Bun (experimental)
+
+If prompted, skip dependency installation so Bun can install the packages.
 
 ```sh
 npm create kiem@alpha my-site
@@ -28,6 +59,8 @@ Use `--bun` to keep the CLI on Bun when Node is installed. If an offline Bun cac
 
 ## Deno (experimental)
 
+If prompted, skip Git and dependency installation to keep subprocess permissions off.
+
 ```sh
 deno run --allow-read --allow-write npm:create-kiem@alpha my-site
 cd my-site
@@ -39,17 +72,17 @@ Run the generator with Deno to get native tasks in `deno.json`. These call the l
 
 ## Check your project
 
-Open the address printed by Vite. Try the counter at `/` and the meetup walkthrough at `/guide/`. Run these commands in a second terminal inside `my-site`.
+Run these commands in a second terminal inside `my-site`. The minimal homepage sends 0 B of JavaScript. In the demo, use `why` to trace the browser module to the counter.
 
 | Action | Node | Bun | Deno |
 | --- | --- | --- | --- |
 | Verify the runtime | `npm run kiem -- doctor` | `bun --bun run kiem doctor` | `deno task kiem doctor` |
-| Explain the counter | `npm run kiem -- why / --js` | `bun --bun run kiem why / --js` | `deno task kiem why / --js` |
+| Trace browser JS | `npm run kiem -- why / --js` | `bun --bun run kiem why / --js` | `deno task kiem why / --js` |
 | Validate routes | `npm run check` | `bun --bun run check` | `deno task check` |
 | Build the site | `npm run build` | `bun --bun run build` | `deno task build` |
 | Serve the build | `npm run preview` | `bun --bun run preview` | `deno task preview` |
 
-Edit `src/pages/index.kiem` to change the homepage. For layouts, typed loaders, form bindings and deployment options, see the [documentation](https://kiem.build/docs/).
+For layouts, typed loaders, form bindings and deployment options, see the [documentation](https://kiem.build/docs/).
 
 ## Run from a source checkout
 
@@ -58,10 +91,9 @@ Start at the Kiem repository root. This version of the generator links your proj
 ```sh
 npm ci
 npm run build
-node packages/create-kiem/index.mjs my-site
+node packages/create-kiem/index.mjs my-site --yes --install
 cd my-site
-npm install
 npm run dev
 ```
 
-To generate Deno tasks locally, replace the generator line with `deno run --allow-read --allow-write packages/create-kiem/index.mjs my-site`, then use `deno install` and `deno task dev` inside the generated project.
+To generate Deno tasks locally, replace the generator line with `deno run --allow-read --allow-write packages/create-kiem/index.mjs my-site --yes`, then use `deno install` and `deno task dev` inside the generated project.

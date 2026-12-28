@@ -93,14 +93,16 @@ test('layouts scaffold a document and share their name with no other component',
   assert.throws(() => make(root, 'layout', 'Card'), /already defined/)
 })
 
-test('create copies the starter and links the framework checkout', (t) => {
+test('create defaults to a single page and links the framework checkout', (t) => {
   const root = scratch(t)
   const preview = create(root, 'my-site', true)
   assert.deepEqual(readdirSync(root), [])
   const created = create(root, 'my-site')
   assert.deepEqual(preview.files, created.files)
   const project = join(root, 'my-site')
-  const expected = ['.gitignore', 'package.json', 'public', 'src']
+  assert.equal(created.template, 'minimal')
+  assert.deepEqual(created.features, [])
+  const expected = ['.gitignore', 'package.json', 'src']
   if (globalThis.Deno) {
     expected.push('deno.json')
     const config = JSON.parse(readFileSync(join(project, 'deno.json')))
@@ -122,9 +124,36 @@ test('create copies the starter and links the framework checkout', (t) => {
     resolve(realpathSync(project), pkg.devDependencies.kiem.slice(5)),
     resolve(fileURLToPath(new URL('../', import.meta.url))),
   )
-  assert.ok(created.files.includes('my-site/src/pages/index.kiem'))
-  assert.ok(created.files.includes('my-site/public/style.css'))
+  assert.deepEqual(created.files.filter((file) => file.startsWith('my-site/src/')), ['my-site/src/pages/index.kiem'])
   assert.throws(() => create(root, 'my-site'), /already exists/)
+})
+
+test('create plans the entire demo and enables the same features as add', (t) => {
+  const root = scratch(t)
+  const options = { template: 'demo', features: ['tailwind', 'markdown', 'tailwind'] }
+  const preview = create(root, 'demo', true, options)
+  assert.deepEqual(readdirSync(root), [])
+  assert.equal(preview.template, 'demo')
+  assert.deepEqual(preview.features, ['tailwind', 'markdown'])
+  assert.deepEqual(preview.files.filter((file) => file.endsWith('.kiem')), [
+    'demo/src/components/Counter.kiem', 'demo/src/pages/index.kiem',
+  ])
+  assert.ok(preview.files.includes('demo/public/style.css'))
+  assert.ok(preview.files.includes('demo/kiem.config.json'))
+  assert.deepEqual(create(root, 'demo', false, options), { ...preview, dryRun: false })
+  const project = join(root, 'demo')
+  assert.deepEqual(readConfig(project), { node: false, markdown: true, cloudflare: false, tailwind: true })
+  assert.deepEqual(add(project, options.features).files, [])
+})
+
+test('create validates the template and every feature before writing anything', (t) => {
+  const root = scratch(t)
+  for (const template of ['../starter', 'toString', 'demmo']) {
+    assert.throws(() => create(root, 'site', false, { template }), (e) => e.diagnostic.code === 'UNKNOWN_TEMPLATE')
+  }
+  assert.throws(() => create(root, 'site', false, { features: ['markdown', 'tailwnd'] }),
+    (e) => e.diagnostic.code === 'UNKNOWN_FEATURE' && e.diagnostic.suggestion === 'tailwind')
+  assert.deepEqual(readdirSync(root), [])
 })
 
 test('generators reject traversal, symlinks and dangling links', (t) => {

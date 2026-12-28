@@ -12,7 +12,7 @@
     "tag": "alpha",
     "registry": "https://registry.npmjs.org/"
   },
-  "description": "Create a Kiem project with a static guide and a native interactive component.",
+  "description": "Start a Kiem site with a minimal page or a counter demo and optional integrations.",
   "type": "module",
   "bin": {
     "create-kiem": "index.mjs"

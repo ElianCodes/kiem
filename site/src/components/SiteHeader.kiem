@@ -1,7 +1,7 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="frame masthead site-header">
   <a class="brand" href="/"><img src="/kiem.svg" width="121" height="32" alt="Kiem"></a>
-  <span class="version">0.0.1-alpha</span>
+  <span class="version">0.0.1-alpha.1</span>
   <nav class="primary" aria-label="Main">
     <a data-bind-aria-current="props.home" href="/">Home</a>
     <a data-bind-aria-current="props.guide" href="/guide/">Guide</a>

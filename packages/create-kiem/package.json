@@ -1,6 +1,6 @@
 {
   "name": "create-kiem",
-  "version": "0.0.1-alpha",
+  "version": "0.0.1-alpha.1",
   "homepage": "https://kiem.build/",
   "repository": {
     "type": "git",
@@ -21,7 +21,7 @@
     "node": ">=22.18.0"
   },
   "dependencies": {
-    "kiem": "npm:@eliancodes/kiem@0.0.1-alpha"
+    "kiem": "npm:@eliancodes/kiem@0.0.1-alpha.1"
   },
   "files": [
     "index.mjs"

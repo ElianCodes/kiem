@@ -12,7 +12,7 @@
     <a class="skip" href="#main">Skip to content</a>
     <header class="frame masthead">
       <a class="brand" href="/"><img src="/kiem.svg" width="121" height="32" alt="Kiem"></a>
-      <span class="version">0.0.1-alpha</span>
+      <span class="version">0.0.1-alpha.1</span>
       <nav class="primary" aria-label="Main">
         <a aria-current="page" href="/">Home</a>
         <a href="/guide/">Guide</a>

@@ -1,0 +1,116 @@
+name: Docs MCP
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    outputs:
+      digest: ${{ steps.seal.outputs.digest }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: npm run site:build
+      - run: npm ci --prefix apps/mcp
+      - run: npm test --prefix apps/mcp
+      - name: Verify published releases and seal the tested bundle
+        id: seal
+        if: github.repository == 'Kiemlabs/kiem' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        working-directory: apps/mcp
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          before=$(cat dist/ready/wrangler.jsonc dist/ready/worker.js | sha256sum | cut -d' ' -f1)
+          digest=$(node scripts/promotion.mjs verify)
+          test "$before" = "$digest"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        if: steps.seal.outcome == 'success'
+        with:
+          name: docs-mcp-${{ github.sha }}-${{ github.run_attempt }}
+          path: apps/mcp/dist/ready/
+          retention-days: 7
+          if-no-files-found: error
+
+  deploy:
+    needs: preview
+    if: github.repository == 'Kiemlabs/kiem' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: cloudflare
+    timeout-minutes: 10
+    concurrency:
+      group: kiem-docs-mcp-production
+      cancel-in-progress: false
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: docs-mcp-${{ github.sha }}-${{ github.run_attempt }}
+      - name: Verify revision, exact artifact and destination without credentials
+        env:
+          DIGEST: ${{ needs.preview.outputs.digest }}
+        run: |
+          test "$(cat revision)" = "$GITHUB_SHA"
+          test "$(cat wrangler.jsonc worker.js | sha256sum | cut -d' ' -f1)" = "$DIGEST"
+          jq -e '.name == "kiem-docs-mcp" and .main == "worker.js" and .no_bundle == true and
+            .routes == [{"pattern":"mcp.kiem.build","custom_domain":true}] and
+            .workers_dev == false and .preview_urls == false' wrangler.jsonc
+          npm install --prefix "$RUNNER_TEMP/tools" --no-save --ignore-scripts --no-audit --no-fund wrangler@4.177.0
+          "$RUNNER_TEMP/tools/node_modules/.bin/wrangler" deploy --config wrangler.jsonc --dry-run
+      - name: Reject stale commits and retries
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          test "$head" = "$GITHUB_SHA" || { echo "::error::Superseded revision. Run on current main."; exit 1; }
+      - name: Publish only the rehearsed MCP Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          : "${CLOUDFLARE_API_TOKEN:?Missing deployment token}"
+          : "${CLOUDFLARE_ACCOUNT_ID:?Missing deployment account}"
+          "$RUNNER_TEMP/tools/node_modules/.bin/wrangler" deploy --config wrangler.jsonc --message "Kiem docs $GITHUB_SHA"
+
+  smoke:
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: npm ci --prefix apps/mcp --omit=dev --ignore-scripts
+      - name: Verify DNS, HTTPS and both documentation channels
+        run: |
+          for delay in 0 10 20 40 60; do
+            sleep "$delay"
+            if getent hosts mcp.kiem.build && timeout 40s npm run smoke --prefix apps/mcp -- "$GITHUB_SHA"; then
+              exit 0
+            fi
+          done
+          exit 1

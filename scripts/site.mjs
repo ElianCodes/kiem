@@ -1,3 +1,4 @@
+import { formFiles } from './docs/snippets.mjs'
 // The starter owns the tutorial. Share only the listed files, never a
 // developer's extra pages, assets or local configuration. Kiem builds the site.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -36,7 +37,7 @@ for (const file of files) {
 // Keep the docs identical to the form code exercised on Node and Workers.
 // Copy it as text so the docs build never imports a server handler.
 const signup = {}
-for (const file of ['pages/signup.kiem', 'shared/signup.ts', 'pages/signup.page.ts', 'pages/thanks.kiem', 'pages/api/signup.ts']) {
+for (const file of formFiles) {
   const from = new URL('../examples/forms/src/' + file, import.meta.url)
   signup[file] = readFileSync(from, 'utf8').trimEnd()
 }

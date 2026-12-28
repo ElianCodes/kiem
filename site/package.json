@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "kiem dev",
-    "build": "kiem build",
+    "build": "kiem build && node ../scripts/docs/export.mjs",
     "check": "kiem check --static --links --seo && kiem check /guide --max-js 0 && kiem check / --max-js 3kb && kiem check /examples --max-js 4kb",
     "preview": "kiem preview",
     "kiem": "kiem"

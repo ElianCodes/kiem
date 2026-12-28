@@ -7,7 +7,7 @@
     "dev": "deno task build && deno run --allow-read --allow-write --allow-env --allow-ffi '--allow-net=127.0.0.1,localhost,0.0.0.0,[::]' --allow-sys bin/kiem.mjs dev --root starter",
     "demo": "deno task build && deno task kiem build --root starter && deno run --allow-read --allow-write --allow-env --allow-ffi scripts/preview.mjs",
     "site:dev": "deno task build && deno run --allow-read --allow-write --allow-env --allow-ffi '--allow-net=127.0.0.1,localhost,0.0.0.0,[::]' --allow-sys bin/kiem.mjs dev --root site",
-    "site:build": "deno task build && deno task kiem build --root site && deno run --allow-read --allow-write --allow-env --allow-ffi scripts/preview.mjs site",
+    "site:build": "deno task build && deno task kiem build --root site && node scripts/docs/export.mjs && deno run --allow-read --allow-write --allow-env --allow-ffi scripts/preview.mjs site",
     "site:check": "deno task build && cd site && deno task check",
     "site:preview": "deno run --allow-read --allow-env --allow-ffi --allow-net=127.0.0.1,localhost --allow-sys bin/kiem.mjs preview --root site",
     "test": "deno task build && deno test -A test/*.test.mjs"

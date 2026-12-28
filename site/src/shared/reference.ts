@@ -1,3 +1,4 @@
+import { navigation } from './navigation'
 import type { MarkdownRenderer } from 'kiem/types'
 import { article } from './article'
 import { signup } from './signup'
@@ -11,12 +12,6 @@ export function meta(title: string, description: string, path: string) {
 }
 
 const files = import.meta.glob<string>('../content/docs/*.md', { query: '?raw', import: 'default', eager: true })
-const navigation = {
-  'First steps': ['getting-started'],
-  'Write pages': ['templates', 'layouts', 'state', 'routing', 'rendering', 'error-pages', 'forms', 'styling'],
-  Tools: ['cli', 'diagnostics', 'runtimes'],
-  Ship: ['deployment', 'troubleshooting'],
-}
 export const slugs = Object.values(navigation).flat()
 const snippets = Object.fromEntries(Object.entries(signup).map(([file, source]) => ['src/' + file, source]))
 

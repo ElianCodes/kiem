@@ -1,5 +1,4 @@
-import type { MarkdownRenderer } from 'kiem/types'
-import { load as guide } from './guide'
+import type { load as guide } from './guide'
 import type { reference } from './reference'
 
 // Vocabulary for the section that explains a concept, ahead of incidental
@@ -60,8 +59,7 @@ const filler = new Set(('the and with are for from use run src this your can its
   'there will but which what how than now just example like inside choose need local other instead terminal ' +
   'generated return const export function true false https href class div span main').split(' '))
 
-export function searchIndex(markdown: MarkdownRenderer, topics: ReturnType<typeof reference>['topics']) {
-  const { tutorial } = guide({ markdown })
+export function searchIndex(tutorial: ReturnType<typeof guide>['tutorial'], topics: ReturnType<typeof reference>['topics'], vocabulary = { tasks, scope }) {
   const pages = [...topics, {
     slug: 'guide', title: 'Meetup guide', href: '/guide/', description: '',
     sections: [...tutorial.steps, ...tutorial.further],
@@ -77,14 +75,14 @@ export function searchIndex(markdown: MarkdownRenderer, topics: ReturnType<typeo
     const identifiers = new Set(tokens.filter(word => /[._0-9-]|[a-z][A-Z]/.test(word))
       .map(word => word.toLowerCase()))
     // Never advertise a directive, flag or error code that left the section.
-    const tasksForSection = (tasks[key] ?? '').split(' ')
+    const tasksForSection = (vocabulary.tasks[key] ?? '').split(' ')
       .filter(word => !/^(?:--|data-|\.)|_/.test(word) || terms.has(word)).join(' ')
     const included = new Set([section.title, page.title, tasksForSection].join(' ').toLowerCase().split(/\s+/))
     const words = [...terms].filter(word => !filler.has(word) && !included.has(word))
     const syntax = words.filter(word => identifiers.has(word))
     const prose = words.filter(word => !identifiers.has(word))
     return {
-      href: page.href + section.anchor, title: section.title, topic: page.title, scope: scope[key] ?? '',
+      href: page.href + section.anchor, title: section.title, topic: page.title, scope: vocabulary.scope[key] ?? '',
       terms: tasksForSection + '|' + [...syntax, ...prose].slice(0, Math.max(30, syntax.length)).join(' '),
     }
   }))

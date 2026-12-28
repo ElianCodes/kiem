@@ -78,7 +78,14 @@ h1 em { font-family: Georgia, "Times New Roman", serif; letter-spacing: -.06em; 
 p { color: var(--muted) }
 .hero p { margin-block: 1.45rem; font-size: 1.125rem; max-width: 29rem }
 code { font: .88em/1.55 var(--mono); overflow-wrap: anywhere }
-p code, dd code { color: var(--ink); background: #143d3010; border-radius: .25rem; padding: .15em .3em }
+:is(p, dd, li, th, td, summary) code:not(pre code) {
+  color: var(--ink);
+  background: #143d3014;
+  border-radius: .28em;
+  padding: .12em .3em;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
 .action, .counter button {
   font: inherit;
   font-size: .95rem;
@@ -218,7 +225,6 @@ pre .tok-operator { color: #a2cec0 }
 .toc a:hover, .toc a:focus-visible { background: #143d3010; border-color: var(--ink) }
 .guide h1 { font-size: clamp(3rem, 5.4vw, 4.15rem) }
 .guide .intro p { font-size: 1.23rem; margin-top: 1.2rem; max-width: 40rem }
-.guide .intro p code { background: transparent; padding: 0 }
 .guide section { padding-top: 2.5rem; margin-top: 3rem; border-top: 1px solid var(--line) }
 .guide section:target { border-color: #357455 }
 .guide h2, .explain h2, .learn h2 {

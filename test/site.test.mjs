@@ -119,14 +119,24 @@ test('kiem.build uses the local Kiem compiler, route budgets and Cloudflare adap
     assert.ok(readme.includes('cd my-site\nnpm run dev'), path)
     assert.doesNotMatch(readme, /(?:why|check|inspect) \/guide\b/, path)
   }
+  const deployment = pages.get('/docs/deployment/')
+  const inline = (section) => [...deployment.querySelectorAll(section + ' p code')].map((el) => el.textContent)
+  assert.deepEqual(inline('#node'), ['dist', 'dist/client', '127.0.0.1:3000', 'HOST', 'PORT'])
+  assert.deepEqual(inline('#cloudflare'), [
+    'kiem add cloudflare', 'dist/wrangler.jsonc', 'dist/worker.mjs', 'cloudflareDomain',
+    'wrangler dev --config dist/wrangler.jsonc',
+  ])
+  assert.ok(deployment.querySelector('#node pre code .tok-command'))
+  assert.ok(deployment.querySelector('#cloudflare pre code .tok-string'))
+  assert.ok([...pages.get('/guide/').querySelectorAll('td code')].some((el) => el.textContent === 'count++'))
   const cli = pages.get('/docs/cli/')
-  assert.ok(cli.querySelector('#create code').textContent.includes(quickstart + ' -- --template demo --add tailwind,markdown --git --install'))
+  assert.ok(cli.querySelector('#create pre code').textContent.includes(quickstart + ' -- --template demo --add tailwind,markdown --git --install'))
   for (const path of ['/', '/guide/', '/docs/getting-started/', '/docs/cli/']) {
     for (const code of pages.get(path).querySelectorAll('pre code'))
       assert.doesNotMatch(code.textContent, /(?:why|check|inspect) \/guide\b/, path)
   }
-  assert.match(cli.querySelector('#lsp code').textContent, /kiem-lsp --stdio/)
-  assert.match(cli.querySelector('#ci code').textContent, /fmt --check[\s\S]+lint --deny-warnings/)
+  assert.match(cli.querySelector('#lsp pre code').textContent, /kiem-lsp --stdio/)
+  assert.match(cli.querySelector('#ci pre code').textContent, /fmt --check[\s\S]+lint --deny-warnings/)
   assert.equal(cli.querySelector('#navigation .tok-binding').textContent, '{{ post.title }}')
   await checkErrorExamples(t, pages.get('/docs/error-pages/'))
   const signup = pages.get('/docs/forms/')
@@ -192,6 +202,7 @@ test('kiem.build uses the local Kiem compiler, route budgets and Cloudflare adap
   }
   assert.ok(doc.querySelector('#main #counter'))
   assert.ok(doc.querySelector('#guide #why'))
+  assert.equal(doc.querySelector('#docs-deployment-cloudflare blockquote code').textContent, 'wrangler dev --config dist/wrangler.jsonc')
   assert.ok(doc.querySelector('a[href="#why"]'))
   assert.equal(doc.querySelector('script[src], link[rel="stylesheet"], a[href^="/"]'), null)
   for (const file of ['play.js', 'play.css', 'play/index.html', 'preview.html', 'wrangler.jsonc', 'kiem-manifest.json', 'src/pages/guide.page.ts']) {

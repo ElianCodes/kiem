@@ -14,7 +14,7 @@ export function load() {
 
 ## [Find the wrong binding](#scope)
 
-The second line deliberately reads a title from the whole list. Run npm run kiem -- check. The terminal points to line 2, column 10 and underlines posts.title. The error code is UNKNOWN_PROPERTY.
+The second line deliberately reads a `title` from the whole list. Run `npm run kiem -- check`. The terminal points to line 2, column 10 and underlines `posts.title`. The error code is `UNKNOWN_PROPERTY`.
 
 ```kiem src/pages/blog.kiem
 <article data-each="post of posts">
@@ -22,21 +22,21 @@ The second line deliberately reads a title from the whole list. Run npm run kiem
 </article>
 ```
 
-> The loop calls each item post. Change posts.title to post.title and run the check again. To inspect the failure as JSON, run the next command before making the change.
+> The loop calls each item `post`. Change `posts.title` to `post.title` and run the check again. To inspect the failure as JSON, run the next command before making the change.
 
 ## [Read diagnostics in CI or an agent](#json)
 
-Parse stdout as one JSON object, even when the check exits with status 1. Verify that diagnosticsVersion is 1 and read every entry in diagnostics. Use code and phase to classify errors. A successful check exits with 0 and returns an empty diagnostics array.
+Parse `stdout` as one JSON object, even when the check exits with status `1`. Verify that `diagnosticsVersion` is `1` and read every entry in `diagnostics`. Use `code` and `phase` to classify errors. A successful check exits with `0` and returns an empty `diagnostics` array.
 
 ```shell Terminal
 npm run --silent kiem -- check --json
 ```
 
-> Import the Diagnostic and DiagnosticReport types from kiem/types. The package includes kiem/diagnostics.schema.json for other tools. Use file and route to find the failing page. Follow related locations to see where a value came from or where a tag opened. Here the related file is the page loader.
+> Import the `Diagnostic` and `DiagnosticReport` types from `kiem/types`. The package includes `kiem/diagnostics.schema.json` for other tools. Use `file` and `route` to find the failing page. Follow `related` locations to see where a value came from or where a tag opened. Here the related file is the page loader.
 
 ## [Verify a suggested edit](#edit)
 
-Lines and columns start at 1. Columns count UTF-16 code units. The end position is exclusive. For a single line, use line.slice(column - 1, endColumn - 1). In this example line.slice(9, 20) should return posts.title.
+Lines and columns start at 1. Columns count UTF-16 code units. The end position is exclusive. For a single line, use `line.slice(column - 1, endColumn - 1)`. In this example `line.slice(9, 20)` should return `posts.title`.
 
 ```json Selected fields from diagnostics[0]
 {
@@ -49,11 +49,11 @@ Lines and columns start at 1. Columns count UTF-16 code units. The end position 
 }
 ```
 
-> Only apply an edit when origin is source and edit is present. Reopen the file and compare the exact range with edit.before. If it matches, replace just that range with edit.after. If it differs, skip the edit. Recheck before acting on another diagnostic.
+> Only apply an edit when `origin` is `source` and `edit` is present. Reopen the file and compare the exact range with `edit.before`. If it matches, replace just that range with `edit.after`. If it differs, skip the edit. Recheck before acting on another diagnostic.
 
 ## [Trace generated output](#origin)
 
-When origin is generated, the position describes output such as rendered HTML. Look up the route and its components, fix the template or loader and rebuild. Changes in dist disappear on the next build.
+When `origin` is `generated`, the position describes output such as rendered HTML. Look up the route and its components, fix the template or loader and rebuild. Changes in `dist` disappear on the next build.
 
 ```shell Terminal
 npm run kiem -- inspect /blog
@@ -61,7 +61,7 @@ npm run kiem -- inspect /blog
 
 ## [Inspect a development error](#dev)
 
-While the binding is still broken, start npm run dev and open /blog/ to see the failing line in your browser. A client can request JSON for the same failure. Use the port printed by the dev server.
+While the binding is still broken, start `npm run dev` and open `/blog/` to see the failing line in your browser. A client can request JSON for the same failure. Use the port printed by the dev server.
 
 ```shell Terminal
 curl -H 'Accept: application/json' http://localhost:5173/blog/

@@ -50,7 +50,7 @@ curl -i http://127.0.0.1:4173/test
 curl -i http://127.0.0.1:4173/archive/missing/
 ```
 
-Both responses should have status **404** and include **Page not found** in the HTML. Repeat the checks against your deployed domain. Opening `/404.html` directly tests only the file. A HEAD request omits the body.
+Both responses should have status **404** and include **Page not found** in the HTML. Repeat the checks against your deployed domain. Opening `/404.html` directly tests only the file. A `HEAD` request omits the body.
 
 ## [Deploy the fallback](#hosting)
 
@@ -73,7 +73,7 @@ The source checkout sets this automatically for static and hybrid sites that bui
 
 ## [Return 404 or 500 from a loader](#response)
 
-When a dynamic route matches, its loader decides whether a record exists. A returned [Response](/docs/rendering/#response) supplies its own status, headers and body. It bypasses both the page template and the static fallback.
+When a dynamic route matches, its loader decides whether a record exists. A returned [`Response`](/docs/rendering/#response) supplies its own status, headers and body. It bypasses both the page template and the static fallback.
 
 Run `npm run kiem -- add node` in the same project, or use your existing server adapter. Create both files below. The empty title on the mint record simulates invalid server data.
 
@@ -153,9 +153,9 @@ Add a static page for unexpected errors in request loaders and page rendering. U
 </html>
 ```
 
-Kiem builds `dist/client/500.html` once. Node and Cloudflare include the finished HTML in the server bundle, so an error needs no second request or loader call. A failed page request returns status **500** with `Cache-Control: no-store`. Headers set by the failing loader are discarded. Without a custom page the response is plain text, **Internal Server Error**.
+Kiem builds `dist/client/500.html` once. Node and Cloudflare include the finished HTML in the server bundle, so an error needs no second request or loader call. A failed page request returns status **500** with `Cache-Control: no-store`. Headers set by the failing loader are discarded. Without a custom page the response is plain text, `Internal Server Error`.
 
-- A loader that **returns** a Response keeps its status, headers and body. This includes JSON with status 500.
+- A loader that **returns** a `Response` keeps its status, headers and body. This includes JSON with status 500.
 - Exceptions in API endpoints and form actions keep the generic error response. Handle expected errors in those functions.
 - A static loader may supply data for `500.kiem`. Setting `render = 'request'` there produces `STATIC_ERROR_PAGE`. A failed static loader stops the build.
 - On a static host, configure the host’s own error document if it supports 500 pages. A prebuilt page has no request loader running on that host.

@@ -4,7 +4,7 @@ Create files, inspect a route and enforce rendering and JavaScript budgets in CI
 
 ## [Create a project](#create)
 
-Run npm create kiem my-site in an interactive terminal to choose a template, optional integrations, Git and dependency installation. For scripts, pass flags after npm’s double dash. The example below requests the demo template with Tailwind and Markdown.
+Run `npm create kiem my-site` in an interactive terminal to choose a template, optional integrations, Git and dependency installation. For scripts, pass flags after npm’s double dash (`--`). The example below requests the demo template with Tailwind and Markdown.
 
 ```shell Terminal · parent directory
 npm create kiem my-site -- --template demo --add tailwind,markdown --dry-run --json
@@ -15,11 +15,11 @@ npm create kiem my-site -- --template demo --add tailwind,markdown --git --insta
 
 For a scripted setup, choose `--template minimal` or `--template demo`. The `--add` flag accepts one or more names separated by commas, such as `--add tailwind,markdown`. Node and Cloudflare use `node` and `cloudflare`. Use `--add none` for no integrations. Set `--git` or `--no-git` and `--install` or `--no-install` as needed.
 
-Use `--yes` (`-y`) to accept defaults without prompts. CI, non-interactive terminals, `--json` and `--dry-run` also skip prompts. Defaults are minimal, no integrations, no Git and no installation. For automation, read the JSON output instead of parsing the terminal display.
+Use `--yes` (`-y`) to accept defaults without prompts. CI, non-interactive terminals, `--json` and `--dry-run` also skip prompts. Defaults are `minimal`, no integrations, no Git and no installation. For automation, read the JSON output instead of parsing the terminal display.
 
 ## [Extend a project](#extend)
 
-In a project, add enables features in kiem.config.json. Repeat calls preserve existing settings. make writes files without overwriting existing ones. Preview either command with --dry-run.
+In a project, `kiem add` enables features in `kiem.config.json`. Repeat calls preserve existing settings. `kiem make` writes files without overwriting existing ones. Preview either command with `--dry-run`.
 
 ```shell Terminal
 kiem add node markdown --dry-run
@@ -33,11 +33,11 @@ kiem make layout Shell
 kiem make page 'notes/[slug]'
 ```
 
-> A dynamic page generator also creates its paths() loader. Run kiem --help to see the available commands.
+> A dynamic page generator also creates its `paths()` loader. Run `kiem --help` to see the available commands.
 
 ## [Run and build](#serve)
 
-dev runs Vite. build replaces Kiem’s output in dist. preview serves the most recent build. Use --port to select a different local port and --root to work from a different directory.
+`kiem dev` runs Vite. `kiem build` replaces Kiem’s output in `dist`. `kiem preview` serves the most recent build. Use `--port` to select a different local port and `--root` to work from a different directory.
 
 ```shell Terminal
 kiem dev --port 5174
@@ -48,18 +48,18 @@ kiem build --root ./my-site
 
 ## [Format templates](#format)
 
-Run fmt on one file or scan src by default. Kiem uses two spaces, preserves literal content and keeps inline text together. Use --check to report differences without editing files.
+Run `kiem fmt` on one file or scan `src` by default. Kiem uses two spaces, preserves literal content and keeps inline text together. Use `--check` to report differences without editing files.
 
 ```shell Terminal
 kiem fmt src/pages/index.kiem
 kiem fmt --check --json
 ```
 
-> VS Code uses the same formatter with the editor’s indentation settings. Run Format Document or enable editor.formatOnSave for the kiem language.
+> VS Code uses the same formatter with the editor’s indentation settings. Run Format Document or enable `editor.formatOnSave` for the `kiem` language.
 
 ## [Review template warnings](#lint)
 
-Lint catches template errors and warns about missing image alternatives, duplicate IDs and redundant roles. Use --fix to remove redundant roles. Kiem leaves component spelling suggestions for you to review in the editor.
+`kiem lint` catches template errors and warns about missing image alternatives, duplicate IDs and redundant roles. Use `--fix` to remove redundant roles. Kiem leaves component spelling suggestions for you to review in the editor.
 
 ```shell Terminal
 kiem lint
@@ -67,11 +67,11 @@ kiem lint --fix src/pages
 kiem lint --deny-warnings --json
 ```
 
-> Warnings normally exit with status 0. --deny-warnings makes them fail CI. Template formatting and linting do not execute page loaders.
+> Warnings normally exit with status `0`. `--deny-warnings` makes them fail CI. Template formatting and linting do not execute page loaders.
 
 ## [Include JavaScript and TypeScript](#scripts)
 
-In a trusted project, install the optional tools locally. Use --scripts to run Oxfmt or Oxlint on .ts, .js and .mjs files alongside Kiem templates.
+In a trusted project, install the optional tools locally. Use `--scripts` to run Oxfmt or Oxlint on `.ts`, `.js` and `.mjs` files alongside Kiem templates.
 
 ```shell Terminal
 npm install -D oxfmt oxlint
@@ -79,22 +79,22 @@ kiem fmt --scripts --check
 kiem lint --scripts --deny-warnings
 ```
 
-> These commands run your project’s tools and configuration. Omit --scripts to check only .kiem files.
+> These commands run your project’s tools and configuration. Omit `--scripts` to check only `.kiem` files.
 
 ## [Try Kiem in VS Code](#editor)
 
-Run these commands from the framework checkout after npm ci. Packaging needs the zip command. The second command installs the extension into an isolated profile and opens the starter. Replace ./starter with your own project directory to work there.
+Run these commands from the framework checkout after `npm ci`. Packaging needs the `zip` command. The second command installs the extension into an isolated profile and opens the starter. Replace `./starter` with your own project directory to work there.
 
 ```shell Terminal · repository root
 npm run vscode:package
 npm run ide -- ./starter
 ```
 
-> In src/pages/index.kiem, use Go to Definition on CounterDemo. Change the tag to CoutnerDemo to see a diagnostic before saving. Use Quick Fix to restore the name. Kiem: Check Project and Kiem: Why This Route run the local CLI on saved files in a trusted workspace.
+> In `src/pages/index.kiem`, use Go to Definition on `CounterDemo`. Change the tag to `CoutnerDemo` to see a diagnostic before saving. Use Quick Fix to restore the name. `Kiem: Check Project` and `Kiem: Why This Route` run the local CLI on saved files in a trusted workspace.
 
 ## [Follow a binding to its source](#navigation)
 
-Click a link in the hover, use F12 or hold Cmd on macOS or Ctrl on Windows and Linux while clicking a name. On a component tag this opens its .kiem file. Try the loop below with a matching blog.page.ts loader that returns a posts array.
+Click a link in the hover, use `F12` or hold `Cmd` on macOS or `Ctrl` on Windows and Linux while clicking a name. On a component tag this opens its `.kiem` file. Try the loop below with a matching `blog.page.ts` loader that returns a `posts` array.
 
 ```kiem src/pages/blog.kiem
 <ul>
@@ -102,21 +102,21 @@ Click a link in the hover, use F12 or hold Cmd on macOS or Ctrl on Windows and L
 </ul>
 ```
 
-> Follow post in the interpolation to the nearest matching `data-each` declaration. Follow posts to the page loader. For literal records, title can take you to the field in the first item. Save loader changes before navigating.
+> Follow `post` in the interpolation to the nearest matching `data-each` declaration. Follow `posts` to the page loader. For literal records, `title` can take you to the field in the first item. Save loader changes before navigating.
 
 ## [Connect an LSP client](#lsp)
 
-Register .kiem files with the language ID kiem. Set the command to the local executable below and pass --stdio as its argument. Start it in the project directory. Keep standard input and output available for JSON-RPC.
+Register `.kiem` files with the language ID `kiem`. Set the command to the local executable below and pass `--stdio` as its argument. Start it in the project directory. Keep standard input and output available for JSON-RPC.
 
 ```shell Terminal · project directory
 ./node_modules/.bin/kiem-lsp --stdio
 ```
 
-> The server checks open templates without executing page loaders. It supports completion, hover, definitions, formatting and suggested fixes. Run kiem check --json to include actual loader data and rendered output.
+> The server checks open templates without executing page loaders. It supports completion, hover, definitions, formatting and suggested fixes. Run `kiem check --json` to include actual loader data and rendered output.
 
 ## [Follow the output](#why)
 
-routes lists every generated path and request pattern. inspect reports the source, loader and components. why without a filter explains the render mode, scripts and styles. Combine filters, or omit the route to compare every page.
+`kiem routes` lists every generated path and request pattern. `kiem inspect` reports the source, loader and components. `kiem why` without a filter explains the render mode, scripts and styles. Combine filters, or omit the route to compare every page.
 
 ```shell Terminal
 kiem routes
@@ -132,7 +132,7 @@ kiem why / --server --css --js --json
 
 ## [Check local links](#links)
 
-Use --links to resolve page links, anchors, form actions and direct asset references against production output. Set site in kiem.config.json to include absolute links to your own origin. The report names the rendered HTML line and omits query values.
+Use `--links` to resolve page links, anchors, form actions and direct asset references against production output. Set `site` in `kiem.config.json` to include absolute links to your own origin. The report names the rendered HTML line and omits query values.
 
 ```shell Terminal
 kiem check --links
@@ -153,22 +153,22 @@ npm run kiem -- check --links
 npm run kiem -- check / --static --max-js 0
 ```
 
-> The zero-byte budget fits the minimal template. For the demo counter, use --max-js 5kb. Use npm run --silent kiem -- lint --deny-warnings --json to collect structured diagnostics.
+> The zero-byte budget fits the minimal template. For the demo counter, use `--max-js 5kb`. Use `npm run --silent kiem -- lint --deny-warnings --json` to collect structured diagnostics.
 
 ## [Set budgets](#check)
 
-check exits with 1 on a violation. --static rejects request rendering, API endpoints and page actions. --max-js accepts raw bytes, kb, kib, mb and mib. An unknown external script size fails the check. A zero-byte budget includes your own scripts.
+`kiem check` exits with `1` on a violation. `--static` rejects request rendering, API endpoints and page actions. `--max-js` accepts raw bytes, `kb`, `kib`, `mb` and `mib`. An unknown external script size fails the check. A zero-byte budget includes your own scripts.
 
 ```shell Terminal · demo project
 kiem check / --static --max-js 5kb
 kiem check / --max-js 0 --json
 ```
 
-> The counter intentionally fails the final command. Its JSON result includes violations and a matching why command.
+> The counter intentionally fails the final command. Its JSON result includes `violations` and a matching `kiem why` command.
 
 ## [Diagnose the project](#doctor)
 
-doctor reads configuration and file names without running loaders. Check runtime.name and runtime.version in the JSON before comparing builds. For scripts, suppress npm’s banner with --silent.
+`kiem doctor` reads configuration and file names without running loaders. Check `runtime.name` and `runtime.version` in the JSON before comparing builds. For scripts, suppress npm’s banner with `--silent`.
 
 ```shell Terminal
 kiem doctor

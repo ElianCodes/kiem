@@ -6,6 +6,7 @@ import { add, make, readConfig } from './scaffold.js'
 import { issue, suggest, type Diagnostic } from './diagnostic.js'
 import { diagnosticsFor, formatDiagnostics, report } from './reporter.js'
 import { match } from './route.js'
+import { describeClient } from './describe-client.js'
 import type { Report } from './build.js'
 
 const framework = fileURLToPath(new URL('../', import.meta.url))
@@ -118,20 +119,6 @@ function selectRoutes(routes: Report[], target?: string): Report[] {
 }
 
 type Filters = { js?: boolean; css?: boolean; server?: boolean; links?: boolean }
-
-function describeClient(features: NonNullable<Report['clientFeatures']>) {
-  const parts: string[] = []
-  if (features.includes('value')) parts.push('data-value')
-  if (features.includes('show')) parts.push(features.includes('compare') ? 'data-show (comparison)' : 'data-show')
-  const actions = []
-  if (features.includes('step')) actions.push('++/--')
-  if (features.includes('assign')) actions.push('assign')
-  if (features.includes('toggle')) actions.push('toggle')
-  if (actions.length) parts.push(`data-on-click (${actions.join(', ')})`)
-  const models = features.filter(f => f.startsWith('model')).map(f => f.slice(5).toLowerCase())
-  if (models.length) parts.push(`data-model (${models.join(', ')})`)
-  return parts.join(' · ')
-}
 
 function explain(r: Report, { js, css, server, links }: Filters): string[] {
   const lines: string[] = []

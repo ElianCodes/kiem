@@ -1,3 +1,4 @@
+import { describeClient } from './describe-client.js'
 import type { Report } from './build.js'
 import type { LocalLink } from './links.js'
 
@@ -160,6 +161,7 @@ export function formatWhy(routes: Report[], options: Options, width = process.st
   if (js || css || links || all) lines.push('')
   if (js || all) {
     assets('JavaScript', total(r.jsBytes, r.unmeasuredScripts), r.scripts)
+    if (r.clientFeatures?.length) row('Features', describeClient(r.clientFeatures))
     for (const files of r.clientPaths ?? []) {
       const chain = (server || all) && files.length > 1 && files[0] === r.file ? files.slice(1) : files
       row('Bindings', chain.join(' → '))

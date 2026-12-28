@@ -33,6 +33,16 @@ test('why attributes the shared runtime once and keeps combined filters independ
   assert.doesNotMatch(plain([interactive], { js: true, server: true }), /CSS|Links/)
 })
 
+test('why lists only the runtime features used by the selected route', () => {
+  const route = { ...interactive, clientFeatures: ['compare', 'modelCheckbox', 'modelReset', 'show', 'toggle'] }
+  const features = /Features +data-show \(comparison\) · data-on-click \(toggle\) · data-model \(checkbox, reset\)/
+  assert.match(plain([route], {}, 120), features)
+  assert.match(plain([route], { js: true }, 120), features)
+  for (const filter of ['css', 'server', 'links'])
+    assert.doesNotMatch(plain([route], { [filter]: true }), /Features/)
+  assert.doesNotMatch(plain([page], {}), /Features/)
+})
+
 test('why distinguishes form actions, request rendering and endpoints', () => {
   const form = { ...page, loader: 'src/pages/index.page.ts', methods: ['GET', 'HEAD', 'POST'] }
   const request = { ...interactive, mode: 'request', loader: form.loader, clientPaths: undefined,
@@ -106,6 +116,7 @@ test('CLI pipes stay plain, forced color preserves layout, JSON remains machine-
   }
   const piped = run({})
   assert.match(piped, /Bindings +src\/pages\/index.kiem/)
+  assert.match(piped, /Features +data-value · data-on-click \(\+\+\/--, assign\)/)
   assert.doesNotMatch(piped, /\x1b|CSS/)
   const colored = run({ FORCE_COLOR: '1' })
   assert.match(colored, /\x1b\[/)
@@ -114,5 +125,8 @@ test('CLI pipes stay plain, forced color preserves layout, JSON remains machine-
   assert.equal(run({ FORCE_COLOR: '1', TERM: 'dumb' }), piped)
   const json = run({ FORCE_COLOR: '1' }, '--json')
   assert.doesNotMatch(json, /\x1b/)
-  assert.match(JSON.parse(json).reasons['/'][0], /^Client bindings · src\/pages\/index.kiem →/)
+  const { routes, reasons } = JSON.parse(json)
+  assert.deepEqual(routes[0].clientFeatures, ['assign', 'step', 'value'])
+  assert.ok(reasons['/'].includes('Runtime features · data-value · data-on-click (++/--, assign)'))
+  assert.match(reasons['/'][0], /^Client bindings · src\/pages\/index.kiem →/)
 })

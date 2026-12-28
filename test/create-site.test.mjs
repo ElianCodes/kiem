@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { PassThrough } from 'node:stream'
 import { fileURLToPath } from 'node:url'
 import { chooseProject } from '../lib/create-site.js'
 
@@ -20,10 +21,77 @@ function invoke(root, args, env = process.env) {
   return result
 }
 
+// Feed the real prompt library one answer per rendered question. The suite
+// can run without a terminal, and no global stdin listeners or TTY flags change.
+async function answerPrompts(preset, script) {
+  const { wizard } = await import('../packages/create-kiem/wizard.mjs')
+  const input = new PassThrough()
+  const output = new PassThrough()
+  output.columns = 96
+  output.rows = 32
+  let transcript = ''
+  output.on('data', chunk => {
+    transcript += chunk
+    if (script.length && chunk.toString().includes(script[0][0])) {
+      const [, keys] = script.shift()
+      setImmediate(() => input.write(keys))
+    }
+  })
+  const timeout = setTimeout(() => input.end(), 3000)
+  try {
+    const result = await wizard({
+      preset, manager: 'npm',
+      templates: [{ value: 'minimal', label: 'Minimal' }, { value: 'demo', label: 'Demo' }],
+      integrations: [{ value: 'tailwind', label: 'Tailwind CSS' }, { value: 'markdown', label: 'Markdown' }],
+      validateName: value => value === 'taken' ? 'Already exists' : undefined,
+    }, { input, output })
+    assert.deepEqual(script, [], transcript)
+    assert.equal(input.listenerCount('keypress'), 0)
+    return { result, transcript }
+  } finally {
+    clearTimeout(timeout)
+    input.end()
+  }
+}
+
+test('arrow keys select a template, Space toggles integrations and Escape revisits the previous answers', async () => {
+  const { result, transcript } = await answerPrompts({ name: 'garden', git: false }, [
+    ['Choose a template', '\x1b[B\r'],
+    ['Add integrations', ' \x1b[B \r'],
+    ['Install dependencies', '\x1b'],
+    ['Add integrations', '\r'],
+    ['Install dependencies', 'n'],
+  ])
+  assert.deepEqual(result, { name: 'garden', template: 'demo', features: ['tailwind', 'markdown'], git: false, install: false })
+  assert.doesNotMatch(transcript, /Project name|Initialize a Git repository/)
+})
+
+test('the generator validates names, accepts empty integrations and cancels before creating the project', async () => {
+  const { result, transcript } = await answerPrompts({}, [
+    ['Project name', 'taken\r'],
+    ['Already exists', '\x15garden\r'],
+    ['Choose a template', '\r'],
+    ['Add integrations', '\r'],
+    ['Initialize a Git repository', '\r'],
+    ['Install dependencies', '\x03'],
+  ])
+  assert.equal(result, undefined)
+  assert.match(transcript, /Setup cancelled. No files were written/)
+  assert.doesNotMatch(transcript, /Creating garden/)
+})
+
+test('the generator accepts all visible defaults with Enter', async () => {
+  const { result } = await answerPrompts({}, [
+    ['Project name', '\r'], ['Choose a template', '\r'], ['Add integrations', '\r'],
+    ['Initialize a Git repository', '\r'], ['Install dependencies', '\r'],
+  ])
+  assert.deepEqual(result, { name: 'my-site', template: 'minimal', features: [], git: true, install: true })
+})
+
 test('the wizard retries invalid answers and existing names before touching the directory', async t => {
   const root = scratch(t)
   mkdirSync(join(root, 'my-site'))
-  const answers = ['', '../site', 'garden', '3', '2', 'unknown', '1, markdown,1', 'maybe', 'yes', 'n']
+  const answers = ['', '../site', 'garden', '3', '2', 'unknown', 'yes', 'yes', '', 'n', 'maybe', 'yes', 'n']
   const prompts = []
   const result = await chooseProject(root, undefined, {}, async prompt => {
     prompts.push(prompt)
@@ -33,8 +101,8 @@ test('the wizard retries invalid answers and existing names before touching the 
   assert.deepEqual(result, { name: 'garden', template: 'demo', features: ['tailwind', 'markdown'], git: true, install: false })
   assert.match(prompts[1], /already exists/)
   assert.match(prompts[4], /Unknown template/)
-  assert.match(prompts[6], /Unknown feature/)
-  assert.match(prompts[8], /yes or no/)
+  assert.match(prompts[6], /yes or no.*\nAdd Tailwind CSS/)
+  assert.match(prompts[11], /yes or no/)
   assert.equal(answers.length, 0)
   assert.deepEqual(readdirSync(root), ['my-site'])
 })

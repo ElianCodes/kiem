@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process'
 import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { nextVersion, versionFiles } from './release.mjs'
 
@@ -83,16 +84,34 @@ function verifyTree(dir, commit, from) {
   return { ...expected, bump }
 }
 
-export function verifyMerge(dir, event, sha) {
-  const pr = event.pull_request
-  assert.ok(event.action === 'closed' && pr?.merged === true, 'Expected a merged PR')
+// The push can arrive before GitHub indexes the PR or marks it merged. Only
+// accept the PR that produced this exact commit, even if main has moved on.
+async function mergedPull(sha, gh, wait) {
+  const path = `repos/${repo}/commits/${sha}/pulls`
+  for (let attempt = 0; attempt <= 6; attempt++) {
+    if (attempt) await wait(10_000)
+    const pages = JSON.parse(gh('api', path, '--paginate', '--slurp'))
+    const matches = pages.flat().filter(pr => pr.merge_commit_sha === sha)
+    assert.ok(matches.length <= 1, 'Multiple PRs claim merge commit ' + sha)
+    if (!matches.length) continue
+    const { number } = matches[0]
+    assert.ok(Number.isSafeInteger(number))
+    const pr = JSON.parse(gh('api', `repos/${repo}/pulls/${number}`))
+    assert.equal(pr.number, number)
+    if (pr.merged === true && pr.merge_commit_sha === sha) return pr
+  }
+  assert.fail('No merged PR found for version change at ' + sha + '. Check the merge and retry this run.')
+}
+
+export async function verifyPush(dir, sha, gh, wait = sleep) {
+  assert.equal(git(dir, 'rev-parse', 'HEAD'), sha, 'Checkout does not match the pushed commit')
+  const from = versionAt(dir, 'HEAD^1')
+  if (versionAt(dir, 'HEAD') === from) return
+  const pr = await mergedPull(sha, gh, wait)
   assert.equal(pr.base.repo.full_name, repo)
   assert.equal(pr.base.ref, 'main')
   assert.equal(pr.head.repo.full_name, repo)
   assert.equal(pr.user.login, bot)
-  assert.equal(pr.merge_commit_sha, sha)
-  assert.equal(git(dir, 'rev-parse', 'HEAD'), sha)
-  const from = versionAt(dir, 'HEAD^1')
   assert.equal(pr.head.ref, branchFor(from))
   const release = verifyTree(dir, 'HEAD', from)
   const tag = 'v' + release.version
@@ -144,15 +163,21 @@ export function prepare(dir, choice, gh) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const dir = process.cwd()
   const env = process.env
+  const gh = (...args) => run(dir, 'gh', args)
   assert.equal(env.GITHUB_REPOSITORY, repo)
   assert.equal(env.GITHUB_REF, 'refs/heads/main')
   if (process.argv[2] === 'prepare') {
-    prepare(dir, process.argv[3] || 'auto', (...args) => run(dir, 'gh', args))
+    prepare(dir, process.argv[3] || 'auto', gh)
   } else {
     assert.equal(process.argv[2], 'verify')
-    assert.equal(env.GITHUB_EVENT_NAME, 'pull_request')
-    const event = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8'))
-    const { version, tag, extension } = verifyMerge(dir, event, env.GITHUB_SHA)
-    appendFileSync(env.GITHUB_OUTPUT, `version=${version}\ntag=${tag}\nextension=${extension ?? ''}\n`)
+    assert.equal(env.GITHUB_EVENT_NAME, 'push')
+    const release = await verifyPush(dir, env.GITHUB_SHA, gh)
+    if (release) {
+      const { version, tag, extension } = release
+      appendFileSync(env.GITHUB_OUTPUT, `publish=true\nversion=${version}\ntag=${tag}\nextension=${extension ?? ''}\n`)
+    } else {
+      console.log('Package version unchanged. Nothing to publish.')
+      appendFileSync(env.GITHUB_OUTPUT, 'publish=false\n')
+    }
   }
 }

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import test from 'node:test'
 import { nextVersion } from '../scripts/release.mjs'
-import { prepare, verifyMerge } from '../scripts/release-pr.mjs'
+import { prepare, verifyPush } from '../scripts/release-pr.mjs'
 
 // A real local remote, tags and merges. Only the GitHub PR API is simulated.
 function project(t) {
@@ -38,7 +38,18 @@ function project(t) {
   git('tag', 'v' + current)
   const repo = { full_name: 'ElianCodes/kiem' }
   const pr = { user: { login: 'github-actions[bot]' }, number: 42, base: { ref: 'main', repo }, head: { ref: branch, repo } }
-  const event = () => ({ action: 'closed', pull_request: { ...pr, merged: true, merge_commit_sha: head() } })
+  const verify = (patch = {}, pages) => {
+    const sha = head()
+    const list = pages ?? [[{ number: pr.number, merge_commit_sha: sha }]]
+    return verifyPush(dir, sha, (...args) => {
+      if (args[1].includes('/commits/')) {
+        assert.deepEqual(args, ['api', `repos/ElianCodes/kiem/commits/${sha}/pulls`, '--paginate', '--slurp'])
+        return JSON.stringify(list)
+      }
+      assert.deepEqual(args, ['api', 'repos/ElianCodes/kiem/pulls/42'])
+      return JSON.stringify({ ...pr, merged: true, merge_commit_sha: sha, ...patch })
+    }, () => {})
+  }
   let opens = 0
   function gh(...args) {
     if (args[0] === 'api' && args[1].includes('pulls?')) {
@@ -58,15 +69,16 @@ function project(t) {
       pr.body = args.find(arg => arg.startsWith('body=')).slice(5)
     }
   }
-  return { dir, git, head, commit, event, pr, current, gh, read, branch }
+  return { dir, git, head, commit, verify, pr, current, gh, read, branch }
 }
 
-test('main changes refresh one proposal without tags, and only its exact merge is eligible', t => {
-  const { dir, git, head, commit, event, pr, current, gh, read, branch } = project(t)
+test('main changes refresh one proposal without tags, and only its exact merge is eligible', async t => {
+  const { dir, git, head, commit, verify, pr, current, gh, read, branch } = project(t)
   const nothing = () => assert.fail('Unexpected GitHub request')
   prepare(dir, 'auto', nothing)
   commit('First feature')
   const base = head()
+  assert.equal(await verifyPush(dir, base, nothing), undefined)
   prepare(dir, 'auto', gh)
   const bump = current.includes('-') ? 'alpha' : 'patch'
   const version = nextVersion(current, bump)
@@ -92,23 +104,47 @@ test('main changes refresh one proposal without tags, and only its exact merge i
   assert.equal(git('rev-parse', 'origin/' + branch), proposal, 'Retry must not rewrite a matching PR')
   git('switch', '-q', '--detach', latest)
   git('merge', '--no-ff', '-m', 'Merge release proposal', proposal)
-  const info = verifyMerge(dir, event(), head())
+  const info = await verify()
   assert.equal(info.extension, extension.version)
   assert.equal(info.version, version)
-  const merged = event().pull_request
   for (const patch of [
     { merged: false }, { user: { login: 'someone' } }, { merge_commit_sha: latest },
     { head: { ...pr.head, ref: 'feature' } }, { head: { ...pr.head, repo: { full_name: 'fork/kiem' } } },
-    { base: { ...pr.base, ref: 'develop' } },
-  ]) assert.throws(() => verifyMerge(dir, { action: 'closed', pull_request: { ...merged, ...patch } }, head()))
+    { base: { ...pr.base, ref: 'develop' } }, { base: { ...pr.base, repo: { full_name: 'fork/kiem' } } },
+  ]) await assert.rejects(verify(patch))
+  await assert.rejects(verifyPush(dir, latest, nothing), /Checkout does not match/)
   prepare(dir, 'auto', nothing) // release push before the tag exists
   git('tag', 'v' + version)
   prepare(dir, 'auto', nothing) // no changes since the release
-  assert.equal(verifyMerge(dir, event(), head()).version, version, 'Same-commit retry')
+  assert.equal((await verify()).version, version, 'Same-commit retry')
+  git('tag', '-f', 'v' + version, latest)
+  await assert.rejects(verify(), /Tag already points elsewhere/)
 })
 
-test('an explicit bump persists across updates and unreviewed content fails closed', t => {
-  const { dir, git, head, commit, event, current, gh, branch } = project(t)
+test('a version change waits for a merged PR associated with the exact push', async t => {
+  const { dir, git, head, commit, verify, pr, gh, branch } = project(t)
+  commit('Feature')
+  const base = head()
+  prepare(dir, 'auto', gh)
+  git('merge', '--squash', 'origin/' + branch)
+  commit('Squash release')
+  const sha = head()
+  const other = { number: 41, merge_commit_sha: base }
+  const match = { number: pr.number, merge_commit_sha: sha }
+  await assert.rejects(verify({}, [[]]), /No merged PR/)
+  await assert.rejects(verify({}, [[other]]), /No merged PR/)
+  await assert.rejects(verify({}, [[match], [{ ...match, number: 43 }]]), /Multiple PRs/)
+  let retries = 0
+  const info = await verifyPush(dir, sha, (command, path) => {
+    if (path.includes('/commits/')) return JSON.stringify(retries ? [[other], [match]] : [[]])
+    return JSON.stringify({ ...pr, merged: retries > 1, merge_commit_sha: sha })
+  }, () => { retries++ })
+  assert.equal(retries, 2)
+  assert.equal(info.extension, undefined)
+})
+
+test('an explicit bump persists across updates and unreviewed content fails closed', async t => {
+  const { dir, git, head, commit, verify, current, gh, branch } = project(t)
   commit('One')
   const original = head()
   prepare(dir, 'minor', gh)
@@ -121,9 +157,9 @@ test('an explicit bump persists across updates and unreviewed content fails clos
   git('switch', '-q', '--detach', base)
   git('merge', '--squash', proposal)
   commit('Squash release')
-  assert.equal(verifyMerge(dir, event(), head()).extension, undefined)
+  assert.equal((await verify()).extension, undefined)
   writeFileSync(join(dir, 'unexpected'), 'unreviewed')
   git('add', 'unexpected')
   git('commit', '--amend', '--no-edit')
-  assert.throws(() => verifyMerge(dir, event(), head()), /do not match/)
+  await assert.rejects(verify(), /do not match/)
 })

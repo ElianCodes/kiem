@@ -87,7 +87,7 @@ export function buildIndex({ version = 'main', revision = git('rev-parse', 'HEAD
         const id = topic + section.anchor
         const part = expand(section.body, snippets, url)
         const kind = id === 'diagnostics#scope' ? 'intentional-failure' : part.examples.length ? 'example' : 'reference'
-        const context = id === 'forms#start' || id === 'getting-started#checkout' ? 'framework-checkout'
+        const context = id === 'routing#collection' || id === 'forms#start' || id === 'getting-started#checkout' ? 'framework-checkout'
           : id === 'guide#start' ? 'setup' : /demo project/i.test(section.body) ? 'demo' : 'generated-project'
         return { id, section: section.id, title: section.title, url: url + section.anchor,
           ...part, kind, context, related: dependencies[id] ?? [] }

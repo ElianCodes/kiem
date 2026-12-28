@@ -44,6 +44,39 @@ A single template produces both pages. Run `kiem routes` to confirm the concrete
 </article>
 ```
 
+## [Build a Markdown collection](#collection)
+
+The [blog example](https://github.com/Kiemlabs/kiem/tree/main/examples/blog) keeps draft posts out of the list, article routes and tag archives. It uses ordinary TypeScript in the project. Kiem has no collection API to import.
+
+Run these commands from a built framework checkout. Open the homepage and follow both tags to see how one post can appear in several archives.
+
+```shell Terminal
+npm run kiem -- check --root examples/blog --static --links --max-js 0
+npm run kiem -- dev --root examples/blog
+```
+
+Pair `src/content/Basil.md` with `Basil.json`. Set `"draft": true` in the JSON file to remove the article from all three views. An empty collection still renders a homepage. Keep unpublished files outside `src/pages` and `public`. Only serve the built output publicly.
+
+The shared [posts module](https://github.com/Kiemlabs/kiem/blob/main/examples/blog/src/posts.ts) reads trusted Markdown and metadata with eager Vite globs. It validates the metadata and selects published records before any loader runs. The homepage lists those records. The article loader uses the same records to generate URLs and look up a post by slug. Only the detail page renders Markdown.
+
+```ts src/pages/blog/[slug].page.ts
+import { posts, bySlug } from '../../posts'
+import type { LoadContext } from 'kiem/types'
+
+export function paths() {
+  return posts.map(({ slug }) => ({ slug }))
+}
+
+export function load({ params, markdown }: LoadContext) {
+  const post = bySlug.get(params.slug)
+  if (!post) throw Error('Missing published post ' + params.slug)
+  if (!markdown) throw Error('Enable Markdown in kiem.config.json')
+  return { post, body: markdown(post.content) }
+}
+```
+
+Enable Markdown in the project and [render the fragment](/docs/styling/#fragments) in the article template. Changing a shared import invalidates the dependent loaders in dev. Rebuild and redeploy to update a static host. If your articles already use frontmatter, parse it in the posts module and map the fields to the example's entry type.
+
 ## [Handle missing pages](#missing)
 
 Create a static `404.kiem` page to emit `404.html`. The dev server and Node preview return it with HTTP status 404 for unmatched page URLs. On a static host, select this file as the error document.

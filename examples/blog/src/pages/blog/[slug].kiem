@@ -1,0 +1,6 @@
+<main>
+  <a href="/">All notes</a>
+  <h1>{{ post.title }}</h1>
+  <time>{{ post.date }}</time>
+  <article data-markdown="body" />
+</main>

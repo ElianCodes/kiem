@@ -39,6 +39,7 @@ const tasks: Record<string, string> = {
   'diagnostics#scope': 'unknown_property',
   'diagnostics#json': '--json diagnostics',
   'deployment#site': 'sitemap site map robots exclude omit remove hide page url',
+  'routing#collection': 'content collection collections markdown tag archive archives blog posts frontmatter',
   'guide#data': 'meetup schedule',
   'guide#paths': 'talk url',
   'guide#why': 'component added scripts javascript styles trace',
@@ -47,6 +48,7 @@ const tasks: Record<string, string> = {
 // A related section can answer part of a task. State its scope in the
 // result itself, before the reader follows the link.
 const scope: Record<string, string> = {
+  'routing#collection': 'Project recipe using Vite imports. No built-in collection API.',
   'forms#api': 'This example takes form fields and returns JSON. It does not show how to send a JSON body.',
   'deployment#site': 'Covers automatic exclusions and replacing the sitemap. No per-page setting is shown.',
   'cli#check': 'Covers byte budgets for scripts and inline JSON-LD.',

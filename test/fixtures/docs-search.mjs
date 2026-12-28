@@ -34,7 +34,9 @@ export const queries = [
   ['JSON-LD', 'cli#check', /byte budgets/],
   ['data-fabricated', null],
   ['--max-jss', null],
-  ['draft content collections', null],
+  ['draft content collections', 'routing#collection', /Project recipe/],
+  ['tag archive', 'routing#collection'],
+  ['defineCollection', null],
 ]
 
 export const paraphrases = [

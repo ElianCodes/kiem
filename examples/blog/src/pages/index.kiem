@@ -1,0 +1,12 @@
+<main>
+  <h1>Garden notes</h1>
+  <p data-if="empty">No notes yet.</p>
+  <ol>
+    <li data-each="post of posts">
+      <a data-bind-href="post.href">{{ post.title }}</a> · <time>{{ post.date }}</time>
+    </li>
+  </ol>
+  <ul>
+    <li data-each="tag of tags"><a data-bind-href="tag.href">{{ tag.label }}</a></li>
+  </ul>
+</main>

@@ -89,12 +89,18 @@ test('kiem.build uses the local Kiem compiler, route budgets and Cloudflare adap
     'https://github.com/Kiemlabs/kiem/tree/main/site',
     'https://github.com/sponsors/ElianCodes',
   ]
+  const collection = pages.get('/docs/routing/').getElementById('collection')
+  const sources = ['https://github.com/Kiemlabs/kiem/tree/main/examples/blog',
+    'https://github.com/Kiemlabs/kiem/blob/main/examples/blog/src/posts.ts']
+  for (const url of sources) assert.ok(collection.querySelector('a[href="' + url + '"]'))
+  assert.equal(collection.querySelector('pre[aria-label="src/pages/blog/[slug].page.ts"] code').textContent,
+    readFileSync(new URL('../examples/blog/src/pages/blog/[slug].page.ts', import.meta.url), 'utf8').trimEnd())
   for (const doc of pages.values()) {
     for (const url of external) assert.ok(doc.querySelector('a[href="' + url + '"]'), url)
     assert.equal(doc.querySelector('nav.primary a[href="https://play.kiem.build/"]').textContent, 'Playground')
     assert.equal(doc.querySelector('script[src*="play.js"],#playground'), null)
     for (const link of doc.links) {
-      if (external.includes(link.href)) continue
+      if (external.includes(link.href) || (collection.contains(link) && sources.includes(link.href))) continue
       const target = pages.get(link.pathname)
       assert.ok(target, link.href)
       if (link.hash) assert.ok(target.getElementById(link.hash.slice(1)), link.href)

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.0.1-alpha.4
+
+- Serve custom 500.kiem pages on Node and Workers and keep numeric article slugs routable (#37) ([24c2bb8d](https://github.com/Kiemlabs/kiem/commit/24c2bb8d08087945f5056ab5599dd72ada133e35))
+- Keep inline code and terminal flags together on narrow screens (#39) ([247a8f29](https://github.com/Kiemlabs/kiem/commit/247a8f2936a2cfa707030b954ec9b31e7124c139))
+- Highlight inline code throughout the documentation and guide (#38) ([acbeaf20](https://github.com/Kiemlabs/kiem/commit/acbeaf20ca66cc6e74914ca1634dac7d5fc4e342))
+- Serve Kiem’s 404 page on Cloudflare and document error responses (#35) ([ebb75055](https://github.com/Kiemlabs/kiem/commit/ebb7505542861c762dae732e807141de54fc0c5b))
+- Set up Kiem issue forms, discussion prompts and a pull request template (#34) ([dfdaf170](https://github.com/Kiemlabs/kiem/commit/dfdaf1704e008c05809d57209774a004882f7408))
+
 ## 0.0.1-alpha.3
 
 - Make kiem why readable in a terminal (#9) ([d2a989a1](https://github.com/Kiemlabs/kiem/commit/d2a989a10aef1bbced9f55294f58a4e4a06f6b87))

@@ -3,7 +3,7 @@
   "displayName": "Kiem",
   "description": "Language support for .kiem templates with syntax highlighting, completion, Go to Definition, formatting and Quick Fixes.",
   "publisher": "kiem-build",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "icon": "icon.png",
   "galleryBanner": { "color": "#143d30", "theme": "dark" },
   "homepage": "https://kiem.build/",
@@ -25,6 +25,7 @@
       "id": "kiem",
       "aliases": ["Kiem", "kiem"],
       "extensions": [".kiem"],
+      "icon": { "light": "./kiem-light.svg", "dark": "./kiem-dark.svg" },
       "configuration": "./language-configuration.json"
     }],
     "grammars": [{

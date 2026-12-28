@@ -171,7 +171,7 @@ test('only emits the runtime when a conditional component actually rendered', as
 
   // A second active component must not bring the hidden Box back into the trace.
   make(root, 'component', 'Active')
-  writeFileSync(join(root, 'src/components/Active.kiem'), '<div data-state=\'{"n":1}\'>1</div>')
+  writeFileSync(join(root, 'src/components/Active.kiem'), '<div data-state=\'{"n":1}\'><span data-value="n">1</span></div>')
   page(root, 'index.kiem', '<Box data-if="visible" /><Active /><Active />')
   const [mixed] = await analyze(root)
   assert.deepEqual(mixed.clientSources, ['src/components/Active.kiem'])

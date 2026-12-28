@@ -287,7 +287,7 @@ export function serverRoutes(root: string, routes: Route[]) {
     const data = action ? { pattern, loader, methods, actionPaths: route.paths } :
       'template' in route ? {
         loader, pattern, methods, template: route.template, components: route.components,
-        clientSources: route.clientSources, tailwind: route.tailwind,
+        clientSources: route.clientSources, clientScript: route.clientScript, tailwind: route.tailwind,
       } : { pattern, loader, methods }
     return `[${JSON.stringify(data)}, ${action ? '{ POST: m' + i + ' }' : 'm' + i}]`
   })

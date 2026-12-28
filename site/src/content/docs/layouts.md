@@ -50,7 +50,7 @@ A component can also have named slots. Give an outlet children to use when the c
 
 ## [Trace a shared dependency](#trace)
 
-A layout participates in the same component graph as its pages. If it contains an interactive component, every page that renders that component needs the shared runtime.
+A layout participates in the same component graph as its pages. Each page that renders an interactive component from its layout includes that component’s bindings in its [browser module](/docs/state/#bundle).
 
 ```shell Terminal
 kiem inspect /about

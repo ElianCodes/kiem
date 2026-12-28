@@ -32,7 +32,7 @@ Open the URL Vite prints. Edit `src/pages/index.kiem` and save to see the result
 
 The generator pins [@kiemlabs/kiem](https://www.npmjs.com/package/@kiemlabs/kiem) under the local name `kiem`. To add Kiem to an existing project, run `npm install --save-dev kiem@npm:@kiemlabs/kiem@alpha`. If npm cannot find the generator, check `npm view create-kiem@alpha version` or use the [source checkout](#run-from-a-source-checkout).
 
-Inspect the homepage in a second terminal inside `my-site`. The minimal template sends 0 B of JavaScript. The demo adds one shared client module.
+Inspect the homepage in a second terminal inside `my-site`. The minimal template sends 0 B of JavaScript. The demo adds a small module for the counter. Kiem removes unused bindings from each production page and reuses the same file across pages that need the same features.
 
 ```sh
 npm run kiem -- why / --js --css
@@ -215,7 +215,7 @@ Run `kiem add tailwind` in a project. Write full utility classes in markup. Kiem
 | `kiem routes` | List route paths, rendering modes, declared methods and JS bytes |
 | `kiem inspect /` | Trace a route to its page, loader and components |
 | `kiem why`, `kiem why /` | Explain every route or focus on a single page |
-| `kiem why / --js` | Trace component paths, the shared client module and authored scripts |
+| `kiem why / --js` | Trace component paths, runtime features and authored scripts |
 | `kiem why / --css` | Show direct stylesheets, inline style blocks and generated Tailwind CSS |
 | `kiem why / --server` | Explain which page or loader determines the render mode |
 | `kiem why / --links` | List local destinations from generated HTML with line numbers |

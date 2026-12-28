@@ -9,7 +9,7 @@ import {
 import { escape, Markdown } from './markup.js'
 import { tokenize } from './highlight.js'
 import { DiagnosticError, issue, suggest } from './diagnostic.js'
-import { parseAction, parseShow, readCondition, parseState, assertKey, assertModel, StateError, type State } from './client.js'
+import { parseAction, parseShow, readCondition, parseState, assertKey, assertModel, StateError, type State, type ClientFeature } from './client.js'
 
 type Data = Record<string, unknown>
 type Point = { line: number; column: number }
@@ -126,8 +126,53 @@ type StateBinding = {
   value?: string
   location: ReturnType<typeof span>
   showKey?: ReturnType<typeof span>
+  inputType?: string
 }
 const stateBindings = new WeakMap<Template, StateBinding[]>()
+
+// Only the kind of operation matters. Keys, literals and initial values
+// never enter the bundle or its cache key.
+function collectFeature(features: Set<ClientFeature>, key: string, value?: string, inputType?: string) {
+  if (key === 'data-value') features.add('value')
+  if (key === 'data-show') {
+    features.add('show')
+    if (value === undefined || /[=<>]/.test(value)) features.add('compare')
+  }
+  if (key === 'data-on-click') {
+    if (value === undefined) {
+      features.add('step')
+      features.add('toggle')
+      features.add('assign')
+    } else {
+      const equal = value.indexOf('=')
+      if (equal < 0) features.add('step')
+      else if (value.slice(equal + 1).trimStart().startsWith('!')) features.add('toggle')
+      else features.add('assign')
+    }
+  }
+  if (key === 'data-model') {
+    const type = inputType?.toLowerCase()
+    if (type === undefined || type === 'checkbox') features.add('modelCheckbox')
+    if (type === undefined || type === 'radio') features.add('modelRadio')
+    if (type === undefined || type === 'number' || type === 'range') features.add('modelNumber')
+    if (type === undefined || !['checkbox', 'radio', 'number', 'range'].includes(type)) features.add('modelText')
+  }
+}
+
+// Request loaders cannot run at build time. Cover every reachable binding,
+// including dynamic actions, conditions and input types.
+export function possibleFeatures(templates: Template[]) {
+  const features = new Set<ClientFeature>()
+  for (const template of templates) {
+    for (const { key, value, inputType } of stateBindings.get(template) ?? []) {
+      collectFeature(features, key, value, inputType)
+      // A component may sit inside a form provided by its caller.
+      if (key === 'data-model') features.add('modelReset')
+    }
+  }
+  return features
+}
+
 const showHint = 'Use one local key, !open, or a comparison such as drops < 0 or status === "ready".'
 
 function htmlError(file: string, input: string, error: { startOffset: number; code: string }, generated = false) {
@@ -381,6 +426,12 @@ export function compile(source: string, file: string, { kind, layouts }: Compile
               const binding: StateBinding = {
                 tag: name, key: target.toLowerCase(), value: literal ? value : undefined,
                 location: span(file, point(startOfValue), value.length || key.length),
+              }
+              if (binding.key === 'data-model') {
+                const type = token.attrs.find(a => a.name === 'type')?.value ?? ''
+                if (name !== 'input') binding.inputType = ''
+                else if (!type.includes('{{') && !token.attrs.some(a => a.name === 'data-bind-type'))
+                  binding.inputType = type
               }
               if (binding.key === 'data-show' && literal) {
                 // parse5 decodes entities. Only offer edits for keys that
@@ -676,7 +727,10 @@ export function render(
 }
 
 /** Check the composed document and return HTML with initial data-show visibility. */
-export function validate(html: string, file: string, page?: { template: Template; components: Record<string, Template> }): string {
+export function validate(
+  html: string, file: string, page?: { template: Template; components: Record<string, Template> },
+  features?: Set<ClientFeature>,
+): string {
   const doc = /^\s*(?:<!--[\s\S]*?-->\s*)*(?:<!doctype\b|<html\b)/i.test(html)
   const root = (doc ? parse : parseFragment)(html, {
     sourceCodeLocationInfo: true,
@@ -686,7 +740,7 @@ export function validate(html: string, file: string, page?: { template: Template
   })
   const ids = new Set<string>()
   const visibility: { start: number; end: number; text: string }[] = []
-  function visit(parent: DOM.ParentNode, interactive?: string, state?: State) {
+  function visit(parent: DOM.ParentNode, interactive?: string, state?: State, inForm = false) {
     for (const child of parent.childNodes) {
       if (!('tagName' in child)) continue
       const tag = child.tagName
@@ -732,6 +786,7 @@ export function validate(html: string, file: string, page?: { template: Template
           if (!clientAttrs.has(name) || name === 'data-state') continue
           attribute = name
           if (!local) throw new Error(`${name} requires data-state`)
+          if (features) collectFeature(features, name, value, tag === 'input' ? attrs.get('type') ?? '' : '')
           if (name === 'data-on-click') parseAction(local, value)
           else if (name === 'data-show') {
             const visible = parseShow(local, value)()
@@ -742,9 +797,10 @@ export function validate(html: string, file: string, page?: { template: Template
               visibility.push({ start: show.startOffset, end: show.startOffset, text: 'hidden ' })
             if (visible && hidden)
               visibility.push({ start: hidden.startOffset, end: hidden.endOffset, text: '' })
-          } else if (name === 'data-model')
+          } else if (name === 'data-model') {
             assertModel(local, value, tag, attrs.get('type') ?? '', attrs.has('multiple'), attrs.has('value'))
-          else {
+            if (inForm || attrs.has('form')) features?.add('modelReset')
+          } else {
             assertKey(local, value)
             if (
               name === 'data-value' &&
@@ -794,7 +850,7 @@ export function validate(html: string, file: string, page?: { template: Template
           ...where, hint: `Use a state key in ${attribute} on a text-only element such as <span>.`,
         })
       }
-      visit(child, link || tag === 'button' ? tag : interactive, local)
+      visit(child, link || tag === 'button' ? tag : interactive, local, inForm || tag === 'form')
     }
   }
   visit(root)

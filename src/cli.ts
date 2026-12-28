@@ -52,7 +52,7 @@ const whyHelp = `kiem why [route] [--js] [--css] [--server] [--links] [--root <d
 Explain what a route ships and when Kiem renders it. Omit the route to
 see every page. Defaults to --js, --css and --server. Add --links for destinations.
 
-  --js       Trace client bindings, the shared runtime and authored scripts
+  --js       Trace bindings, runtime features and authored scripts
   --css      Trace direct stylesheet links, inline <style> blocks and Tailwind
   --links    Trace local links, anchors and assets in generated HTML
   --server   Identify the page or loader that determines when HTML is generated
@@ -120,6 +120,20 @@ function selectRoutes(routes: Report[], target?: string): Report[] {
 
 type Filters = { js?: boolean; css?: boolean; server?: boolean; links?: boolean }
 
+function describeClient(features: NonNullable<Report['clientFeatures']>) {
+  const parts: string[] = []
+  if (features.includes('value')) parts.push('data-value')
+  if (features.includes('show')) parts.push(features.includes('compare') ? 'data-show (comparison)' : 'data-show')
+  const actions = []
+  if (features.includes('step')) actions.push('++/--')
+  if (features.includes('assign')) actions.push('assign')
+  if (features.includes('toggle')) actions.push('toggle')
+  if (actions.length) parts.push(`data-on-click (${actions.join(', ')})`)
+  const models = features.filter(f => f.startsWith('model')).map(f => f.slice(5).toLowerCase())
+  if (models.length) parts.push(`data-model (${models.join(', ')})`)
+  return parts.join(' · ')
+}
+
 function explain(r: Report, { js, css, server, links }: Filters): string[] {
   const lines: string[] = []
   const all = !js && !css && !server && !links
@@ -136,6 +150,7 @@ function explain(r: Report, { js, css, server, links }: Filters): string[] {
   if (js || all) {
     if (request && r.clientSources.length) lines.push('Possible client bindings in ' + r.clientSources.join(', '))
     for (const path of r.clientPaths ?? []) lines.push('Client bindings · ' + path.join(' → '))
+    if (r.clientFeatures) lines.push('Runtime features · ' + describeClient(r.clientFeatures))
     for (const { source, bytes } of r.scripts) {
       const label = source.startsWith('/_kiem/client-') && bytes !== null ? 'Kiem runtime' : 'Script'
       lines.push(`${label} · ${source} (${size(bytes)})`)

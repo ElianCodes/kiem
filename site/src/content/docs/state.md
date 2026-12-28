@@ -86,4 +86,15 @@ name = "Guest"
 count = 0
 ```
 
-> A page with no rendered state scopes omits Kiem’s browser module. Check your own scripts with kiem why / --js.
+## [See what ships](#bundle)
+
+Run these commands in the demo starter. Add `<p data-show="count >= 3">Three or more</p>` inside the counter, then run them again.
+
+```shell Terminal
+npm run kiem -- why / --js
+npm run --silent kiem -- inspect / --json
+```
+
+Look for `show` and `compare` in `clientFeatures`. The new condition adds visibility and comparison code. The counter still ships no form bindings. Remove the counter entirely and the page needs 0 B of Kiem JavaScript. A page with just `data-state` and `data-show` also needs 0 B because Kiem writes the initial visibility into the HTML.
+
+Static pages include only the bindings that rendered. Two pages with the same features share one cached module. On a request route, Kiem prepares a module for all the branches that the route could render. A response without any active bindings skips that module. Development and the playground keep all bindings available while you edit.

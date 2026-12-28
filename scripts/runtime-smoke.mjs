@@ -39,7 +39,7 @@ try {
     assert.equal(routes.find((r) => r.path === '/guide').jsBytes, 0)
     assert.ok(routes.every((r) => r.mode === 'static' && !r.unmeasuredScripts))
     const home = routes.find((r) => r.path === '/')
-    assert.ok(home.jsBytes > 0 && home.jsBytes <= 5000)
+    assert.ok(home.jsBytes > 0 && home.jsBytes <= 3000)
     const js = await app(request(home.scripts[0].source))
     assert.equal(js.status, 200)
     assert.equal((await js.arrayBuffer()).byteLength, home.jsBytes)

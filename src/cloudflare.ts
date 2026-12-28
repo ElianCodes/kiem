@@ -8,23 +8,6 @@ import { build } from './vite.js'
 import { serverRoutes, type Route } from './project.js'
 import { readCloudflareDomain, readSite } from './scaffold.js'
 
-function customDomain(root: string) {
-  const domain = readCloudflareDomain(root)
-  if (domain === undefined) return
-  const label = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i
-  if (
-    typeof domain !== 'string' ||
-    domain.length > 253 ||
-    !/\.[a-z][^.]*$/i.test(domain) ||
-    !domain.split('.').every((part) => label.test(part))
-  ) {
-    throw issue('INVALID_DOMAIN', 'config', '"cloudflareDomain" must be a bare hostname such as kiem.build', {
-      file: 'kiem.config.json', hint: 'Remove the protocol, port, path and trailing slash.',
-    })
-  }
-  return domain.toLowerCase()
-}
-
 function workerName(root: string) {
   const pkg = join(root, 'package.json')
   let name
@@ -78,7 +61,7 @@ export async function cloudflare(
 ): Promise<Map<string, Buffer>> {
   const files = new Map<string, Buffer>()
   const writes = requests.some(route => route.methods)
-  const domain = customDomain(root)
+  const domain = readCloudflareDomain(root)
   const config = {
     name: workerName(root),
     compatibility_date: '2026-10-01',

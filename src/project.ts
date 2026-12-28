@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { markdown, markdownPage } from './markdown.js'
 import { compile, componentLocation, unknownComponent, type Template } from './template.js'
@@ -6,25 +6,14 @@ import { contextualize, DiagnosticError, DiagnosticGroup, issue } from './diagno
 import { readConfig } from './scaffold.js'
 import { allowedMethods } from './endpoint.js'
 import { pathnameFor, type ApiRoute, type Loader, type Page } from './route.js'
+import { files, isEndpointFile, isPageFile, requireEndpointAdapter, requireMarkdown, routeIdentity, routePattern } from './route-files.js'
+
+export { files }
 
 export type Route = (Page | ApiRoute) & {
   mod: Loader
   mode: 'static' | 'request'
   paths: string[]
-}
-
-export function* files(dir: string, prefix = ''): Generator<string> {
-  if (!existsSync(dir)) return
-  const entries = readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))
-  for (const entry of entries) {
-    if (entry.name.startsWith('.')) continue
-    const name = prefix + entry.name
-    if (entry.isDirectory()) yield* files(join(dir, entry.name), name + '/')
-    else if (entry.isFile()) yield name
-    else throw issue('UNSUPPORTED_FILE', 'project', `${name}: expected a regular file or directory`, {
-      hint: 'Use a regular file inside the project. Kiem skips hidden entries and rejects symlinks.',
-    })
-  }
 }
 
 function graph(template: Template, all: Map<string, Template>, route: string, errors: Map<string, DiagnosticError>) {
@@ -66,10 +55,10 @@ function graph(template: Template, all: Map<string, Template>, route: string, er
 }
 
 function routeName(stem: string, file: string) {
-  const pieces = stem.split('/')
-  if (pieces.at(-1) === 'index') pieces.pop()
+  const pattern = routePattern(stem)
+  if (pattern === '/') return pattern
   const keys = new Set<string>()
-  for (const segment of pieces) {
+  for (const segment of pattern.slice(1).split('/')) {
     if (/^[\p{L}\p{N}_-]+$/u.test(segment)) continue
     const key = /^\[([a-zA-Z]\w*)\]$/.exec(segment)?.[1]
     if (!key || keys.has(key) || key === 'constructor' || key === 'prototype')
@@ -79,7 +68,7 @@ function routeName(stem: string, file: string) {
       })
     keys.add(key)
   }
-  return '/' + pieces.join('/')
+  return pattern
 }
 
 function failIfAny(errors: DiagnosticError[]) {
@@ -132,14 +121,14 @@ export async function discover(root: string, loadModule: (file: string) => Promi
   const endpoints: Omit<ApiRoute, 'methods'>[] = []
   const patterns = new Map<string, string>()
   for (const file of files(join(root, 'src/pages'))) {
-    const api = file.startsWith('api/') && /\.(ts|js|mjs)$/.test(file) && !/\.(page|d)\.[^.]+$/.test(file)
-    if (!api && !/\.(kiem|html|md)$/.test(file)) continue
+    const api = isEndpointFile(file)
+    if (!api && !isPageFile(file)) continue
     const stem = file.slice(0, file.lastIndexOf('.'))
     const path = 'src/pages/' + file
     let pattern: string | undefined
     try {
       pattern = routeName(stem, path)
-      const identity = pattern.replace(/\[\w+\]/g, '[]').toLowerCase()
+      const identity = routeIdentity(pattern)
       const previous = patterns.get(identity)
       if (previous) throw issue('DUPLICATE_ROUTE', 'project', `Duplicate route ${pattern}.`, {
         file: path, related: [{ file: previous, message: 'This page already handles the same route.' }],
@@ -152,9 +141,7 @@ export async function discover(root: string, loadModule: (file: string) => Promi
       }
       let input = source(path)
       if (file.endsWith('.md')) {
-        if (!config.markdown) throw issue('MARKDOWN_DISABLED', 'config', 'Markdown is disabled. Run "kiem add markdown" first.', {
-          file: path, hint: 'Enable Markdown for this project or convert the page to .kiem.',
-        })
+        requireMarkdown(config, path)
         input = markdownPage(input)
       }
       const template = compile(input, path, { kind: 'page', layouts })
@@ -186,10 +173,7 @@ export async function discover(root: string, loadModule: (file: string) => Promi
   for (const page of [...pending, ...endpoints]) {
     const { pattern, loader } = page
     const where = { file: 'template' in page ? loader ?? page.template.file : page.loader, route: pattern }
-    if (!('template' in page) && !config.node && !config.cloudflare)
-      throw issue('MISSING_ADAPTER', 'config', 'API endpoints require "kiem add node" or "kiem add cloudflare".', {
-        ...where, hint: 'Enable a server adapter to handle incoming requests.',
-      })
+    if (!('template' in page)) requireEndpointAdapter(config, page.loader, pattern)
     let mod: Loader = {}
     if (loader) {
       try {

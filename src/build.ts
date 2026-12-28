@@ -3,7 +3,7 @@ import { existsSync, lstatSync, readFileSync } from 'node:fs'
 import { mkdir, mkdtemp, readdir, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { parse, type DefaultTreeAdapterTypes as DOM } from 'parse5'
+import { html as htmlSpec, parse, type DefaultTreeAdapterTypes as DOM } from 'parse5'
 import { build, createServer, type InlineConfig } from './vite.js'
 import { contextualize, issue } from './diagnostic.js'
 import { fixLoaderStack } from './reporter.js'
@@ -133,6 +133,14 @@ console.log('Kiem running at http://' + host + ':' + app.address().port)
   return server
 }
 
+// Only skip known inline data blocks in rendered HTML. A request loader
+// could still change the script type, so request templates stay unmeasured.
+function isJsonDataBlock(el: DOM.Element) {
+  if (el.tagName !== 'script' || el.namespaceURI !== htmlSpec.NS.HTML) return false
+  const type = el.attrs.find(attr => attr.name === 'type')?.value.split(';', 1)[0].trim().toLowerCase()
+  return type === 'application/json' || type === 'application/ld+json'
+}
+
 // Only account for direct references in the emitted HTML. Never fetch remote assets.
 function resources(html: string, target: string, assets: Assets) {
   const scripts: Resource[] = []
@@ -184,7 +192,7 @@ function resources(html: string, target: string, assets: Assets) {
       } else if (el.tagName === 'script' || el.tagName === 'style') {
         const src = el.attrs.find((attr) => attr.name === 'src')
         if (el.tagName === 'script' && src) linked('script', src.value)
-        else {
+        else if (!isJsonDataBlock(el)) {
           let bytes = 0
           for (const text of el.childNodes)
             if (text.nodeName === '#text' && 'value' in text) bytes += Buffer.byteLength(text.value)

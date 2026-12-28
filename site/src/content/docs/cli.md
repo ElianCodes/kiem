@@ -2,6 +2,17 @@
 
 Create files, inspect a route and enforce rendering and JavaScript budgets in CI.
 
+## [Find the right command](#help)
+
+Run `kiem --help` for the command list. Every command has its own help page. Both forms below show the same options and examples without opening the project or running a loader.
+
+```shell Terminal · generated project
+npm run kiem -- help check
+npm run kiem -- check --help
+```
+
+> In the examples below, `kiem` is short for `npm run kiem --`. If you type `kiem check --statci`, Kiem suggests `--static` and exits with status `1`. Correct the command and run it again. With `--json`, tools can read the proposed spelling from `diagnostics[0].suggestion`.
+
 ## [Create a project](#create)
 
 Run `npm create kiem my-site` in an interactive terminal to choose a template, optional integrations, Git and dependency installation. For scripts, pass flags after npm’s double dash (`--`). The example below requests the demo template with Tailwind and Markdown.
@@ -33,7 +44,9 @@ kiem make layout Shell
 kiem make page 'notes/[slug]'
 ```
 
-> A dynamic page generator also creates its `paths()` loader. Run `kiem --help` to see the available commands.
+> A dynamic page generator also creates its `paths()` loader unless one exists. Use `kiem help make` for all generators.
+
+If `src/pages/about.kiem` already exists, `kiem make page about/index --dry-run` reports a conflict. Both names map to `/about`. The same check runs before writing a page or API endpoint. It also catches routes that differ only by letter case or a parameter name, such as `notes/[slug]` and `notes/[id]`. Run `kiem check` to detect collisions that depend on the values returned by `paths()`.
 
 ## [Run and build](#serve)
 
@@ -130,6 +143,8 @@ kiem why / --server --css --js --json
 
 > Sizes are direct, uncompressed bytes. Read `clientFeatures` in the JSON report to see which [runtime features](/docs/state/#bundle) the page uses. Static routes report bindings that actually rendered. Request routes show possible template dependencies.
 
+You can paste a quoted path like `kiem inspect '/about/?ref=home#team'`. The `inspect`, `why` and `check` commands use only the path and drop the query and fragment from their diagnostics. A missing route returns `ROUTE_NOT_FOUND`. If there is a single close match, Kiem suggests it. Use `kiem routes` to see all paths.
+
 ## [Check local links](#links)
 
 Use `--links` to resolve page links, anchors, form actions and direct asset references against production output. Set `site` in `kiem.config.json` to include absolute links to your own origin. The report names the rendered HTML line and omits query values.
@@ -157,7 +172,9 @@ npm run kiem -- check / --static --max-js 0
 
 ## [Set budgets](#check)
 
-`kiem check` exits with `1` on a violation. `--static` rejects request rendering, API endpoints and page actions. `--max-js` accepts raw bytes, `kb`, `kib`, `mb` and `mib`. An unknown external script size fails the check. A zero-byte budget includes your own scripts.
+`kiem check` exits with `1` on a violation. `--static` rejects request rendering, API endpoints and page actions. `--max-js` accepts raw bytes, `kb`, `kib`, `mb` and `mib`. An unknown external script size fails the check.
+
+On a static page, inline `<script>` blocks with `type="application/json"` or `type="application/ld+json"` contain data. Kiem preserves them in the HTML and excludes them from the JavaScript budget. Executable scripts, inline event handlers and script references with `src` still count. Request pages may emit different scripts for each response, so a budget can fail with `UNMEASURED_JS` even if one response only contains JSON.
 
 ```shell Terminal · demo project
 kiem check / --static --max-js 5kb
@@ -168,7 +185,9 @@ kiem check / --max-js 0 --json
 
 ## [Diagnose the project](#doctor)
 
-`kiem doctor` reads configuration and file names without running loaders. Check `runtime.name` and `runtime.version` in the JSON before comparing builds. For scripts, suppress npm’s banner with `--silent`.
+`kiem doctor` reads configuration and file names without importing your loaders or API handlers. It checks the `site` origin, `cloudflareDomain` when Cloudflare is enabled, Markdown support for `.md` pages and the server adapter for API endpoints. A project with only API endpoints can pass with either adapter enabled.
+
+The JSON report lists `pages` and `endpoints` relative to `src/pages/`. Check `runtime.name` and `runtime.version` before comparing builds. For scripts, suppress npm’s banner with `--silent`. Use `kiem check` when you are ready to run project code.
 
 ```shell Terminal
 kiem doctor

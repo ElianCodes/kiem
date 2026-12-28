@@ -38,6 +38,24 @@ test('version, help and invalid flags work before loading a project', () => {
   assert.equal(cli(1, 'mkae', 'page', 'oops').error.code, 'USAGE')
 })
 
+test('help topics and misspelled options suggest corrections for the selected command only', () => {
+  for (const args of [['help', 'chekc'], ['chekc', '--help']]) {
+    const result = cli(1, ...args)
+    assert.equal(result.error.code, 'USAGE')
+    assert.equal(result.diagnostics[0].suggestion, 'check')
+    assert.match(result.diagnostics[0].hint, /kiem help check/)
+  }
+  const result = cli(1, '--root', 'no-such-directory', 'check', '--statci')
+  assert.equal(result.command, 'check')
+  assert.equal(result.diagnosticsVersion, 1)
+  assert.equal(result.diagnostics[0].suggestion, '--static')
+  assert.match(result.diagnostics[0].hint, /kiem check --help/)
+  assert.match(run('check', '--max-j=0').stderr, /Did you mean "--max-js"/)
+  assert.equal(cli(1, 'why', '--statci').diagnostics[0].suggestion, undefined)
+  assert.match(cli(1, 'check', '--css').diagnostics[0].hint, /kiem check --help/)
+  assert.equal(cli(1, 'dev', '--jsno').diagnostics[0].suggestion, undefined)
+})
+
 test('why explains filters and offers a next step before loading the project', () => {
   const help = run('why', '--help', '--root', 'no-such-directory').stdout
   assert.match(help, /^kiem why \[route\]/)
@@ -72,6 +90,48 @@ test('scaffolds local projects and diagnoses them without executing their code',
   assert.equal(info.pipeline.clientMinifier, 'Oxc')
   assert.deepEqual(local(0, 'add', 'cloudflare', 'tailwind').added, ['cloudflare', 'tailwind'])
   assert.equal(local(0, 'doctor').pipeline.css, 'Tailwind CSS + Oxide')
+})
+
+test('doctor recognizes API-only sites without importing handlers or counting sidecars', t => {
+  const root = emptyRoot(t)
+  const api = join(root, 'src/pages/api')
+  mkdirSync(api, { recursive: true })
+  const doctor = status => cli(status, 'doctor', '--root', root)
+  writeFileSync(join(api, 'notes.d.ts'), 'export {}')
+  writeFileSync(join(api, 'notes.page.mjs'), 'throw Error("do not import")')
+  assert.equal(doctor(1).error.code, 'NO_PAGES')
+  writeFileSync(join(api, 'signup.ts'), 'throw Error("do not import")')
+  const missing = doctor(1)
+  assert.equal(missing.error.code, 'MISSING_ADAPTER')
+  assert.equal(missing.diagnostics[0].file, 'src/pages/api/signup.ts')
+  writeFileSync(join(root, 'kiem.config.json'), '{"node":true}')
+  const info = doctor(0)
+  assert.deepEqual(info.pages, [])
+  assert.deepEqual(info.endpoints, ['api/signup.ts'])
+  assert.match(run('doctor', '--root', root).stdout, /0 page files.*1 API endpoint\b/)
+  writeFileSync(join(root, 'src/pages/index.kiem'), '<h1>Hi</h1>')
+  assert.deepEqual(doctor(0).pages, ['index.kiem'])
+})
+
+test('doctor checks metadata and Markdown prerequisites with the same diagnostics as builds', t => {
+  const root = emptyRoot(t)
+  mkdirSync(join(root, 'src/pages'), { recursive: true })
+  writeFileSync(join(root, 'src/pages/index.md'), '# Home')
+  const checkConfig = (config, code) => {
+    writeFileSync(join(root, 'kiem.config.json'), JSON.stringify(config))
+    for (const command of ['doctor', 'build']) {
+      const { diagnostics: [d] } = cli(1, command, '--root', root)
+      assert.equal(d.code, code)
+      assert.equal(d.phase, 'config')
+      assert.ok(d.hint)
+    }
+  }
+  checkConfig({}, 'MARKDOWN_DISABLED')
+  checkConfig({ markdown: true, site: 'https://example.test/invalid' }, 'INVALID_SITE')
+  const config = { markdown: true, cloudflareDomain: 'https://example.test' }
+  checkConfig({ ...config, cloudflare: true }, 'INVALID_DOMAIN')
+  writeFileSync(join(root, 'kiem.config.json'), JSON.stringify(config))
+  assert.deepEqual(cli(0, 'doctor', '--root', root).pages, ['index.md'])
 })
 
 test('checkout commands consistently target the starter while create uses the cwd', () => {
@@ -113,6 +173,31 @@ test('reports provenance and checks the requested route against a byte budget', 
   assert.equal(violation.error.code, 'CONSTRAINT')
   assert.equal(violation.hint, 'kiem why / --js')
   assert.equal(cli(1, 'inspect', '/missing').error.code, 'ROUTE_NOT_FOUND')
+})
+
+test('route lookups discard query and fragment values and only suggest a unique match', t => {
+  const root = emptyRoot(t)
+  const pages = join(root, 'src/pages')
+  mkdirSync(pages, { recursive: true })
+  for (const name of ['guide', 'team', 'term']) writeFileSync(join(pages, name + '.kiem'), '<script>run()</script>')
+  const local = (status, ...args) => cli(status, ...args, '--root', root)
+  for (const command of ['why', 'inspect', 'check']) {
+    const report = local(0, command, 'guide/?key=private-value#section')
+    assert.deepEqual(report.routes.map(r => r.path), ['/guide'])
+    const failure = local(1, command, '/gudie?key=private-value#section')
+    assert.equal(failure.error.code, 'ROUTE_NOT_FOUND')
+    assert.equal(failure.diagnostics[0].suggestion, '/guide')
+    assert.doesNotMatch(JSON.stringify([failure, report]), /private-value|#section/)
+  }
+  const text = run('inspect', '/gudie#private-value', '--root', root).stderr
+  assert.match(text, /Did you mean "\/guide"/)
+  assert.doesNotMatch(text, /private-value/)
+  const ambiguous = local(1, 'why', '/tem').diagnostics[0]
+  assert.equal(ambiguous.suggestion, undefined)
+  assert.match(ambiguous.hint, /kiem routes/)
+  const violation = local(1, 'check', '/guide/?key=private-value#section', '--max-js', '0')
+  assert.match(violation.hint, /^kiem why \/guide --js /)
+  assert.doesNotMatch(JSON.stringify(violation), /private-value|#section/)
 })
 
 test('why defaults to every route and allows independent or combined filters', () => {
@@ -188,6 +273,7 @@ test('request routes match concrete paths and unknown script sizes fail closed',
   )
   writeFileSync(join(root, 'src/pages/tracker.html'), '<script src="https://example.invalid/a.js"></script>')
   assert.match(local(0, 'why', '/post/abc', '--server').reasons['/post/[id]'][0], /request/)
+  assert.equal(local(0, 'inspect', '/post/abc?key=value#title').routes[0].path, '/post/[id]')
   assert.match(local(0, 'why', '/tracker', '--css').reasons['/tracker'][0], /No stylesheet/)
   local(0, 'add', 'tailwind')
   const reports = local(0, 'why', '--css')

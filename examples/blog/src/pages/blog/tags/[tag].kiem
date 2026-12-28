@@ -1,0 +1,9 @@
+<Journal data-bind-title="label">
+  <main>
+    <a href="/">All notes</a>
+    <h1>{{ label }}</h1>
+    <ol>
+      <li data-each="post of posts"><a data-bind-href="post.href">{{ post.title }}</a></li>
+    </ol>
+  </main>
+</Journal>

@@ -1,7 +1,7 @@
 import { lintTemplate } from './lint.js'
-import { lstatSync, readdirSync } from 'node:fs'
+import { lstatSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { DiagnosticError, type Diagnostic } from './diagnostic.js'
+import { DiagnosticError, type Diagnostic, type Location } from './diagnostic.js'
 import { compile, unknownComponent, validate, type Template } from './template.js'
 
 const directories = ['src/components', 'src/layouts']
@@ -65,7 +65,26 @@ function stateError(text: string, template: Template, page: boolean) {
   }
 }
 
-/** Analyze only the supplied text. Never execute a workspace module or call a page loader. */
+// Inspect only directly referenced templates, lazily and once per caller.
+// A loop alias named props hides the component scope for the entire element.
+function conditions(template: Template) {
+  const found = new Map<string, Location>()
+  function visit(parts: Template['body']) {
+    for (const node of parts) {
+      if (typeof node === 'string' || !('tag' in node) || node.each?.alias === 'props') continue
+      const expr = node.when
+      const key = expr?.path.match(/^props\.([\w$]+)$/)?.[1]
+      if (expr && key && !found.has(key))
+        found.set(key, { file: template.file, line: expr.line, column: expr.column })
+      visit(node.children)
+      for (const fill of node.fills ?? []) visit(fill.children)
+    }
+  }
+  visit(template.body)
+  return found
+}
+
+/** Read template source only. Never execute a workspace module or call a page loader. */
 export function analyzeDocument(
   root: string, file: string, text: string, openFiles: ReadonlyMap<string, string> = new Map(),
 ): Diagnostic[] {
@@ -89,6 +108,22 @@ export function analyzeDocument(
   }
   const state = stateError(text, template, kind === 'page')
   if (state) diagnostics.push(state)
-  if (!diagnostics.length) diagnostics.push(...lintTemplate(text, file))
+  const cache = new Map<string, Map<string, Location>>()
+  function condition(tag: string, prop: string) {
+    const path = known.get(tag)
+    if (!path) return
+    if (!cache.has(path)) {
+      cache.set(path, new Map())
+      try {
+        const source = openFiles.get(path) ?? readFileSync(join(root, path), 'utf8')
+        const kind = layouts.has(tag) ? 'layout' : 'component'
+        cache.set(path, conditions(compile(source, path, { kind, layouts })))
+      } catch {
+        // Missing or incomplete receiver. Its own diagnostics belong there.
+      }
+    }
+    return cache.get(path)?.get(prop)
+  }
+  if (!diagnostics.length) diagnostics.push(...lintTemplate(text, file, condition))
   return diagnostics
 }

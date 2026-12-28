@@ -114,6 +114,7 @@ Use kiem dev for live updates while editing.`,
 List generated paths and request patterns with their rendering modes,
 HTTP methods where applicable and direct, uncompressed JavaScript sizes.
 Kiem runs static loaders without replacing dist/ or simulating requests.
+Review underscore paths before deployment. An underscore does not hide a route.
 
   --root   Choose a project directory
   --json   Return the full route reports

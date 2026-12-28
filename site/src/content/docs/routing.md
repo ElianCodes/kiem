@@ -14,9 +14,17 @@ src/pages/404.kiem           /404.html
 src/pages/500.kiem           /500.html
 ```
 
+## [Keep drafts out of public routes](#drafts)
+
+An underscore is part of a URL. For example, `src/pages/_blog/index.kiem` publishes `/_blog/`. An API such as `src/pages/api/_preview.ts` also registers a route with a server adapter. Discovery skips dot-prefixed entries. Static pages can also come from Markdown when enabled. Files in `public/` are copied as assets.
+
+Keep unpublished work in a separate directory such as `drafts/` at the project root. If you use `paths()`, filter draft records before returning the list and before rendering links. A sitemap omission or a robots tag cannot prevent direct access.
+
+Before deploying a migrated site, run `kiem routes`. Review each `UNDERSCORE_ROUTE` warning. The command shows one example per source file and leaves intentional URLs alone. Move draft templates, matching loaders, API handlers and private assets out of the published directories. Run `kiem routes` again, rebuild, restart preview and request the old URLs. Confirm they return 404. Remove stale files on the host as part of deployment.
+
 ## [Enumerate dynamic paths](#generate)
 
-Run `kiem make page 'notes/[slug]'`. For a static route, `paths()` returns one object per URL. Values are non-empty strings made of letters, digits, underscores or hyphens. Kiem calls `load()` for each entry.
+For a collection of notes or blog posts, generate one static URL per entry. Run `kiem make page 'notes/[slug]'`. For a static route, `paths()` returns one object per URL. Values are non-empty strings made of letters, digits, underscores or hyphens. Kiem calls `load()` for each entry.
 
 ```ts src/pages/notes/[slug].page.ts
 const notes = [
@@ -43,6 +51,54 @@ A single template produces both pages. Run `kiem routes` to confirm the concrete
   <a href="/">All notes</a>
 </article>
 ```
+
+## [Build a Markdown collection](#collection)
+
+The [blog example](https://github.com/Kiemlabs/kiem/tree/main/examples/blog) keeps draft posts out of the list, article routes and tag archives. It uses ordinary TypeScript in the project. Kiem has no collection API to import.
+
+Run these commands from a built framework checkout. Open the homepage and follow both tags to see how one post can appear in several archives.
+
+```shell Terminal
+node examples/blog/feed.mjs
+npm run kiem -- check --root examples/blog --static --links --max-js 0
+npm run kiem -- dev --root examples/blog
+```
+
+Pair `src/content/Basil.md` with `Basil.json`. Set `"draft": true` in the JSON file to remove the article from all three views. An empty collection still renders a homepage. Keep unpublished files outside `src/pages` and `public`. Only serve the built output publicly.
+
+The shared [posts module](https://github.com/Kiemlabs/kiem/blob/main/examples/blog/src/posts.ts) reads trusted Markdown and metadata with eager Vite globs. It validates the metadata and selects published records before any loader runs. The homepage lists those records. The article loader uses the same records to generate URLs and look up a post by slug. Only the detail page renders Markdown.
+
+```ts src/pages/blog/[slug].page.ts
+import { posts, bySlug } from '../../posts'
+import type { LoadContext } from 'kiem/types'
+
+export function paths() {
+  return posts.map(({ slug }) => ({ slug }))
+}
+
+export function load({ params, markdown }: LoadContext) {
+  const post = bySlug.get(params.slug)
+  if (!post) throw Error('Missing published post ' + params.slug)
+  if (!markdown) throw Error('Enable Markdown in kiem.config.json')
+  return { post, body: markdown(post.content) }
+}
+```
+
+Enable Markdown in the project and [render the fragment](/docs/styling/#fragments) in the article template. Changing a shared import invalidates the dependent loaders in dev. Rebuild and redeploy to update a static host. If your articles already use frontmatter, parse it in the posts module and map the fields to the example's entry type.
+
+## [Publish a static RSS feed](#rss)
+
+The [blog example](#collection) generates RSS from the same published posts as the archive. From the framework checkout, run the trusted project script before each build.
+
+```sh
+node examples/blog/feed.mjs
+npm run kiem -- build --root examples/blog
+npm run kiem -- preview --root examples/blog
+```
+
+Open `/blog.xml` in preview. The shared layout links to it with `rel="alternate"` and `type="application/rss+xml"`. The static file is served as `application/xml`. The script refuses to overwrite a custom or edited `public/blog.xml`.
+
+Run the script before starting dev and repeat it after adding, changing or deleting posts. Kiem does not watch or regenerate this feed for you. Keep the original site origin and article paths to preserve URL-based GUIDs. Set `publishedAt` to a timestamp like `2026-03-01T10:00:00+02:00` for exact ordering. A date alone means midnight UTC.
 
 ## [Handle missing pages](#missing)
 

@@ -1,9 +1,9 @@
 import { html, Tokenizer, TokenizerMode } from 'parse5'
-import type { Diagnostic } from './diagnostic.js'
+import type { Diagnostic, Location } from './diagnostic.js'
 
 // Inspect source tokens before HTML tree repair. A browser treats <Form />
 // as an unclosed native form and silently drops a following <form> tag.
-export function lintTemplate(text: string, file: string): Diagnostic[] {
+export function lintTemplate(text: string, file: string, condition?: (tag: string, prop: string) => Location | undefined): Diagnostic[] {
   const diagnostics: Diagnostic[] = []
   const ids = new Map<string, { line: number; column: number }>()
   const starts = [0]
@@ -26,7 +26,25 @@ export function lintTemplate(text: string, file: string): Diagnostic[] {
     onStartTag(token) {
       const { tagName: tag, attrs, selfClosing } = token
       const loc = token.location!
-      if (/^[A-Z]/.test(text[loc.startOffset + 1])) return
+      if (/^[A-Z]/.test(text[loc.startOffset + 1])) {
+        if (!condition) return
+        const name = text.slice(loc.startOffset + 1, loc.startOffset + 1 + tag.length)
+        for (const { name: key, value } of attrs) {
+          if (value !== '' && value !== 'false') continue
+          const at = loc.attrs?.[key]
+          if (!at || key.startsWith('data-bind-') || attrs.some(a => a.name === 'data-bind-' + key)) continue
+          const prop = text.slice(at.startOffset, at.startOffset + key.length)
+          if (value === '' && at.endOffset !== at.startOffset + key.length) continue
+          const target = condition(name, prop)
+          if (!target) continue
+          const result = value === '' ? 'an empty string, which is falsy' : 'the string "false", which is truthy'
+          const d = warn(at.startLine, at.startOffset, key.length, 'AMBIGUOUS_FLAG',
+            `<${name}> receives ${prop} as ${result}.`,
+            `To pass a boolean, use data-bind-${prop}="active" with a boolean from your loader.`)
+          d.related = [{ ...target, message: `data-if reads props.${prop} here` }]
+        }
+        return
+      }
       if (!selfClosing) {
         if (tag === 'script') tokenizer.state = TokenizerMode.SCRIPT_DATA
         else if (tag === 'title' || tag === 'textarea') tokenizer.state = TokenizerMode.RCDATA

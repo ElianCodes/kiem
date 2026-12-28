@@ -72,8 +72,14 @@ jobs:
         if: matrix.runtime == 'node' && matrix.version == '24'
         run: |
           npm run play:test
-          npm run vscode:package
-          unzip -q packages/vscode/dist/kiem-*.vsix -d "$RUNNER_TEMP/kiem-vsix"
+          if [[ "${{ inputs.release }}" == "true" ]]; then
+            npm exec --yes --package=@vscode/vsce@4.1.1 -- npm run vscode:package -- --marketplace
+            vsix=packages/vscode/dist/marketplace
+          else
+            npm run vscode:package
+            vsix=packages/vscode/dist
+          fi
+          unzip -q "$vsix"/kiem-*.vsix -d "$RUNNER_TEMP/kiem-vsix"
           KIEM_TEST_SERVER="$RUNNER_TEMP/kiem-vsix/extension/server.mjs" node --test test/lsp.test.mjs
       - name: Install and build a standalone starter
         run: |
@@ -94,7 +100,7 @@ jobs:
         if: inputs.release && matrix.runtime == 'node' && matrix.version == '24'
         run: |
           mkdir "$RUNNER_TEMP/kiem-release"
-          cp .kiem/artifacts/*.tgz packages/vscode/dist/*.vsix "$RUNNER_TEMP/kiem-release/"
+          cp .kiem/artifacts/*.tgz packages/vscode/dist/marketplace/*.vsix "$RUNNER_TEMP/kiem-release/"
           cd "$RUNNER_TEMP/kiem-release"
           shasum -a 512 ./*.tgz ./*.vsix > SHA512SUMS
       - uses: actions/upload-artifact@v7

@@ -1,46 +1,52 @@
 name: Release
 on:
+  pull_request:
+    branches: [main]
+    types: [closed]
+  # Manual runs only build and test. To retry a publish, rerun the merged PR event.
   workflow_dispatch:
-    inputs:
-      confirm:
-        description: Leave blank for a dry run. Enter the exact package version to publish.
-        type: string
-        required: false
-        default: ''
 
 permissions:
   contents: read
 
 concurrency:
-  group: kiem-release
+  group: kiem-release-${{ github.event_name }}-${{ github.sha }}
   cancel-in-progress: false
 
 jobs:
   plan:
+    if: >-
+      github.repository == 'ElianCodes/kiem' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+        (github.event_name == 'pull_request' &&
+         github.event.pull_request.merged == true &&
+         github.event.pull_request.head.repo.full_name == github.repository &&
+         github.event.pull_request.user.login == 'github-actions[bot]' &&
+         startsWith(github.event.pull_request.head.ref, 'release/from-v')))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       version: ${{ steps.plan.outputs.version }}
       tag: ${{ steps.plan.outputs.tag }}
+      extension: ${{ steps.plan.outputs.extension }}
     steps:
       - uses: actions/checkout@v7
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
           package-manager-cache: false
       - id: plan
-        run: node scripts/release.mjs version current
-      - name: Validate release confirmation
-        if: inputs.confirm != ''
-        env:
-          CONFIRM: ${{ inputs.confirm }}
-          VERSION: ${{ steps.plan.outputs.version }}
+        name: Verify the merged release tree or rehearse the current version
         run: |
-          test "$GITHUB_REF" = refs/heads/main
-          test "$GITHUB_REPOSITORY" = ElianCodes/kiem
-          test "$CONFIRM" = "$VERSION"
+          if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+            node scripts/release-pr.mjs verify
+          else
+            node scripts/release.mjs version current
+          fi
 
       - name: Check the published installation guide from the runner
         continue-on-error: true
@@ -66,7 +72,7 @@ jobs:
       release: true
 
   npm:
-    if: inputs.confirm != ''
+    if: github.event_name == 'pull_request' && github.event.pull_request.merged == true
     needs: [plan, verify]
     environment: npm
     runs-on: ubuntu-latest
@@ -82,13 +88,10 @@ jobs:
       - name: Check main and any existing release tag before publishing
         env:
           TAG: v${{ needs.plan.outputs.version }}
-          GH_TOKEN: ${{ github.token }}
         run: |
-          main=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
-          if [[ "$main" != "$GITHUB_SHA" ]]; then
-            echo "::error::main has advanced. Review the new commit before starting another release."
-            exit 1
-          fi
+          # A later feature commit must not replace the reviewed merge commit.
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+          test "v$(git show origin/main:package.json | jq -r .version)" = "$TAG"
           if git show-ref --verify --quiet "refs/tags/$TAG"; then
             test "$(git rev-parse "refs/tags/$TAG^{commit}")" = "$GITHUB_SHA"
           fi
@@ -105,7 +108,7 @@ jobs:
         run: shasum -a 512 -c SHA512SUMS
       - name: Publish framework, then generator
         env:
-          CONFIRM: ${{ inputs.confirm }}
+          CONFIRM: ${{ needs.plan.outputs.version }}
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           if [[ -n "$NODE_AUTH_TOKEN" ]]; then
@@ -181,3 +184,40 @@ jobs:
           node --input-type=module -e "await import('kiem/types')"
           npm run check
           npm run build
+
+  marketplace:
+    if: needs.plan.outputs.extension != ''
+    needs: [plan, github]
+    environment: marketplace
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: kiem-release
+          path: .kiem/artifacts
+      - name: Check tested files and install the Marketplace CLI
+        run: |
+          (cd .kiem/artifacts && shasum -a 512 -c SHA512SUMS)
+          npm install --prefix "$RUNNER_TEMP/marketplace" --no-save --ignore-scripts @vscode/vsce@4.1.1
+          echo "$RUNNER_TEMP/marketplace/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Publish the tested VSIX via Trusted Publishing
+        run: node scripts/marketplace.mjs .kiem/artifacts
+
+  # A push may have landed while this version was waiting for its tag.
+  catch-up:
+    needs: github
+    permissions:
+      contents: write
+      pull-requests: write
+    uses: ./.github/workflows/version.yml

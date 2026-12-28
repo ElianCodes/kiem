@@ -1,44 +1,43 @@
 name: Prepare version
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       bump:
-        description: Next version for both npm packages
+        description: Version to propose for both npm packages
         type: choice
-        options: [alpha, stable, patch, minor, major]
-        default: alpha
-        required: true
+        options: [auto, alpha, stable, patch, minor, major]
+        default: auto
+  workflow_call:
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
+
+# Always read the current main tip when a queued update starts.
+concurrency:
+  group: kiem-prepare-version
+  cancel-in-progress: false
 
 jobs:
   prepare:
-    if: github.ref == 'refs/heads/main'
+    if: github.repository == 'ElianCodes/kiem' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
           package-manager-cache: false
-      - name: Update both versions, lockfile, badges and install commands
-        id: next
+      - name: Create or refresh the release PR
         env:
-          BUMP: ${{ inputs.bump }}
-        run: node scripts/release.mjs version "$BUMP"
-      - name: Propose the version on a new branch
-        env:
-          VERSION: ${{ steps.next.outputs.version }}
+          BUMP: ${{ inputs.bump || 'auto' }}
           GH_TOKEN: ${{ github.token }}
-        run: |
-          branch="release/v$VERSION"
-          git switch -c "$branch"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -am "Release Kiem v$VERSION"
-          git push origin "$branch"
-          gh pr create --base main --head "$branch" --title "Release Kiem v$VERSION" \
-            --body "Review the package versions and installation instructions. After merge, run Release on main and confirm $VERSION to publish."
+        run: node scripts/release-pr.mjs prepare "$BUMP"

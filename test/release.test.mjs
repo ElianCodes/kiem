@@ -74,8 +74,9 @@ test('scoped npm packages use a flat archive and verify both immutable versions 
   const version = '0.0.1-alpha'
   const integrity = 'sha512-test'
   assert.equal(archiveName(name, version), 'eliancodes-kiem-0.0.1-alpha.tgz')
-  const request = async url => {
-    assert.equal(url, 'https://registry.npmjs.org/@eliancodes%2fkiem')
+  const request = async (url, options) => {
+    assert.match(url, /^https:\/\/registry\.npmjs\.org\/@eliancodes%2fkiem\?check=\d+$/)
+    assert.equal(options.cache, 'no-store')
     return Response.json({
       name, 'dist-tags': { alpha: version, latest: '0.0.1' },
       versions: { [version]: { name, version, dist: { integrity } } },
@@ -89,6 +90,55 @@ test('scoped npm packages use a flat archive and verify both immutable versions 
 })
 
 const pair = ['@eliancodes/kiem', 'create-kiem'].map(name => ({ name, version: '0.0.1-alpha', integrity: name + '-hash' }))
+
+test('slow registry replication and tag updates only delay reads, including after a retry', async () => {
+  let elapsed = 0
+  const visible = new Map()
+  const lookup = (name, version, ref) => {
+    const time = visible.get(name)
+    if (time === undefined || elapsed < time || (ref === 'alpha' && elapsed < time + 30_000)) return null
+    return name + '-hash'
+  }
+  const upload = pkg => {
+    assert.ok(!visible.has(pkg.name))
+    if (pkg === pair[1]) assert.equal(lookup(pair[0].name), pair[0].integrity)
+    visible.set(pkg.name, elapsed + 75_000)
+  }
+  const waits = []
+  const run = () => publishPair(pair, lookup, upload, ms => { waits.push(ms); elapsed += ms })
+  await run()
+  assert.deepEqual([...visible.keys()], pair.map(pkg => pkg.name))
+  assert.deepEqual(waits.slice(0, 4), [3000, 6000, 12000, 20000])
+  assert.ok(elapsed >= 180_000 && elapsed <= 360_000)
+  await run()
+})
+
+test('transient registry failures before or after upload do not trigger duplicate publishes', async () => {
+  const pkg = pair[0]
+  const { name, version, integrity } = pkg
+  const metadata = { name, 'dist-tags': { alpha: version }, versions: { [version]: { name, version, dist: { integrity } } } }
+  const responses = [429, 503, new TypeError('fetch failed'), 404, new DOMException('timeout', 'TimeoutError'), 200, 200]
+  const request = () => {
+    const result = responses.shift()
+    if (typeof result !== 'number') throw result
+    return result === 200 ? Response.json(metadata) : new Response(null, { status: result })
+  }
+  const lookup = (name, version, ref) => published(name, version, ref, request)
+  const uploads = []
+  await publishPair([pkg], lookup, () => uploads.push(responses.length), async () => {})
+  assert.deepEqual(uploads, [3], 'Only a confirmed missing version should start an upload')
+  assert.deepEqual(responses, [])
+})
+
+test('registry access errors and mismatched integrity after upload fail immediately', async () => {
+  const denied = (name, version, ref) => published(name, version, ref, () => new Response(null, { status: 403 }))
+  const unexpected = () => assert.fail('Unexpected retry or upload')
+  await assert.rejects(publishPair(pair, denied, unexpected, unexpected), /HTTP 403/)
+  const uploads = []
+  await assert.rejects(publishPair(pair, () => uploads.length ? 'conflict' : null,
+    pkg => uploads.push(pkg.name), unexpected), /different contents/)
+  assert.deepEqual(uploads, [pair[0].name])
+})
 
 test('publishing waits for registry visibility and resumes after a failed generator upload', async () => {
   const calls = []
@@ -119,7 +169,9 @@ test('a conflicting second package or a registry failure blocks the first upload
 
 test('an unverifiable framework upload blocks the generator', async () => {
   const uploads = []
-  await assert.rejects(publishPair(pair, () => null, pkg => uploads.push(pkg.name), async () => {}), /Cannot verify/)
+  let elapsed = 0
+  await assert.rejects(publishPair(pair, () => null, pkg => uploads.push(pkg.name), ms => { elapsed += ms }), /Cannot verify/)
+  assert.ok(elapsed > 300_000 && elapsed <= 360_000)
   assert.deepEqual(uploads, ['@eliancodes/kiem'])
 })
 

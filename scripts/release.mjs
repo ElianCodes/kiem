@@ -119,14 +119,28 @@ function pack({ version }) {
   }
 }
 
+class TransientLookupError extends Error {}
+
 export async function published(name, version, ref = version, request = fetch) {
-  const response = await request(registry + name.replace('/', '%2f'), { signal: AbortSignal.timeout(15000) })
-  if (response.status === 404) return null
-  assert.ok(response.ok, 'npm lookup failed for ' + name + ' (HTTP ' + response.status + ')')
-  const metadata = await response.json()
+  // Avoid reusing the CDN response from before the upload, including on a job retry.
+  const url = registry + name.replace('/', '%2f') + '?check=' + Date.now()
+  let metadata
+  try {
+    const response = await request(url, { signal: AbortSignal.timeout(15000), cache: 'no-store' })
+    if (response.status === 404) return null
+    if (response.status === 408 || response.status === 429 || response.status >= 500)
+      throw new TransientLookupError('HTTP ' + response.status)
+    assert.ok(response.ok, 'npm lookup failed for ' + name + ' (HTTP ' + response.status + ')')
+    metadata = await response.json()
+  } catch (error) {
+    if (error.name === 'TimeoutError' || error instanceof TypeError)
+      throw new TransientLookupError(error.message, { cause: error })
+    throw error
+  }
   assert.equal(metadata.name, name)
+  assert.ok(metadata.versions, 'npm returned no versions for ' + name)
   if (ref !== version && metadata['dist-tags']?.[ref] !== version) return null
-  const pkg = metadata.versions?.[version]
+  const pkg = metadata.versions[version]
   if (!pkg) return null
   assert.equal(pkg.name, name)
   assert.equal(pkg.version, version)
@@ -134,30 +148,52 @@ export async function published(name, version, ref = version, request = fetch) {
   return pkg.dist.integrity
 }
 
+function waitForRegistry(ms, target, reason) {
+  console.log('Checking ' + target + ': ' + reason + '. Retrying in ' + Math.ceil(ms / 1000) + 's.')
+  return sleep(ms)
+}
+
 // Check both immutable versions before publishing either. A failed second
 // upload can be retried from the same commit without republishing the first.
-export async function publishPair(packages, lookup, publish, wait = sleep) {
+export async function publishPair(packages, lookup, publish, wait = waitForRegistry) {
+  // The registry can lag a successful upload by minutes. Bound the total time
+  // spent checking both packages and their tags. Never retry an upload here.
+  let remaining = 6 * 60_000
+  async function check(pkg, ref) {
+    const target = pkg.name + '@' + (ref ?? pkg.version)
+    for (let delay = 3000; ; delay = Math.min(20_000, delay * 2)) {
+      const start = Date.now()
+      let reason = 'not visible yet'
+      try {
+        const integrity = await lookup(pkg.name, pkg.version, ref)
+        if (integrity !== null) {
+          assert.equal(integrity, pkg.integrity, target + ' already exists with different contents')
+          return true
+        }
+        // Only a successful preflight read can mark a package for upload.
+        if (ref === undefined) return false
+      } catch (error) {
+        if (!(error instanceof TransientLookupError)) throw error
+        reason = error.message
+      }
+      remaining -= Date.now() - start
+      if (remaining <= 0) throw new Error('Cannot verify ' + target + ': ' + reason + '. Retry the failed release job.')
+      const pause = Math.min(remaining, delay)
+      await wait(pause, target, reason)
+      remaining -= pause
+    }
+  }
   const pending = []
   for (const pkg of packages) {
-    const existing = await lookup(pkg.name, pkg.version)
-    if (existing === null) pending.push(pkg)
-    else assert.equal(existing, pkg.integrity, pkg.name + ' already exists with different contents')
-  }
-  async function verify(pkg, ref) {
-    let integrity
-    for (let attempt = 0; attempt < 8; attempt++) {
-      if (attempt) await wait(3000)
-      integrity = await lookup(pkg.name, pkg.version, ref)
-      if (integrity !== null) break
-    }
-    assert.equal(integrity, pkg.integrity, 'Cannot verify ' + pkg.name + '@' + ref)
+    if (!await check(pkg)) pending.push(pkg)
+    else console.log('Already verified ' + pkg.name + '@' + pkg.version + ', skipping upload.')
   }
   for (const pkg of pending) {
     await publish(pkg)
-    await verify(pkg, pkg.version)
+    await check(pkg, pkg.version)
   }
   // An immutable version alone does not make npm create kiem@alpha work.
-  for (const pkg of packages) await verify(pkg, channel(pkg.version))
+  for (const pkg of packages) await check(pkg, channel(pkg.version))
 }
 
 async function run(command, arg) {

@@ -1,9 +1,11 @@
 name: Release
 on:
-  pull_request:
+  # A pull_request run can be evaluated as refs/pull/<id>/merge by
+  # environment rules even after merging. Both publishers trust main only.
+  push:
     branches: [main]
-    types: [closed]
-  # Manual runs only build and test. To retry a publish, rerun the merged PR event.
+    paths: [package.json]
+  # Manual runs only build and test. Retry the original push run to publish.
   workflow_dispatch:
 
 permissions:
@@ -15,18 +17,14 @@ concurrency:
 
 jobs:
   plan:
-    if: >-
-      github.repository == 'ElianCodes/kiem' &&
-      github.ref == 'refs/heads/main' &&
-      (github.event_name == 'workflow_dispatch' ||
-        (github.event_name == 'pull_request' &&
-         github.event.pull_request.merged == true &&
-         github.event.pull_request.head.repo.full_name == github.repository &&
-         github.event.pull_request.user.login == 'github-actions[bot]' &&
-         startsWith(github.event.pull_request.head.ref, 'release/from-v')))
+    if: github.repository == 'ElianCodes/kiem' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
+      publish: ${{ steps.plan.outputs.publish }}
       version: ${{ steps.plan.outputs.version }}
       tag: ${{ steps.plan.outputs.tag }}
       extension: ${{ steps.plan.outputs.extension }}
@@ -41,14 +39,17 @@ jobs:
           package-manager-cache: false
       - id: plan
         name: Verify the merged release tree or rehearse the current version
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+          if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
             node scripts/release-pr.mjs verify
           else
             node scripts/release.mjs version current
           fi
 
       - name: Check the published installation guide from the runner
+        if: github.event_name == 'workflow_dispatch' || steps.plan.outputs.publish == 'true'
         continue-on-error: true
         env:
           CHANNEL: ${{ steps.plan.outputs.tag }}
@@ -67,16 +68,17 @@ jobs:
 
   verify:
     needs: plan
+    if: github.event_name == 'workflow_dispatch' || needs.plan.outputs.publish == 'true'
     uses: ./.github/workflows/ci.yml
     with:
       release: true
 
   npm:
-    if: github.event_name == 'pull_request' && github.event.pull_request.merged == true
+    if: github.event_name == 'push' && needs.plan.outputs.publish == 'true'
     needs: [plan, verify]
     environment: npm
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       contents: read
       id-token: write

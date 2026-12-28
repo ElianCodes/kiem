@@ -7,7 +7,8 @@
 1. After a push to `main`, [Prepare version](../.github/workflows/version.yml) collects changes since the current npm version’s Git tag. It maintains one PR from `release/from-v<current-version>`. Further pushes refresh that PR.
 2. Review the changelog, both npm manifests, the generator’s pinned dependency, the lockfile, version badges and installation commands. Check whether `packages/vscode/package.json` has a higher version than at the previous release tag. Only that change schedules a Marketplace update.
 3. Check CI before merging. Approve the bot’s CI run if GitHub prompts you. If the branch is stale, run **Actions → Prepare version** on `main` to refresh it before merging. Keep feature work in separate PRs.
-4. Merge when ready. [Release](../.github/workflows/release.yml) validates the merged proposal against its base and tests the merge commit. It publishes `@eliancodes/kiem` first and `create-kiem` second, verifies the npm versions and tags, then creates the Git tag and GitHub release. The workflow also checks the public installation and publishes any scheduled extension update.
+4. Merge when ready. [Release](../.github/workflows/release.yml) runs on the push to `main` that changes `package.json`. Changes that leave the framework version untouched skip publication. For a version change, the workflow looks up the merged PR for the exact commit, checks the bot, source repository and branch, then regenerates the proposed tree from its first parent. A missing PR or a different tree stops the release before either publisher runs.
+5. After testing the merge commit, the workflow publishes `@eliancodes/kiem` first and `create-kiem` second. It checks the registry versions, file integrity and npm tags before creating the Git tag and GitHub release. It then tests the public installation and publishes any scheduled extension update.
 
 Website and playground deployments are [separate](../site/README.md).
 
@@ -36,11 +37,12 @@ npm run release:check
 
 The first run verifies that non-interactive defaults create a minimal project and skip Git and dependency installation. The second selects the demo with Tailwind, initializes Git and installs dependencies. It verifies package integrity, starts the dev server on a free port and checks that the counter and stylesheet load. The production build must link to the public guide and CLI reference and leave `/guide/` available for the project to use.
 
-## First release
+## One-time setup
 
 Before the first automated release, check the following settings.
 
-- **GitHub.** Enable **Allow GitHub Actions to create and approve pull requests** in the repository’s Actions settings. The workflow opens and updates the PR. A maintainer decides when to merge.
+- **GitHub Actions** needs **Allow GitHub Actions to create and approve pull requests** in the repository settings. The workflow opens and updates the PR. A maintainer decides when to merge.
+- **GitHub Environments** should allow only the `main` branch to deploy to `npm` and `marketplace`. Both jobs run from the push to `main`. Leave PR refs out of the deployment rules.
 - **npm.** Configure [trusted publishing](https://docs.npmjs.com/trusted-publishers/) for **both** packages with owner `ElianCodes`, repository `kiem`, workflow `release.yml` and environment `npm`. Allow direct `npm publish`. If an existing `NPM_TOKEN` is configured, remove it when switching to OIDC and revoke it after verifying the new setup.
 - **VS Code Marketplace.** For publisher `kiem-build`, configure [Trusted Publishing](https://code.visualstudio.com/api/working-with-extensions/publishing-extension#_publish-with-github-actions-and-trusted-publishing) with the same owner, repository and workflow and the environment `marketplace`. The job uses `@vscode/vsce@4.1.1` with `--oidc`. To ship an update, increment the independent numeric version in `packages/vscode/package.json` in a feature PR.
 
@@ -48,4 +50,6 @@ Before the first automated release, check the following settings.
 
 Inspect the `kiem-release` artifact for both npm archives, the VSIX and `SHA512SUMS`. After a Marketplace update, verify [kiem-build.kiem](https://marketplace.visualstudio.com/items?itemName=kiem-build.kiem) in a clean VS Code profile.
 
-If publication fails, fix the configuration and **re-run the failed jobs on the original merged-PR event**. This keeps the same commit and version. Matching npm uploads are skipped. Investigate conflicting package contents or tags before retrying. For an incomplete GitHub release, compare its assets with the tested checksums. If the published code needs a fix, ship a new version.
+An accepted npm upload can take several minutes to appear in the registry. The workflow waits for the published versions and tags to resolve to the tested archives. It retries registry reads while waiting. Each upload runs at most once per attempt.
+
+If publication fails, check the registry and **re-run the failed jobs on the original Release run for the push to main**. This keeps the same commit and version. Matching npm uploads are skipped. Investigate conflicting package contents or tags before retrying. For an incomplete GitHub release, compare its assets with the tested checksums. If the published code needs a fix, ship a new version.

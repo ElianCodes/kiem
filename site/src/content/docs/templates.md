@@ -66,6 +66,10 @@ Use `data-syntax` on a `<code>` element. Bind the example as text so the tags an
 
 Use a PascalCase filename and the matching tag. A literal attribute passes a string. `data-bind-item` passes the object itself. Inside the component, values live under `props`. The caller supplies the slot contents.
 
+For boolean props, bind the loader value. If a card uses `<b data-if="props.featured">Featured</b>`, then `<Card featured />` passes an empty string and hides the badge. Writing `<Card featured="false" />` passes a nonempty string and shows it. Use `<Card data-bind-featured="active" />` with a boolean `active` instead.
+
+The same applies to a layout with `data-if="props.noindex"`. Pass `<Shell data-bind-noindex="draft">` a boolean to control the robots tag. `kiem lint` and the editor report `AMBIGUOUS_FLAG` at a bare flag or literal `"false"` used directly in a condition. Follow the related location to check intent. There is no automatic rewrite. Native HTML attributes such as `disabled` keep their usual behavior.
+
 ```kiem src/components/Note.kiem
 <article>
   <h2>{{ props.item.title }}</h2>

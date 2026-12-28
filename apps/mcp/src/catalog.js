@@ -55,7 +55,11 @@ export function catalog(indexes) {
       return { ...identity, error: 'revision_mismatch', requestedRevision: args.revision }
     if (tool === 'search_docs') {
       const query = words(args.query).filter(w => !ignored.has(w))
-      const results = index.rows.map(row => ({ result: row.result, score: score(row.fields, query) }))
+      // Match a full topic ID ahead of incidental mentions, preserving section order.
+      const slug = args.query.trim().toLowerCase()
+      const results = index.rows.map(({ result, fields }) => ({
+        result, score: result.topic === slug ? 20 : score(fields, query),
+      }))
         .filter(row => row.score > 0).sort((a, b) => b.score - a.score)
         .slice(0, args.limit ?? 5).map(row => row.result)
       return { ...identity, results, ...(!results.length && { status: 'no_documented_match' }) }

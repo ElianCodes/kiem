@@ -79,3 +79,64 @@ curl -i -d 'email=sam@example.org' http://127.0.0.1:5173/api/signup/
 ```
 
 > Handlers receive `request`, `params`, `headers` and `env`. Bodies over 1 MiB return 413. Kiem rejects writes marked cross-site and checks the `Origin` header when present. Your application remains responsible for authorization and abuse prevention.
+
+## [Send JSON to an existing endpoint](#json)
+
+Suppose an existing service accepts a JSON request at `/api/contact/` on the same origin. A native form sends form fields. If the service accepts those, prefer the [native form](#form). For a JSON-only service, use a small browser module on a static page. The endpoint must already exist and validate the submission on the server.
+
+This example sends six strings. The HTML names `first-name` and `last-name` map to the API keys `firstName` and `lastName`. Check the expected names when migrating a component. Replace the example email with a working alternative before publishing. Without JavaScript the email link remains available and the form stays hidden.
+
+```kiem src/pages/contact.kiem
+<h1>Contact</h1>
+<p>Email <a href="mailto:hello@example.org">hello@example.org</a> or use the form when available.</p>
+<form id="contact" method="post" hidden>
+  <fieldset>
+    <legend>Send a message</legend>
+    <label>First name <input name="first-name" autocomplete="given-name" required></label>
+    <label>Last name <input name="last-name" autocomplete="family-name" required></label>
+    <label>Email <input name="email" type="email" autocomplete="email" required></label>
+    <label>Phone (optional) <input name="phone" type="tel" autocomplete="tel"></label>
+    <label>Subject <input name="subject" required></label>
+    <label>Message <textarea name="message" required></textarea></label>
+    <button>Send</button>
+  </fieldset>
+  <p role="status"></p>
+</form>
+<script type="module">
+  const form = document.getElementById('contact')
+  const fields = form.querySelector('fieldset')
+  const status = form.querySelector('[role=status]')
+  form.addEventListener('submit', async event => {
+    event.preventDefault()
+    if (fields.disabled) return
+    const data = new FormData(form)
+    const body = {
+      firstName: data.get('first-name'),
+      lastName: data.get('last-name'),
+      email: data.get('email'),
+      phone: data.get('phone'),
+      subject: data.get('subject'),
+      message: data.get('message')
+    }
+    fields.disabled = true
+    status.textContent = 'Sending…'
+    try {
+      const response = await fetch('/api/contact/', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      })
+      if (!response.ok) throw new Error('Rejected')
+      form.reset()
+      status.textContent = 'Message sent.'
+    } catch {
+      status.textContent = 'Could not confirm delivery. Check your details or contact us by email.'
+    } finally {
+      fields.disabled = false
+    }
+  })
+  form.hidden = false
+</script>
+```
+
+Test against a local mock. Inspect the JSON and its content type. Return HTTP 422 and check that all fields stay filled and editable. Retry with 204 and check that the form clears. This service treats any 2xx response as success. Adjust that check if your API signals errors in the response body.

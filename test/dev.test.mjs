@@ -120,3 +120,59 @@ test('Vite keeps a generated 404 slug separate from the missing page', async t =
   assert.equal(missing.status, 404)
   assert.doesNotMatch(missing.body, /Article/)
 })
+
+test('moving an underscore page and API to drafts removes them after a rebuild', async t => {
+  const { rename, readFile, access } = await import('node:fs/promises')
+  const { spawnSync } = await import('node:child_process')
+  const { pathToFileURL } = await import('node:url')
+  const { buildSite } = await import('../lib/build.js')
+  const { createApp } = await import('../lib/http.js')
+  const root = await mkdtemp(join(tmpdir(), 'kiem-drafts-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  for (const dir of ['src/pages/api', 'src/pages/_blog', 'drafts'])
+    await mkdir(join(root, dir), { recursive: true })
+  await writeFile(join(root, 'kiem.config.json'), '{"site":"https://example.test","node":true}')
+  const pages = join(root, 'src/pages')
+  await writeFile(join(pages, 'post.kiem'), '<h1>Published</h1>')
+  await writeFile(join(pages, '_public.kiem'), '<p>Intentional</p>')
+  await writeFile(join(pages, '_blog/index.kiem'), '<p>UNPUBLISHED_MARKER</p>')
+  await writeFile(join(pages, 'api/_preview.ts'), 'export function GET(){ return new Response("UNPUBLISHED_MARKER") }')
+  const server = await createDevServer(root, 4321, true)
+  t.after(() => server.close())
+  const dist = join(root, 'dist')
+  const client = join(dist, 'client')
+  for (const published of [true, false]) {
+    if (!published) {
+      await rename(join(pages, '_blog'), join(root, 'drafts/_blog'))
+      await rename(join(pages, 'api/_preview.ts'), join(root, 'drafts/_preview.ts'))
+    }
+    const result = spawnSync(process.execPath, ['bin/kiem.mjs', 'routes', '--root', root, '--json'], { encoding: 'utf8' })
+    assert.equal(result.status, 0, result.stderr + result.stdout)
+    const { diagnostics, routes } = JSON.parse(result.stdout)
+    assert.deepEqual(diagnostics.map(d => d.route).sort(), published ? ['/_blog', '/_public', '/api/_preview'] : ['/_public'])
+    assert.ok(diagnostics.every(d => d.code === 'UNDERSCORE_ROUTE' && d.severity === 'warning'))
+    await buildSite(root)
+    const manifest = JSON.parse(await readFile(join(dist, 'kiem-manifest.json'), 'utf8'))
+    assert.deepEqual(manifest.routes.map(r => r.path), routes.map(r => r.path))
+    const sitemap = await readFile(join(client, 'sitemap.xml'), 'utf8')
+    assert.equal(sitemap.includes('/_blog/'), published)
+    assert.ok(sitemap.includes('/_public/') && sitemap.includes('/post/') && !sitemap.includes('/api/'))
+    const entry = join(dist, 'server/entry.mjs')
+    if (!published) {
+      await assert.rejects(access(entry), { code: 'ENOENT' })
+      await assert.rejects(access(join(client, '_blog/index.html')), { code: 'ENOENT' })
+    }
+    const handler = published ? (await import(pathToFileURL(entry).href)).handler : async () => undefined
+    const preview = createApp(client, handler)
+    for (const path of ['/_blog/', '/api/_preview', '/_public/', '/post/']) {
+      const draft = path === '/_blog/' || path === '/api/_preview'
+      const expected = draft && !published ? 404 : 200
+      const dev = await send(server, path)
+      const built = await preview(new Request('https://example.test' + path))
+      assert.equal(dev.status, expected, 'dev ' + path)
+      assert.equal(built.status, expected, 'preview ' + path)
+      for (const body of [dev.body, await built.text()])
+        assert.equal(body.includes('UNPUBLISHED_MARKER'), draft && published)
+    }
+  }
+})

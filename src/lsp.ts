@@ -200,6 +200,7 @@ export function runLanguageServer(fallback = process.cwd()) {
       if (typeof change?.text !== 'string' || change.range) return // full sync negotiated at initialize
       doc.text = change.text
       doc.version = file.version
+      if (/^src\/(components|layouts)\//.test(doc.file)) return refresh(doc.root)
       return publish(doc)
     }
     if (method === 'textDocument/didSave') return refresh(doc.root)

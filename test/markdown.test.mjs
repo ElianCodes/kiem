@@ -7,8 +7,6 @@ import { JSDOM } from 'jsdom'
 import { buildSite } from '../lib/build.js'
 import { add } from '../lib/scaffold.js'
 import { compile } from '../lib/template.js'
-import { markdown } from '../lib/markdown.js'
-import { article } from '../starter/src/shared/article.ts'
 
 function project(t) {
   const root = mkdtempSync(join(tmpdir(), 'kiem-markdown-'))
@@ -71,12 +69,27 @@ test('the adapter requires opt-in and static rendering, including in nested comp
     assert.throws(() => compile(source, 'test.kiem'), error => error.diagnostic.code === 'INVALID_MARKDOWN_TARGET')
 })
 
-test('article sections ignore headings in fences and reject broken anchors or unknown shared examples', () => {
-  const read = body => article(markdown, 'topic.md', '# Title\n\nDescription.\n\n' + body)
+test('article sections ignore headings in fences and reject broken anchors or unknown shared examples', async t => {
+  const { root, write, doc } = project(t)
+  add(root, ['markdown'])
+  // Exercise the same TypeScript loader and file imports as the public site.
+  write('shared/article.ts', readFileSync(new URL('../starter/src/shared/article.ts', import.meta.url), 'utf8'))
+  write('pages/index.kiem', '<section data-each="part of sections" data-bind-id="part.id" data-markdown="part.body"></section>')
+  write('pages/index.page.ts', `
+    import { article } from '../shared/article'
+    import source from '../content/topic.md?raw'
+    export const load = ({ markdown }) => article(markdown, 'topic.md', source)
+  `)
+  const build = body => {
+    write('content/topic.md', '# Title\n\nDescription.\n\n' + body)
+    return buildSite(root)
+  }
   const heading = '## [An editable title](#fixed)\n\n'
-  const { sections } = read(heading + '~~~text\n## [Example](#other)\n~~~')
-  assert.deepEqual(sections.map(item => item.id), ['fixed'])
-  assert.throws(() => read(heading + heading), /topic\.md repeats the anchor #fixed/)
-  assert.throws(() => read('## Missing ID'), /topic\.md needs a stable link/)
-  assert.throws(() => read(heading + '~~~ts @src/absent.ts\n~~~'), /@src\/absent.ts/)
+  await build(heading + '~~~md\n## [Example](#other)\n~~~')
+  const page = doc('index.html')
+  assert.deepEqual([...page.querySelectorAll('section')].map(el => el.id), ['fixed'])
+  assert.equal(page.querySelector('code').textContent, '## [Example](#other)')
+  await assert.rejects(build(heading + heading), /topic\.md repeats the anchor #fixed/)
+  await assert.rejects(build('## Missing ID'), /topic\.md needs a stable link/)
+  await assert.rejects(build(heading + '~~~ts @src/absent.ts\n~~~'), /@src\/absent.ts/)
 })

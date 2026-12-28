@@ -1,6 +1,6 @@
 {
   "name": "create-kiem",
-  "version": "0.0.1-alpha.1",
+  "version": "0.0.1-alpha.2",
   "license": "MIT",
   "homepage": "https://kiem.build/",
   "repository": {
@@ -22,7 +22,7 @@
     "node": ">=22.18.0"
   },
   "dependencies": {
-    "kiem": "npm:@kiemlabs/kiem@0.0.1-alpha.1"
+    "kiem": "npm:@kiemlabs/kiem@0.0.1-alpha.2"
   },
   "files": [
     "index.mjs",

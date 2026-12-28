@@ -51,6 +51,7 @@ The [blog example](https://github.com/Kiemlabs/kiem/tree/main/examples/blog) kee
 Run these commands from a built framework checkout. Open the homepage and follow both tags to see how one post can appear in several archives.
 
 ```shell Terminal
+node examples/blog/feed.mjs
 npm run kiem -- check --root examples/blog --static --links --max-js 0
 npm run kiem -- dev --root examples/blog
 ```
@@ -76,6 +77,20 @@ export function load({ params, markdown }: LoadContext) {
 ```
 
 Enable Markdown in the project and [render the fragment](/docs/styling/#fragments) in the article template. Changing a shared import invalidates the dependent loaders in dev. Rebuild and redeploy to update a static host. If your articles already use frontmatter, parse it in the posts module and map the fields to the example's entry type.
+
+## [Publish a static RSS feed](#rss)
+
+The [blog example](#collection) generates RSS from the same published posts as the archive. From the framework checkout, run the trusted project script before each build.
+
+```sh
+node examples/blog/feed.mjs
+npm run kiem -- build --root examples/blog
+npm run kiem -- preview --root examples/blog
+```
+
+Open `/blog.xml` in preview. The shared layout links to it with `rel="alternate"` and `type="application/rss+xml"`. The static file is served as `application/xml`. The script refuses to overwrite a custom or edited `public/blog.xml`.
+
+Run the script before starting dev and repeat it after adding, changing or deleting posts. Kiem does not watch or regenerate this feed for you. Keep the original site origin and article paths to preserve URL-based GUIDs. Set `publishedAt` to a timestamp like `2026-03-01T10:00:00+02:00` for exact ordering. A date alone means midnight UTC.
 
 ## [Handle missing pages](#missing)
 

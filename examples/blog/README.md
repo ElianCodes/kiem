@@ -7,6 +7,7 @@ package or server adapter.
 ```sh
 npm ci
 npm run build
+node examples/blog/feed.mjs
 npm run kiem -- check --root examples/blog --static --links --max-js 0
 npm run kiem -- build --root examples/blog
 npm run kiem -- dev --root examples/blog
@@ -59,3 +60,17 @@ body and an explicit YYYY-MM-DD date. Resolve timezone and legacy date formats
 there. Extra fields such as description stay on the post.
 
 Run `node --test test/collection.test.mjs` to exercise the lifecycle.
+
+## RSS
+
+Run `node examples/blog/feed.mjs` before dev and before each check or build.
+Repeat it after changing posts while dev is running, then refresh `/blog.xml`.
+The script runs trusted project code through Vite. It writes the same published
+records to `public/blog.xml`. It refuses to overwrite a hand-written or edited feed.
+The shared layout includes a discovery link.
+
+Set `site` to the original public origin to keep article GUIDs stable.
+Customize the channel title and description in [feed.mjs](feed.mjs).
+Use an ISO `publishedAt` with a timezone for exact ordering, or expect midnight UTC
+on the display date. Optional author values should use the RSS email format.
+Run `node --test test/feed.test.mjs` for preview and rebuild checks.

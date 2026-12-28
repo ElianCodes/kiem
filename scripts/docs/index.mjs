@@ -15,6 +15,7 @@ const dependencies = {
   'diagnostics#scope': ['diagnostics#loader', 'diagnostics#edit'],
   'forms#action': ['forms#create', 'forms#validate', 'forms#form', 'forms#thanks'],
   'forms#api': ['forms#validate'],
+  'routing#rss': ['routing#collection'],
   'routing#render': ['routing#generate'],
   'state#visibility': ['state#scope'],
 }
@@ -87,7 +88,7 @@ export function buildIndex({ version = 'main', revision = git('rev-parse', 'HEAD
         const id = topic + section.anchor
         const part = expand(section.body, snippets, url)
         const kind = id === 'diagnostics#scope' ? 'intentional-failure' : part.examples.length ? 'example' : 'reference'
-        const context = id === 'routing#collection' || id === 'forms#start' || id === 'getting-started#checkout' ? 'framework-checkout'
+        const context = id === 'routing#collection' || id === 'routing#rss' || id === 'forms#start' || id === 'getting-started#checkout' ? 'framework-checkout'
           : id === 'guide#start' ? 'setup' : /demo project/i.test(section.body) ? 'demo' : 'generated-project'
         return { id, section: section.id, title: section.title, url: url + section.anchor,
           ...part, kind, context, related: dependencies[id] ?? [] }

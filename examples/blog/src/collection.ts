@@ -2,6 +2,9 @@ export type Entry = {
   source: string
   title: string
   date: string
+  publishedAt?: string
+  description?: string
+  author?: string
   draft?: boolean
   tags?: string[]
   content: string

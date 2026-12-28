@@ -35,6 +35,11 @@ export const queries = [
   ['data-fabricated', null],
   ['--max-jss', null],
   ['draft content collections', 'routing#collection', /Project recipe/],
+  ['static blog local notes draft archive', 'routing#collection'],
+  ['draft', 'routing#collection'],
+  ['rss', 'routing#rss', /Project script/],
+  ['blog feed', 'routing#rss'],
+  ['RSS feed', 'routing#rss'],
   ['tag archive', 'routing#collection'],
   ['defineCollection', null],
 ]

@@ -14,8 +14,10 @@ Kiem builds static HTML by default. Share a layout across pages, add state to a 
 Use **Node.js 22.18+** and npm. Run this in the parent directory of your new site.
 
 ```sh
-npm create kiem@alpha my-site
+npm create kiem my-site
 ```
+
+To select the release channel explicitly, run `npm create kiem@alpha my-site`.
 
 Choose **minimal** for a static homepage or **demo** for a working counter. Pick any integrations you want, decide whether to initialize Git and accept dependency installation. If you skip installation or your generator has no prompts, run `npm install` inside `my-site` before starting the dev server.
 
@@ -26,7 +28,7 @@ npm run dev
 
 Open the URL Vite prints. Edit `src/pages/index.kiem` and save to see the result. The [meetup guide](https://kiem.build/guide/) and [CLI reference](https://kiem.build/docs/cli/) live on kiem.build.
 
-The generator pins [@eliancodes/kiem](https://www.npmjs.com/package/@eliancodes/kiem) under the local name `kiem`. To add Kiem to an existing project, run `npm install --save-dev kiem@npm:@eliancodes/kiem@alpha`. If npm cannot find the generator, check `npm view create-kiem@alpha version` or use the [source checkout](#run-from-a-source-checkout).
+The generator pins [@kiemlabs/kiem](https://www.npmjs.com/package/@kiemlabs/kiem) under the local name `kiem`. To add Kiem to an existing project, run `npm install --save-dev kiem@npm:@kiemlabs/kiem@alpha`. If npm cannot find the generator, check `npm view create-kiem@alpha version` or use the [source checkout](#run-from-a-source-checkout).
 
 Inspect the homepage in a second terminal inside `my-site`. The minimal template sends 0 B of JavaScript. The demo adds one shared client module.
 
@@ -305,3 +307,7 @@ Run `npm run build` after editing shared starter files. The [sync script](script
 The template syntax and configuration may change. The compiler checks common structural errors, with no claim of full HTML conformance. The JS budget measures direct scripts before compression. Request-route checks use potential client code and skip calling the request loader. Read the [internals and trade-offs](docs/internals.md) before relying on the output. The [cross-framework measurements](docs/benchmarks.md) describe their test fixture and build snapshot.
 
 Run `npm run bench` to measure a 500-page build and the compiled Node request handler. The [benchmark notes](docs/internals.md#reproduce-the-benchmarks) detail the fixture, measurements and exclusions.
+
+## License
+
+[MIT](LICENSE)

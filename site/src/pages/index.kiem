@@ -39,7 +39,7 @@
           <a href="/docs/getting-started/">Installation and source checkout <span aria-hidden="true">→</span></a>
         </div>
         <div>
-          <pre tabindex="0" aria-label="Create a site with npm"><code data-syntax="shell">npm create kiem@alpha my-site</code></pre>
+          <pre tabindex="0" aria-label="Create a site with npm"><code data-syntax="shell">npm create kiem my-site</code></pre>
           <p>Inside <code>my-site</code>, run <code>npm install</code> if the generator skipped installation. Then run <code>npm run dev</code>.</p>
         </div>
       </section>

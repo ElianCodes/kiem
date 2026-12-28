@@ -4,7 +4,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import test from 'node:test'
-import { nextVersion } from '../scripts/release.mjs'
+import { nextVersion, versionFiles } from '../scripts/release.mjs'
 import { prepare, verifyPush } from '../scripts/release-pr.mjs'
 
 // A real local remote, tags and merges. Only the GitHub PR API is simulated.
@@ -36,35 +36,35 @@ function project(t) {
   }
   commit('Previously published')
   git('tag', 'v' + current)
-  const repo = { full_name: 'ElianCodes/kiem' }
+  const repo = { full_name: 'Kiemlabs/kiem' }
   const pr = { user: { login: 'github-actions[bot]' }, number: 42, base: { ref: 'main', repo }, head: { ref: branch, repo } }
   const verify = (patch = {}, pages) => {
     const sha = head()
     const list = pages ?? [[{ number: pr.number, merge_commit_sha: sha }]]
     return verifyPush(dir, sha, (...args) => {
       if (args[1].includes('/commits/')) {
-        assert.deepEqual(args, ['api', `repos/ElianCodes/kiem/commits/${sha}/pulls`, '--paginate', '--slurp'])
+        assert.deepEqual(args, ['api', `repos/Kiemlabs/kiem/commits/${sha}/pulls`, '--paginate', '--slurp'])
         return JSON.stringify(list)
       }
-      assert.deepEqual(args, ['api', 'repos/ElianCodes/kiem/pulls/42'])
+      assert.deepEqual(args, ['api', 'repos/Kiemlabs/kiem/pulls/42'])
       return JSON.stringify({ ...pr, merged: true, merge_commit_sha: sha, ...patch })
     }, () => {})
   }
-  let opens = 0
   function gh(...args) {
     if (args[0] === 'api' && args[1].includes('pulls?')) {
-      if (!opens) return '[]'
+      assert.equal(args[1], 'repos/Kiemlabs/kiem/pulls?state=open&base=main&head=Kiemlabs:' + branch)
+      if (!pr.title) return '[]'
       pr.head.sha = git('rev-parse', 'origin/' + branch)
       return JSON.stringify([pr])
     }
     if (args[0] === 'pr') {
       assert.equal(args[1], 'create')
       assert.equal(args[args.indexOf('--head') + 1], branch)
-      assert.equal(++opens, 1)
+      assert.equal(pr.title, undefined, 'The same release must reuse the existing PR')
       pr.title = args[args.indexOf('--title') + 1]
       pr.body = args[args.indexOf('--body') + 1]
     } else {
-      assert.ok(args.includes('PATCH') && args.includes('repos/ElianCodes/kiem/pulls/42'))
+      assert.ok(args.includes('PATCH') && args.includes('repos/Kiemlabs/kiem/pulls/42'))
       pr.title = args.find(arg => arg.startsWith('title=')).slice(6)
       pr.body = args.find(arg => arg.startsWith('body=')).slice(5)
     }
@@ -86,6 +86,7 @@ test('main changes refresh one proposal without tags, and only its exact merge i
   assert.equal(JSON.parse(git('show', 'origin/' + branch + ':package.json')).version, version)
   assert.equal(pr.title, 'Release Kiem v' + version)
   assert.match(pr.body, /Marketplace: unchanged/)
+  assert.equal(pr.body.includes('tracks alpha'), bump === 'alpha')
   git('switch', '-q', '--detach', base)
   const extension = read('packages/vscode/package.json')
   extension.version = nextVersion(extension.version, 'patch')
@@ -111,6 +112,8 @@ test('main changes refresh one proposal without tags, and only its exact merge i
     { merged: false }, { user: { login: 'someone' } }, { merge_commit_sha: latest },
     { head: { ...pr.head, ref: 'feature' } }, { head: { ...pr.head, repo: { full_name: 'fork/kiem' } } },
     { base: { ...pr.base, ref: 'develop' } }, { base: { ...pr.base, repo: { full_name: 'fork/kiem' } } },
+    { base: { ...pr.base, repo: { full_name: 'ElianCodes/kiem' } } },
+    { head: { ...pr.head, repo: { full_name: 'ElianCodes/kiem' } } },
   ]) await assert.rejects(verify(patch))
   await assert.rejects(verifyPush(dir, latest, nothing), /Checkout does not match/)
   prepare(dir, 'auto', nothing) // release push before the tag exists
@@ -162,4 +165,48 @@ test('an explicit bump persists across updates and unreviewed content fails clos
   git('add', 'unexpected')
   git('commit', '--amend', '--no-edit')
   await assert.rejects(verify(), /do not match/)
+})
+
+test('a pre-transfer proposal can be refreshed under the new scope but cannot publish', async t => {
+  const { dir, git, head, commit, verify, current, gh, branch, pr, read } = project(t)
+  // Seed the remote bot branch as it existed before both the repo and npm move.
+  const files = ['package.json', 'packages/create-kiem/package.json', 'package-lock.json']
+  const restore = () => git('restore', '--source', 'v' + current, '--', ...files)
+  function legacyNames() {
+    for (const file of files) {
+      const path = join(dir, file)
+      writeFileSync(path, readFileSync(path, 'utf8')
+        .replaceAll('Kiemlabs/kiem', 'ElianCodes/kiem').replaceAll('@kiemlabs/kiem', '@eliancodes/kiem'))
+    }
+  }
+  legacyNames()
+  commit('Before transfer')
+  const before = head()
+  restore()
+  const { version } = versionFiles(dir, 'minor')
+  legacyNames()
+  const subject = `- Before transfer ([${before.slice(0, 8)}](https://github.com/ElianCodes/kiem/commit/${before}))`
+  writeFileSync(join(dir, 'CHANGELOG.md'), `# Changelog\n\n## ${version}\n\n${subject}\n`)
+  pr.title = 'Release Kiem v' + version
+  pr.body = 'Release @eliancodes/kiem'
+  commit(pr.title)
+  git('push', '-q', 'origin', 'HEAD:refs/heads/' + branch)
+  assert.equal(read('package-lock.json').packages['packages/create-kiem'].dependencies.kiem, 'npm:@eliancodes/kiem@' + version)
+  await assert.rejects(verify(), /Unexpected release repository/)
+  const remote = 'origin/' + branch
+
+  git('switch', '-q', '--detach', before)
+  restore()
+  commit('Transfer to Kiemlabs')
+  const after = head()
+  prepare(dir, 'auto', gh)
+  assert.ok(pr.body.includes('@kiemlabs/kiem'))
+  assert.ok(!pr.body.includes('tracks alpha'))
+  const log = git('show', remote + ':CHANGELOG.md')
+  for (const sha of [before, after]) assert.ok(log.includes('https://github.com/Kiemlabs/kiem/commit/' + sha))
+  git('merge', '--no-ff', '-m', 'Merge refreshed proposal', remote)
+  assert.equal((await verify()).version, nextVersion(current, 'minor'))
+  assert.equal(read('package.json').name, '@kiemlabs/kiem')
+  assert.equal(read('packages/create-kiem/package.json').dependencies.kiem, 'npm:@kiemlabs/kiem@' + version)
+  assert.equal(read('package-lock.json').packages['packages/create-kiem'].dependencies.kiem, 'npm:@kiemlabs/kiem@' + version)
 })

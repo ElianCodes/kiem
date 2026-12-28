@@ -1,10 +1,11 @@
 {
   "name": "create-kiem",
   "version": "0.0.1-alpha.1",
+  "license": "MIT",
   "homepage": "https://kiem.build/",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/ElianCodes/kiem.git",
+    "url": "git+https://github.com/Kiemlabs/kiem.git",
     "directory": "packages/create-kiem"
   },
   "publishConfig": {
@@ -21,9 +22,10 @@
     "node": ">=22.18.0"
   },
   "dependencies": {
-    "kiem": "npm:@eliancodes/kiem@0.0.1-alpha.1"
+    "kiem": "npm:@kiemlabs/kiem@0.0.1-alpha.1"
   },
   "files": [
-    "index.mjs"
+    "index.mjs",
+    "LICENSE"
   ]
 }

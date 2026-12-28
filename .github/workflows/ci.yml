@@ -64,6 +64,27 @@ jobs:
         timeout-minutes: 2
       - run: ${{ matrix.task }} site:check
       - run: ${{ matrix.task }} site:build
+      - name: Save the checked static site, including hidden assets
+        id: site
+        if: >-
+          github.repository == 'Kiemlabs/kiem' && github.event_name == 'push' &&
+          github.ref == 'refs/heads/main' && !inputs.release &&
+          matrix.runtime == 'node' && matrix.version == '24'
+        working-directory: site/dist
+        run: |
+          test -s client/index.html
+          test -s client/guide/index.html
+          test -s client/docs/getting-started/index.html
+          test -z "$(find client ! -type f ! -type d -print -quit)"
+          tar -czf "$RUNNER_TEMP/kiem-site.tar.gz" wrangler.jsonc client
+      - uses: actions/upload-artifact@v7
+        if: steps.site.outcome == 'success'
+        with:
+          name: kiem-site-${{ github.sha }}
+          path: ${{ runner.temp }}/kiem-site.tar.gz
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
       - name: Test the browser playground and package the editor extension
         if: matrix.runtime == 'node' && matrix.version == '24'
         run: |
@@ -105,3 +126,54 @@ jobs:
           path: ${{ runner.temp }}/kiem-release/
           if-no-files-found: error
           retention-days: 7
+
+  deploy-site:
+    name: Deploy kiem.build
+    needs: test
+    if: >-
+      github.repository == 'Kiemlabs/kiem' && github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' && !inputs.release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: cloudflare
+    concurrency:
+      group: kiem-build-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: kiem-site-${{ github.sha }}
+      - name: Verify the Cloudflare target and rehearse deployment
+        run: |
+          tar -xzf kiem-site.tar.gz
+          jq -e '. == {
+            name: "kiem-build", compatibility_date: .compatibility_date,
+            routes: [{pattern: "kiem.build", custom_domain: true}],
+            assets: {directory: "./client"}
+          }' wrangler.jsonc
+          npm install --prefix "$RUNNER_TEMP/tools" --no-save --ignore-scripts --no-audit --no-fund wrangler@4.168.0
+          "$RUNNER_TEMP/tools/node_modules/.bin/wrangler" deploy --config wrangler.jsonc --dry-run
+      - name: Skip superseded commits, including retries of old runs
+        id: current
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [[ "$head" == "$GITHUB_SHA" ]]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Skipping $GITHUB_SHA because main now points to $head."
+          fi
+      - name: Publish the tested site
+        if: steps.current.outputs.deploy == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          : "${CLOUDFLARE_API_TOKEN:?Set CLOUDFLARE_API_TOKEN in the cloudflare environment}"
+          : "${CLOUDFLARE_ACCOUNT_ID:?Set CLOUDFLARE_ACCOUNT_ID in the cloudflare environment}"
+          "$RUNNER_TEMP/tools/node_modules/.bin/wrangler" deploy --config wrangler.jsonc

@@ -42,7 +42,7 @@ Add this entry to your VS Code settings to format only Kiem templates.
 }
 ```
 
-[Getting started](https://kiem.build/docs/getting-started/) · [Guide](https://kiem.build/guide/) · [Report an issue](https://github.com/ElianCodes/kiem/issues)
+[Getting started](https://kiem.build/docs/getting-started/) · [Guide](https://kiem.build/guide/) · [Report an issue](https://github.com/Kiemlabs/kiem/issues)
 
 ## Local development
 

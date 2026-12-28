@@ -8,9 +8,11 @@
 2. Review the changelog, both npm manifests, the generator’s pinned dependency, the lockfile, version badges and installation commands. Check whether `packages/vscode/package.json` has a higher version than at the previous release tag. Only that change schedules a Marketplace update.
 3. Check CI before merging. Approve the bot’s CI run if GitHub prompts you. If the branch is stale, run **Actions → Prepare version** on `main` to refresh it before merging. Keep feature work in separate PRs.
 4. Merge when ready. [Release](../.github/workflows/release.yml) runs on the push to `main` that changes `package.json`. Changes that leave the framework version untouched skip publication. For a version change, the workflow looks up the merged PR for the exact commit, checks the bot, source repository and branch, then regenerates the proposed tree from its first parent. A missing PR or a different tree stops the release before either publisher runs.
-5. After testing the merge commit, the workflow publishes `@eliancodes/kiem` first and `create-kiem` second. It checks the registry versions, file integrity and npm tags before creating the Git tag and GitHub release. It then tests the public installation and publishes any scheduled extension update.
+5. After testing the merge commit, the workflow publishes `@kiemlabs/kiem` first and `create-kiem` second. It checks the registry versions, file integrity and npm tags before creating the Git tag and GitHub release. It then tests the public installation and publishes any scheduled extension update.
 
-Website and playground deployments are [separate](../site/README.md).
+Every green push to `main` [deploys the website and docs](../site/README.md) together, independently of package publication. The playground is deployed separately.
+
+The public install command is `npm create kiem my-site`. Until the first stable release, the workflow advances `latest` only after verifying both archives on `alpha`. Once a stable version exists, preview releases use only `alpha`. The unscoped generator pins the corresponding `@kiemlabs/kiem` release under the local alias `kiem`. Existing projects pinned to `@eliancodes/kiem` can keep their lockfiles.
 
 ## Choose a version
 
@@ -43,7 +45,7 @@ Before the first automated release, check the following settings.
 
 - **GitHub Actions** needs **Allow GitHub Actions to create and approve pull requests** in the repository settings. The workflow opens and updates the PR. A maintainer decides when to merge.
 - **GitHub Environments** should allow only the `main` branch to deploy to `npm` and `marketplace`. Both jobs run from the push to `main`. Leave PR refs out of the deployment rules.
-- **npm.** Configure [trusted publishing](https://docs.npmjs.com/trusted-publishers/) for **both** packages with owner `ElianCodes`, repository `kiem`, workflow `release.yml` and environment `npm`. Allow direct `npm publish`. If an existing `NPM_TOKEN` is configured, remove it when switching to OIDC and revoke it after verifying the new setup.
+- **npm** — Configure [trusted publishing](https://docs.npmjs.com/trusted-publishers/) for **both** packages with owner `Kiemlabs`, repository `kiem`, workflow `release.yml` and environment `npm`. Allow both `npm publish` and `npm dist-tag`. The workflow pins npm 11.21.3 to support OIDC for both commands. For a new package, bootstrap the exact verified tarball from the merged release before configuring trust. Re-run the same workflow to verify the upload and continue. Remove any temporary `NPM_TOKEN` when switching to OIDC and revoke it after verifying the new setup.
 - **VS Code Marketplace.** For publisher `kiem-build`, configure [Trusted Publishing](https://code.visualstudio.com/api/working-with-extensions/publishing-extension#_publish-with-github-actions-and-trusted-publishing) with the same owner, repository and workflow and the environment `marketplace`. The job uses `@vscode/vsce@4.1.1` with `--oidc`. To ship an update, increment the independent numeric version in `packages/vscode/package.json` in a feature PR.
 
 ## Verify or retry

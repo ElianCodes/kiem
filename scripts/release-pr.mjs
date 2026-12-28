@@ -9,7 +9,8 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { nextVersion, versionFiles } from './release.mjs'
 
-const repo = 'ElianCodes/kiem'
+const repo = 'Kiemlabs/kiem'
+const [owner] = repo.split('/')
 const bot = 'github-actions[bot]'
 const branchFor = version => 'release/from-v' + version
 const run = (cwd, command, args) => execFileSync(command, args, { cwd, encoding: 'utf8' }).trim()
@@ -41,20 +42,24 @@ function extensionChange(dir, tag) {
 
 // Use the same deterministic edits to prepare a PR and check its merge. No
 // timestamp, PR title, labels or mutable branch name determine what gets tagged.
-function generate(dir, bump) {
-  const { version: current } = versionFiles(dir)
+function generate(dir, bump, options) {
+  const { version: current, repository } = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
+  // Only an existing proposal can use the original repository's commit links.
+  const links = repository.url.replace(/^git\+/, '').replace(/\.git$/, '')
+  if (links !== 'https://github.com/' + repo)
+    assert.ok(options?.historical && links === 'https://github.com/ElianCodes/kiem', 'Unexpected release repository')
   const base = 'v' + current
   git(dir, 'merge-base', '--is-ancestor', 'refs/tags/' + base, 'HEAD')
   const log = git(dir, 'log', '--first-parent', '--format=%H %s', base + '..HEAD')
   assert.ok(log, 'No changes since ' + base)
   const extension = extensionChange(dir, base)
-  const { version, tag } = versionFiles(dir, bump)
+  const { version, tag } = versionFiles(dir, bump, options)
   const path = join(dir, 'CHANGELOG.md')
   const previous = existsSync(path) ? readFileSync(path, 'utf8').replace(/^# Changelog\s*/, '') : ''
   const entries = log.split('\n').map(line => {
     const sha = line.slice(0, 40)
     const subject = line.slice(41).replace(/[\\\[\]<>*_~\x60]/g, '\\$&')
-    return `- ${subject} ([${sha.slice(0, 8)}](https://github.com/${repo}/commit/${sha}))`
+    return `- ${subject} ([${sha.slice(0, 8)}](${links}/commit/${sha}))`
   })
   writeFileSync(path, `# Changelog\n\n## ${version}\n\n${entries.join('\n')}\n` + (previous ? '\n' + previous : ''))
   git(dir, 'add', '-u')
@@ -63,22 +68,22 @@ function generate(dir, bump) {
 }
 
 // Keep the checked-out main and its index untouched, including on retries.
-function proposal(dir, parent, bump) {
+function proposal(dir, parent, bump, options) {
   const scratch = mkdtempSync(join(tmpdir(), 'kiem-verify-'))
   try {
     git(dir, 'worktree', 'add', '--quiet', '--detach', scratch, parent)
-    return generate(scratch, bump)
+    return generate(scratch, bump, options)
   } finally {
     if (existsSync(join(scratch, '.git'))) git(dir, 'worktree', 'remove', '--force', scratch)
     else rmSync(scratch, { recursive: true, force: true })
   }
 }
 
-function verifyTree(dir, commit, from) {
+function verifyTree(dir, commit, from, options) {
   const parent = commit + '^1'
   assert.equal(versionAt(dir, parent), from, 'Release branch is for a different version')
   const bump = bumpFor(from, versionAt(dir, commit))
-  const expected = proposal(dir, parent, bump)
+  const expected = proposal(dir, parent, bump, options)
   assert.equal(git(dir, 'rev-parse', commit + '^{tree}'), expected.tree,
     'Release changes do not match the reviewed base. Refresh the release PR on main.')
   return { ...expected, bump }
@@ -130,22 +135,24 @@ export function prepare(dir, choice, gh) {
   const ref = 'refs/heads/' + branch
   const remote = 'refs/remotes/origin/' + branch
   const old = git(dir, 'branch', '-r', '--list', 'origin/' + branch) ? git(dir, 'rev-parse', remote) : ''
-  const pulls = JSON.parse(gh('api', `repos/${repo}/pulls?state=open&base=main&head=ElianCodes:${branch}`))
+  const pulls = JSON.parse(gh('api', `repos/${repo}/pulls?state=open&base=main&head=${owner}:${branch}`))
   assert.ok(pulls.length <= 1)
   const [pr] = pulls
   if (pr) {
     assert.equal(pr.user.login, bot, 'Refusing to overwrite a manually managed PR')
     assert.equal(pr.head.sha, old, 'Release branch changed during checkout')
   }
-  // Preserve a selected minor/major/stable bump as further work lands.
-  const prior = old && verifyTree(dir, old, version)
+  // Reconstruct a pre-transfer proposal only to recover its reviewed bump.
+  // New proposals and actual releases always use today's owner and npm scope.
+  const prior = old && verifyTree(dir, old, version, { historical: true })
   const bump = choice === 'auto' ? prior?.bump ?? (version.includes('-') ? 'alpha' : 'patch') : choice
   assert.ok(['alpha', 'stable', 'patch', 'minor', 'major'].includes(bump))
   const plan = proposal(dir, 'HEAD', bump)
   const title = 'Release Kiem v' + plan.version
   const body = [
     'Review the changelog and version changes. Merging this PR publishes the tested merge commit.',
-    '', '- npm + GitHub Release: `@eliancodes/kiem` and `create-kiem` ' + plan.version + ' (`' + plan.tag + '`)',
+    '', '- npm + GitHub Release: `@kiemlabs/kiem` and `create-kiem` ' + plan.version + ' (`' + plan.tag + '`)',
+    ...(plan.tag === 'alpha' ? ['  The `latest` tag also tracks alpha until a stable release is available.'] : []),
     plan.extension ? '- VS Code Marketplace: `kiem-build.kiem` ' + plan.extension : '- VS Code Marketplace: unchanged',
     '', 'Use **Prepare version** on main to change the bump. Keep feature work in separate PRs.',
   ].join('\n')

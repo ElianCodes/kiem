@@ -21,7 +21,7 @@ concurrency:
 
 jobs:
   prepare:
-    if: github.repository == 'ElianCodes/kiem' && github.ref == 'refs/heads/main'
+    if: github.repository == 'Kiemlabs/kiem' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

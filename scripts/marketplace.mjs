@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 // The release job verifies SHA512SUMS before invoking this step. Keep the
 // publisher, independent extension version and tested VSIX tied to this commit.
 export function publishMarketplace(directory, env, run) {
-  assert.equal(env.GITHUB_REPOSITORY, 'ElianCodes/kiem')
+  assert.equal(env.GITHUB_REPOSITORY, 'Kiemlabs/kiem')
   assert.equal(env.GITHUB_REF, 'refs/heads/main', 'Publish the extension from main')
   assert.ok(directory, 'Pass the directory containing the tested release files')
   const manifest = JSON.parse(readFileSync(new URL('../packages/vscode/package.json', import.meta.url), 'utf8'))

@@ -19,7 +19,7 @@ npm create kiem my-site
 
 To select the release channel explicitly, run `npm create kiem@alpha my-site`.
 
-Choose **minimal** for a static homepage or **demo** for a working counter. Pick any integrations you want, decide whether to initialize Git and accept dependency installation. If you skip installation or your generator has no prompts, run `npm install` inside `my-site` before starting the dev server.
+Use the arrow keys to choose **Minimal** for a static homepage or **Demo** for a working counter. Toggle integrations with **Space** and confirm with **Enter**. Press **Esc** to go back or **Ctrl+C** to cancel. Choose whether to initialize Git and install dependencies. If you skip installation, run `npm install` inside `my-site` before starting the dev server.
 
 ```sh
 cd my-site
@@ -198,7 +198,7 @@ Run `kiem add tailwind` in a project. Write full utility classes in markup. Kiem
 
 | Command | Result |
 | --- | --- |
-| `kiem create my-site` | Choose a template, integrations, Git and dependency installation |
+| `kiem create my-site` | Choose a template and answer yes or no for each integration, Git and dependency installation |
 | `kiem create my-site --yes --template demo --add tailwind --install` | Set up a demo with Tailwind and dependencies without prompts |
 | `kiem add cloudflare tailwind` | Enable features in `kiem.config.json`. Also accepts `node` and `markdown` |
 | `kiem make page about` | Create a page without overwriting existing files |

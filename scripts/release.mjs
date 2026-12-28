@@ -114,7 +114,7 @@ function pack({ version }) {
       required.push('bin/kiem.mjs', 'bin/kiem-lsp.mjs', 'lib/cli.js', 'lib/lsp.js', 'lib/route.d.ts',
         'templates/minimal/src/pages/index.kiem', 'templates/demo/src/pages/index.kiem',
         'templates/demo/src/components/Counter.kiem', 'templates/demo/public/style.css', 'diagnostics.schema.json')
-    } else required.push('index.mjs')
+    } else required.push('index.mjs', 'wizard.mjs')
     for (const path of required)
       assert.ok(paths.includes(path), 'Missing ' + name + '/' + path)
     for (const path of paths) {

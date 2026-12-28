@@ -304,7 +304,7 @@ export function create(root: string, name: string, dryRun = false) {
     files[name + '/deno.json'] = json({
       nodeModulesDir: 'manual',
       tasks: {
-        kiem: run + ' ' + bin,
+        kiem: run + ' --allow-sys=osRelease ' + bin,
         dev: dev + ' dev',
         build: 'deno task kiem build',
         check: 'deno task kiem check',

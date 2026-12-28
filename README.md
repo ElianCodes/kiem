@@ -264,7 +264,7 @@ npm run dev
 
 In `my-site`, `npm run build` builds your site. In the repository root it compiles Kiem itself. The checkout defaults to the bundled starter. Run `npm run dev` there to skip generation, or use `npm run kiem -- dev --root examples/node` after building to select an example.
 
-Run `npm test` at the repository root for the framework suite. `npm run demo` builds the starter and writes an offline tour to `starter/dist/preview.html`. Measure the independent production pages in `starter/dist/client`. Maintainers can follow the [release checklist](docs/releasing.md).
+Run `npm test` at the repository root for the framework suite. `npm run demo` builds the starter and writes an offline tour to `starter/dist/preview.html`. Measure the independent production pages in `starter/dist/client`. Each push to `main` updates the [release PR](docs/releasing.md). Merging that PR triggers publication.
 
 ### Choose the runtime
 

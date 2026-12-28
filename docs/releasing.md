@@ -1,6 +1,26 @@
 # Releasing Kiem
 
-The framework (`@eliancodes/kiem`) and project generator (`create-kiem`) ship together. The generator depends on that exact framework version. The website, playground and VS Code extension are excluded from npm publication. The extension has its own version and ships as a VSIX attachment.
+**Merge the bot’s release PR into `main` to publish.** An ordinary push or feature merge updates the proposal. Closing the PR without merging it publishes nothing. Running **Release** manually only rehearses the release.
+
+## Review a release PR
+
+1. After a push to `main`, [Prepare version](../.github/workflows/version.yml) collects changes since the current npm version’s Git tag. It maintains one PR from `release/from-v<current-version>`. Further pushes refresh that PR.
+2. Review the changelog, both npm manifests, the generator’s pinned dependency, the lockfile, version badges and installation commands. Check whether `packages/vscode/package.json` has a higher version than at the previous release tag. Only that change schedules a Marketplace update.
+3. Check CI before merging. Approve the bot’s CI run if GitHub prompts you. If the branch is stale, run **Actions → Prepare version** on `main` to refresh it before merging. Keep feature work in separate PRs.
+4. Merge when ready. [Release](../.github/workflows/release.yml) validates the merged proposal against its base and tests the merge commit. It publishes `@eliancodes/kiem` first and `create-kiem` second, verifies the npm versions and tags, then creates the Git tag and GitHub release. The workflow also checks the public installation and publishes any scheduled extension update.
+
+Website and playground deployments are [separate](../site/README.md).
+
+## Choose a version
+
+The default `auto` increments the current alpha or picks a patch after a stable release. To change the proposal, run **Prepare version** on `main` with an explicit bump. Later pushes preserve that choice for the pending release.
+
+| Bump | Example | npm tag |
+| --- | --- | --- |
+| `alpha` | `0.0.1-alpha` → `0.0.1-alpha.1` | `alpha` |
+| `alpha` after stable | `0.0.1` → `0.0.2-alpha` | `alpha` |
+| `stable` | `0.0.1-alpha.2` → `0.0.1` | `latest` |
+| `patch`, `minor`, `major` | From `1.2.3` to `1.2.4`, `1.3.0` or `2.0.0` | `latest` |
 
 ## Rehearse locally
 
@@ -18,59 +38,14 @@ The first run verifies that non-interactive defaults create a minimal project an
 
 ## First release
 
-1. Review the files going to npm, the intended package ownership and license, and the repository visibility. npm publishes public packages even when the GitHub repository is private. A private GitHub release is visible only to people with repository access.
-2. Commit the complete project including the workflows. On GitHub, run **Actions → Release → Run workflow** on `main` with **confirm** empty. This runs the CI matrix, including the packaged installer and an offline `npm publish --dry-run`. Inspect the `kiem-release` artifact. It contains two tarballs, the VSIX and `SHA512SUMS`. No version bump is needed for `0.0.1-alpha`.
-3. Configure the GitHub environment `npm` for `main` and enable reviewer approval where available. For the first release, download the tested artifact and verify it with `shasum -a 512 -c SHA512SUMS`. As an npm maintainer, publish the framework archive first and the generator second using `npm publish <archive.tgz> --ignore-scripts --access public --tag alpha`. Confirm each upload with npm. The workflow can then verify the matching archives and finish the release without an npm token.
-4. To publish, run **Release** on `main` again. Enter the exact version, for example `0.0.1-alpha`, without a leading `v`. Approve the environment if prompted. The workflow tests the selected commit again, verifies the downloaded files and publishes the tested tarballs in order. It checks both immutable versions and npm tags before creating the GitHub release with generated notes and the four attachments.
-5. Verify the public install from a new directory outside the repository. For the first alpha, both version queries should print `0.0.1-alpha`.
+Before the first automated release, check the following settings.
 
-```sh
-npm view @eliancodes/kiem@alpha version
-npm view create-kiem@alpha version
-npm create kiem@alpha my-site
-cd my-site
-npm install
-npm run check
-npm run build
-npm run dev
-```
+- **GitHub.** Enable **Allow GitHub Actions to create and approve pull requests** in the repository’s Actions settings. The workflow opens and updates the PR. A maintainer decides when to merge.
+- **npm.** Configure [trusted publishing](https://docs.npmjs.com/trusted-publishers/) for **both** packages with owner `ElianCodes`, repository `kiem`, workflow `release.yml` and environment `npm`. Allow direct `npm publish`. If an existing `NPM_TOKEN` is configured, remove it when switching to OIDC and revoke it after verifying the new setup.
+- **VS Code Marketplace.** For publisher `kiem-build`, configure [Trusted Publishing](https://code.visualstudio.com/api/working-with-extensions/publishing-extension#_publish-with-github-actions-and-trusted-publishing) with the same owner, repository and workflow and the environment `marketplace`. The job uses `@vscode/vsce@4.1.1` with `--oidc`. To ship an update, increment the independent numeric version in `packages/vscode/package.json` in a feature PR.
 
-Website deployment is separate. After verifying the public commands, deploy the corresponding guide using the [site instructions](../site/README.md).
+## Verify or retry
 
-## Switch to trusted publishing
+Inspect the `kiem-release` artifact for both npm archives, the VSIX and `SHA512SUMS`. After a Marketplace update, verify [kiem-build.kiem](https://marketplace.visualstudio.com/items?itemName=kiem-build.kiem) in a clean VS Code profile.
 
-If a temporary `NPM_TOKEN` was used, remove the bootstrap secret and revoke its token after the initial release. Before the next publish, configure a [GitHub Actions trusted publisher](https://docs.npmjs.com/trusted-publishers/) on **each** npm package. Use owner `ElianCodes`, repository `kiem`, workflow filename `release.yml`, environment `npm` and permission to run `npm publish`. Configure this close to the next release. npm requires the first successful publish within two days of creating a trusted publisher.
-
-The release job runs on a GitHub-hosted runner with Node 24 and OIDC permission. Use npm 11.5.1 or newer. Keep the two package repository URLs in sync with GitHub if the project moves. After verifying trusted publishing, restrict token-based publishing in both packages’ settings.
-
-## Subsequent versions
-
-Run **Actions → Prepare version** on `main`. Choose the intended change. The workflow creates a `release/v…` branch and a pull request. It updates the manifests, lockfile, starter and website badges and the installation channel together. Review and merge it, then use **Release** as above. Ordinary pushes and PRs only run checks.
-
-| Choice | Example | npm tag | GitHub release |
-| --- | --- | --- | --- |
-| `alpha` | `0.0.1-alpha` → `0.0.1-alpha.1` → `0.0.1-alpha.2` | `alpha` | Prerelease |
-| `stable` | `0.0.1-alpha.2` → `0.0.1` | `latest` | Release |
-| `alpha` after stable | `0.0.1` → `0.0.2-alpha` | `alpha` | Prerelease |
-| `patch`, `minor`, `major` | From `1.2.3` to `1.2.4`, `1.3.0` or `2.0.0` | `latest` | Release |
-
-Enable **Allow GitHub Actions to create and approve pull requests** to let the bot open a PR. Approve its CI run if prompted. If creating the PR fails after pushing the branch, open one from the existing branch. To prepare the same change manually, run `npm run release:version -- alpha` on a new branch, review the diff, run `npm run release:check` and open a PR.
-
-## Recover a partial release
-
-- Re-run the failed job for the same commit while it is still the tip of `main`. The workflow refuses a conflicting Git tag or an npm version with different contents. Matching npm uploads are skipped. A registry error stops the release.
-- If an npm tag points to another version, check the package history and owner before correcting it. The workflow never moves an existing tag as part of a retry.
-- If only the GitHub step failed, check for a draft or missing assets. Compare the files against `SHA512SUMS` from the same run and complete the draft with the correct commit and prerelease status. A complete existing release is left intact.
-- Published npm versions are immutable. If the contents need to change, prepare a new version.
-
-## VS Code Marketplace
-
-The extension uses the publisher ID `kiem-build` and its own numeric version in `packages/vscode/package.json`. Increment it before each subsequent Marketplace release. From a checkout with `npm ci` completed, run the following command to build and scan the Marketplace package with the official CLI.
-
-```sh
-npm exec --package=@vscode/vsce@4.1.1 -- npm run vscode:package -- --marketplace
-```
-
-Upload the VSIX in `packages/vscode/dist/marketplace/` through [Manage Publishers](https://marketplace.visualstudio.com/manage). Verify the publisher, version and public listing, then install `kiem-build.kiem` in a clean VS Code profile. Try F12 on `<CounterDemo />`, Quick Fix on a misspelled component and Format Document. The offline build remains available through `npm run vscode:package`.
-
-The build stages compiled files and third-party notices before packaging. The Marketplace tool is separate from framework dependencies. When an extension or repository LICENSE is present, the build includes it. Until a project license is chosen, the package contains only the third-party licenses.
+If publication fails, fix the configuration and **re-run the failed jobs on the original merged-PR event**. This keeps the same commit and version. Matching npm uploads are skipped. Investigate conflicting package contents or tags before retrying. For an incomplete GitHub release, compare its assets with the tested checksums. If the published code needs a fix, ship a new version.

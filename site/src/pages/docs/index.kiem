@@ -8,14 +8,17 @@
     </header>
     <div class="doc-search" role="search" hidden>
       <label for="find-doc">Search the docs</label>
-      <input id="find-doc" type="search" placeholder="Search for slots, data-model, --max-js…" autocomplete="off">
+      <input id="find-doc" type="search" placeholder="Search for slots, data-model, --max-js…" autocomplete="off" maxlength="120" aria-controls="doc-results" aria-keyshortcuts="/">
       <kbd aria-hidden="true">/</kbd>
       <p role="status" aria-live="polite"></p>
     </div>
+    <nav id="doc-results" aria-label="Matching sections" hidden>
+      <a data-each="section of sections" data-bind-href="section.href" data-bind-data-terms="section.terms"><strong>{{ section.title }}</strong><span>{{ section.topic }}</span><small data-if="section.scope">{{ section.scope }}</small></a>
+    </nav>
     <section class="doc-group" data-each="group of groups">
       <h2>{{ group.title }}</h2>
       <ul>
-        <li data-each="topic of group.topics" data-bind-data-terms="topic.terms">
+        <li data-each="topic of group.topics">
           <a data-bind-href="topic.href"><strong>{{ topic.title }}</strong><span>{{ topic.description }}</span><b aria-hidden="true">↗</b></a>
         </li>
       </ul>

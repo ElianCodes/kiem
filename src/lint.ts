@@ -1,11 +1,9 @@
-import { parse, parseFragment, type DefaultTreeAdapterTypes as DOM } from 'parse5'
+import { html, Tokenizer, TokenizerMode } from 'parse5'
 import type { Diagnostic } from './diagnostic.js'
 
-// Start from source locations, never generated HTML. Component props and
-// literal HTML inside script, style, textareas and comments are not DOM nodes.
+// Inspect source tokens before HTML tree repair. A browser treats <Form />
+// as an unclosed native form and silently drops a following <form> tag.
 export function lintTemplate(text: string, file: string): Diagnostic[] {
-  const options = { sourceCodeLocationInfo: true }
-  const doc = /^\s*(?:<!doctype\b|<html\b)/i.test(text) ? parse(text, options) : parseFragment(text, options)
   const diagnostics: Diagnostic[] = []
   const ids = new Map<string, { line: number; column: number }>()
   const starts = [0]
@@ -17,19 +15,38 @@ export function lintTemplate(text: string, file: string): Diagnostic[] {
     diagnostics.push(d)
     return d
   }
-  function visit(parent: DOM.ParentNode) {
-    for (const el of parent.childNodes) {
-      if (!('tagName' in el)) continue
-      const tag = el.tagName
-      const loc = el.sourceCodeLocation?.startTag
-      if (loc && !/^[A-Z]/.test(text[loc.startOffset + 1])) {
-        const attr = (name: string) => el.attrs.find(a => a.name === name)
+  const tokenizer = new Tokenizer({ sourceCodeLocationInfo: true }, {
+    onCharacter() {},
+    onNullCharacter() {},
+    onWhitespaceCharacter() {},
+    onComment() {},
+    onDoctype() {},
+    onEndTag() {},
+    onEof() {},
+    onStartTag(token) {
+      const { tagName: tag, attrs, selfClosing } = token
+      const loc = token.location!
+      if (/^[A-Z]/.test(text[loc.startOffset + 1])) return
+      if (!selfClosing) {
+        if (tag === 'script') tokenizer.state = TokenizerMode.SCRIPT_DATA
+        else if (tag === 'title' || tag === 'textarea') tokenizer.state = TokenizerMode.RCDATA
+        else if (tag === 'plaintext') tokenizer.state = TokenizerMode.PLAINTEXT
+        else if (html.hasUnescapedText(tag, true)) tokenizer.state = TokenizerMode.RAWTEXT
+      }
+      if (attrs.length || tag === 'img') {
+        const attr = (name: string) => attrs.find(a => a.name === name)
         const has = (name: string) => attr(name) || attr('data-bind-' + name)
         if (tag === 'img' && !has('alt'))
           warn(loc.startLine, loc.startOffset + 1, 3, 'MISSING_ALT', 'This image has no alt text.',
             'Describe the image with alt or data-bind-alt. For a decorative image use alt="".')
+        // Other data-on-* attributes can belong to application code or libraries.
+        const submit = loc.attrs?.['data-on-submit']
+        if (tag === 'form' && submit)
+          warn(submit.startLine, submit.startOffset, 'data-on-submit'.length, 'UNSUPPORTED_EVENT_DIRECTIVE',
+            'Kiem does not register a submit handler for data-on-submit.',
+            'Use a native form action or a module with a submit listener. The attribute stays in the HTML.')
         const id = attr('id')?.value
-        const point = el.sourceCodeLocation?.attrs?.id
+        const point = loc.attrs?.id
         if (id && !id.includes('{{') && point) {
           const first = ids.get(id)
           if (first) {
@@ -38,7 +55,7 @@ export function lintTemplate(text: string, file: string): Diagnostic[] {
             d.related = [{ file, line: first.line, column: first.column, message: 'First id here' }]
           } else ids.set(id, { line: point.startLine, column: point.startOffset - starts[point.startLine - 1] + 1 })
         }
-        const role = el.sourceCodeLocation?.attrs?.role
+        const role = loc.attrs?.role
         const implicit = tag === 'button' ? 'button' : tag === 'nav' ? 'navigation' : tag === 'main' ? 'main' :
           tag === 'a' && attr('href') ? 'link' : undefined
         if (role && implicit && attr('role')?.value === implicit && !attr('data-bind-role')) {
@@ -49,10 +66,8 @@ export function lintTemplate(text: string, file: string): Diagnostic[] {
           if (!/[\r\n]/.test(before)) d.edit = { before, after: '' }
         }
       }
-      visit(el)
-      if ('content' in el) visit(el.content)
-    }
-  }
-  visit(doc)
+    },
+  })
+  tokenizer.write(text, true)
   return diagnostics
 }

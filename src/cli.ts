@@ -169,7 +169,9 @@ function explain(r: Report, { js, css, server, links }: Filters): string[] {
       const label = source.startsWith('/_kiem/client-') && bytes !== null ? 'Kiem runtime' : 'Script'
       lines.push(`${label} · ${source} (${size(bytes)})`)
     }
-    if (!r.scripts.length && !r.unmeasuredScripts) lines.push('No browser JavaScript required.')
+    for (const { type, bytes } of r.dataBlocks ?? [])
+      lines.push(`Data · ${type} (${size(bytes)} excluded from JS)`)
+    if (!r.scripts.length && !r.unmeasuredScripts) lines.push('No browser JavaScript directly referenced.')
     if (request && r.unmeasuredScripts) lines.push('The template may include author-supplied scripts.')
     if (r.unmeasuredScripts) lines.push('Some script sizes are unknown. A JS budget cannot be verified.')
   }
@@ -207,7 +209,7 @@ export async function main(args: string[], wizard?: CreateWizard): Promise<void>
       options,
     })
     json = !!values.json
-    command = positionals.shift() ?? 'help'
+    command = values.version ? 'version' : positionals.shift() ?? 'help'
     function output(fields: object, text: string) {
       print(json ? JSON.stringify({ ...report(command), ...fields }) : text)
     }
@@ -350,7 +352,7 @@ export async function main(args: string[], wizard?: CreateWizard): Promise<void>
     }
 
     const limit = values['max-js'] === undefined ? undefined : parseBytes(values['max-js'])
-    const { analyze, buildSite } = await import('./build.js')
+    const { analyze, buildSite, jsMeasurement } = await import('./build.js')
     const reports = command === 'build' ? await buildSite(root) : await analyze(root, { links: values.links })
     const path = first === undefined ? undefined : routePath(first)
     const routes = selectRoutes(reports, path)
@@ -371,7 +373,7 @@ export async function main(args: string[], wizard?: CreateWizard): Promise<void>
       if (limit !== undefined && (r.unmeasuredScripts || r.jsBytes > limit)) {
         const reason = r.unmeasuredScripts ? 'contains unmeasured scripts' : `ships ${r.jsBytes} B`
         failures.push(issue(r.unmeasuredScripts ? 'UNMEASURED_JS' : 'JS_BUDGET', 'check',
-          `${r.path} ${reason} (budget ${limit} B)`, {
+          `${r.path} ${reason} (direct, uncompressed JS budget ${limit} B)`, {
             ...location,
             related: r.clientSources.filter(file => file !== r.file).map(file => ({ file, message: 'Client bindings' })),
             hint: r.unmeasuredScripts ? 'Check for external scripts or dynamically generated script URLs.'
@@ -393,7 +395,8 @@ export async function main(args: string[], wizard?: CreateWizard): Promise<void>
             ...location, hint: 'Test this response at request time, or check a static route.',
           }).diagnostic)
       }
-      const jsSize = `${r.jsBytes} B${r.unmeasuredScripts ? ' + unknown' : ''} JS`
+      const jsSize = r.unmeasuredScripts && !r.jsBytes ? 'unknown direct JS' :
+        `${r.jsBytes} B${r.unmeasuredScripts ? ' + unknown' : ''} direct JS`
       lines.push(`${r.path}  ·  ${r.mode}` + (r.methods ? '  ·  ' + r.methods.join(', ') : '') + '  ·  ' + jsSize)
       if (command === 'inspect') {
         lines.push((r.file === r.loader ? '  Endpoint: ' : '  Page: ') + r.file)
@@ -414,17 +417,18 @@ export async function main(args: string[], wizard?: CreateWizard): Promise<void>
       const project = values.root ? ' --root ' + JSON.stringify(values.root) : ''
       const hint = `kiem why${target} ${filters}${project}`
       throw new CliError('CONSTRAINT', [...violations, 'Trace with ' + hint].join('\n'), {
-        root, routes, violations, hint,
+        root, routes, jsMeasurement, violations, hint,
       }, failures)
     }
     const summary = routes.length === 1 ? '1 route' : `${routes.length} routes`
+    if (routes.length) lines.push('Direct JS uses uncompressed bytes. Kiem skips imports and scripts added at runtime.')
     if (command === 'check' && values.links) {
       const total = routes.reduce((n, r) => n + (r.links?.length ?? 0), 0)
       lines.push(`Checked ${total} local references in static HTML. Request bodies skipped.`)
     }
     if (command === 'check') lines.push(`Checked ${summary}.`)
     if (command === 'build') lines.push(`Built ${summary} in ${join(root, 'dist')}.`)
-    output({ root, routes, ...(Object.keys(reasons).length ? { reasons } : {}) }, lines.join('\n'))
+    output({ root, routes, jsMeasurement, ...(Object.keys(reasons).length ? { reasons } : {}) }, lines.join('\n'))
   } catch (error) {
     process.exitCode = 1
     // On a parse failure, recover the command and option names only. Never

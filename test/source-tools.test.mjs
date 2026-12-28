@@ -64,6 +64,23 @@ test('lint warns, reports UTF-16 ranges, and only fixes unambiguous findings', t
   assert.equal(read(), '<Coutner />')
 })
 
+test('lint warns about data-on-submit without rewriting the form or adding a handler', t => {
+  const { root, cli, write, read } = project(t)
+  const form = '<form data-on-submit="send"><button>Go</button></form>'
+  write(form)
+  const [warning] = cli(0, 'lint').diagnostics
+  assert.equal(warning.code, 'UNSUPPORTED_EVENT_DIRECTIVE')
+  assert.equal(warning.severity, 'warning')
+  assert.deepEqual([warning.line, warning.column, warning.endColumn], [1, 7, 21])
+  assert.match(warning.hint, /native form action.*module.*submit listener/)
+  assert.equal(warning.edit, undefined)
+  assert.equal(cli(1, 'lint', '--deny-warnings').error.code, 'LINT_WARNINGS')
+  assert.deepEqual(cli(0, 'lint', '--fix').changed, [])
+  assert.equal(read(), form)
+  assert.equal(cli(0, 'build').routes[0].jsBytes, 0)
+  assert.ok(readFileSync(join(root, 'dist/client/index.html'), 'utf8').includes(form))
+})
+
 test('source tools reject traversal and symlinks', t => {
   const { root, cli, file, write } = project(t)
   write('<div><p>ref</p></div>')

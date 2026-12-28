@@ -56,7 +56,7 @@ The guide’s Markdown fences and `<code data-syntax="kiem" data-text="props.sou
 
 [Source tools](../src/source-tools.ts) walk `src/` or the supplied paths under it, skipping symlinks. `kiem fmt` first compiles each template, then uses tokenizer offsets to format the original markup. This preserves component case, quoted values and literal blocks such as `<pre>` and `<script>`. `--check` reports `FORMAT_REQUIRED` without writing. A template syntax error stops the batch before Kiem writes any templates.
 
-`kiem lint` and the [language server](../src/lsp.ts) share [document analysis](../src/editor.ts). They check syntax, component references and selected literal state bindings without evaluating loaders. The linter warns about missing image alt text, repeated literal IDs and redundant roles. `--deny-warnings` makes warnings fail CI. `--fix` removes redundant roles where the source still matches. Component spelling suggestions require an explicit Quick Fix.
+`kiem lint` and the [language server](../src/lsp.ts) share [document analysis](../src/editor.ts). They check syntax, component references and selected literal state bindings without evaluating loaders. The linter warns about missing image alt text, repeated literal IDs, redundant roles and `data-on-submit` on a form. `--deny-warnings` makes warnings fail CI. `--fix` removes redundant roles where the source still matches. Component spelling suggestions require an explicit Quick Fix.
 
 The server uses JSON-RPC over stdio with full document sync and zero-based UTF-16 positions. It checks unsaved buffers and supports completion, hover, definitions, formatting and fixes. Formatting a syntactically incomplete document returns no edits.
 
@@ -83,6 +83,14 @@ For static output, [validation](../src/template.ts) records the bindings in the 
 [The build](../src/build.ts) gives Vite one set of compile-time flags per distinct combination of features. Rolldown and Oxc remove unused branches and helpers from [client.ts](../src/client.ts). A counter with `count++` and `data-value` omits assignments, comparisons and form controls. Adding a reset button with `count = 0` brings in literal assignment. Each document references at most one Kiem runtime. The build reuses the same content-hashed file across pages with the same features, regardless of component names, state keys or initial values.
 
 Node and Workers get one module per combination of **possible** features in a request route's templates. The build reads the bindings from the page and its reachable components without calling the request loader. A dynamic input type can require every kind of model, while a dynamic click action only adds click operations. If the response needs no bindings, Kiem omits the script. Otherwise the route's module also covers any conditional branches that the current request skipped.
+
+### Measuring browser scripts
+
+`kiem check --max-js` and `kiem why --js` share the [resource scan](../src/build.ts) of the emitted document. A direct budget includes inline executable code, handlers and linked scripts in uncompressed bytes. The JSON envelope and build manifest describe that scope in `jsMeasurement`. Inline JSON data stays in the HTML. Each excluded block contributes a media type and byte count to `dataBlocks` on its route. Direct script sizes that cannot be measured set `unmeasuredScripts`, which fails a budget.
+
+Following module imports would answer a separate question. A local graph could count a shared dependency once per route, but would need rules for import maps, cycles, conditional dynamic imports and unresolved URLs. Adding that work to the current budget would change existing CI outcomes and still miss scripts injected at runtime. Keep direct accounting stable. Evaluate a separate opt-in report with the [browser entry investigation](https://github.com/Kiemlabs/kiem/issues/73), using local files only and identifying unresolved edges. Use a browser network trace to measure transfer with caching and compression.
+
+### Updating the document
 
 The dev server, the playground and direct imports of `mount()` support new markup at runtime and keep the full set of bindings. The offline tour combines several pages in one document and mounts their combined features once. Use `kiem why / --js` to measure an individual production page.
 

@@ -1,34 +1,63 @@
-// The full directory stays readable if scripting is unavailable.
+// The directory works on its own. Search reorders real links, including in the offline tour.
 const directory = document.querySelector('.doc-index')
 if (directory) {
   const search = directory.querySelector('.doc-search')
   const input = search.querySelector('input')
   const status = search.querySelector('[role=status]')
-  const groups = [...directory.querySelectorAll('.doc-group')]
-  const items = [...directory.querySelectorAll('li[data-terms]')]
-  function update() {
-    const words = input.value.toLowerCase().trim().split(/\s+/)
-    let count = 0
-    for (const item of items) {
-      item.hidden = !words.every((word) => item.dataset.terms.includes(word))
-      if (!item.hidden) count++
+  const groups = directory.querySelectorAll('.doc-group')
+  const results = directory.querySelector('#doc-results')
+  const entries = [...results.children].map(link => {
+    const [tasks, terms] = link.dataset.terms.split('|')
+    const title = link.querySelector('strong').textContent.toLowerCase()
+    const topic = link.querySelector('span').textContent.toLowerCase()
+    return { link, fields: [tasks, title, topic, terms].map(s => s.match(/\.?[\w-]+(?:\.\w+)*/g) || []) }
+  })
+
+  // Allow a swapped letter in a task word, never in a flag or directive.
+  function transposed(word, tasks) {
+    if (!/^[a-z]{4,}$/.test(word)) return false
+    for (let i = 1; i < word.length; i++) {
+      if (tasks.includes(word.slice(0, i - 1) + word[i] + word[i - 1] + word.slice(i + 1))) return true
     }
-    for (const group of groups) group.hidden = !group.querySelector('li:not([hidden])')
-    status.textContent = !input.value.trim() ? '' : count === 0 ? 'No entries found. Try a shorter search.' :
-      count + (count === 1 ? ' topic' : ' topics')
+  }
+
+  function update() {
+    const query = input.value.trim().toLowerCase()
+    const words = (query.match(/\.?[\w-]+(?:\.\w+)*/g) || []).filter(w =>
+      !/^(a|an|the|of|to|in|into|my|how|do|i|on|is|from|put|for|with|when|it|can|and|which|see)$/.test(w))
+    let hits = []
+    for (const { link, fields } of entries) {
+      let score = 0
+      for (const word of words) {
+        const exact = fields.findIndex(field => field.includes(word))
+        if (exact >= 0) score += [10, 6, 3, 2][exact]
+        else if (fields[0].some(term => term.startsWith(word)) || transposed(word, fields[0])) score += 4
+        else if (fields.some(field => field.some(term => term.startsWith(word)))) score++
+        else { score = 0; break }
+      }
+      if (score) hits.push({ link, score })
+    }
+    hits.sort((a, b) => b.score - a.score)
+    hits = hits.filter(hit => hit.score >= hits[0].score / 2)
+    results.replaceChildren(...hits.map(hit => hit.link))
+    results.hidden = !hits.length
+    for (const group of groups) group.hidden = !!query
+    status.textContent = !query ? '' : !hits.length ? 'No matching sections. Try a shorter search.' :
+      hits.length + (hits.length === 1 ? ' section' : ' sections')
   }
   search.hidden = false
   input.addEventListener('input', update)
   input.addEventListener('keydown', (event) => {
+    if (event.isComposing) return
     if (event.key === 'Escape') {
       input.value = ''
       update()
     }
-    if (event.key === 'Enter') directory.querySelector('li:not([hidden]) a')?.click()
+    if (event.key === 'Enter') results.firstElementChild?.click()
   })
   document.addEventListener('keydown', (event) => {
     if (event.key === '/' && !event.ctrlKey && !event.altKey && !event.metaKey &&
-        !event.target.matches('input, textarea, select, [contenteditable]') && input.getClientRects().length) {
+        !event.target.closest?.('input, textarea, select, [contenteditable]') && input.getClientRects().length) {
       event.preventDefault()
       input.focus()
     }

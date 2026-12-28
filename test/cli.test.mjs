@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -25,6 +25,18 @@ function emptyRoot(t) {
   t.after(() => rmSync(root, { recursive: true, force: true }))
   return root
 }
+
+test('all version spellings use the same project-free JSON and text contract', t => {
+  const missing = join(emptyRoot(t), 'absent')
+  const { version } = JSON.parse(readFileSync(join(repo, 'package.json'), 'utf8'))
+  for (const arg of ['version', '--version', '-v']) {
+    assert.deepEqual(cli(0, arg, '--root', missing), {
+      ok: true, command: 'version', version, diagnosticsVersion: 1, diagnostics: [],
+    })
+    assert.equal(run(arg, '--root', missing).stdout.trim(), version)
+  }
+  assert.equal(cli(0, '--help', '--root', missing).command, 'help')
+})
 
 test('version, help and invalid flags work before loading a project', () => {
   assert.match(run('--version').stdout, /^\d+\.\d+\.\d+/)

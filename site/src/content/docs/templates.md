@@ -43,6 +43,15 @@ Double braces interpolate an escaped property path. `data-text` replaces the con
 
 > Keep expressions, calls and HTML strings out of bindings. Kiem rejects dynamic event attributes, inline `style` bindings and unsafe URL schemes.
 
+| Choose | Reads | Result |
+| --- | --- | --- |
+| `data-if` | Render data | Omits the element when the condition is falsy. |
+| `data-bind-*` | Render data | Writes the attribute once per render. |
+| `data-show` | Nearest `data-state` | Keeps the element in the DOM and toggles `hidden`. |
+| Custom JavaScript | Browser events | Updates attributes or moves focus as needed. |
+
+An `open` value from `load()` and an `open` key in `data-state` are independent. If the user can toggle a menu, see [how to keep visibility and accessible state in sync](/docs/state/#disclosure).
+
 ## [Show code with syntax highlighting](#syntax)
 
 Use `data-syntax` on a `<code>` element. Bind the example as text so the tags and double braces appear as source. Kiem creates colored spans during rendering. The source stays copyable and a static page ships no JavaScript for highlighting.

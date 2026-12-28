@@ -53,6 +53,48 @@ test('editor preserves compiler diagnostics and validates literal state only in 
   assert.deepEqual(analyzeDocument(root, page, '<div data-bind-data-state="state"><span data-value="name"></span></div>'), [])
 })
 
+test('editor marks only the submit attribute on forms, with or without client state', t => {
+  const root = workspace(t)
+  const form = '<form\r\n  title="🌱" data-on-submit="send"></form>'
+  for (const source of [form, `<div data-state='{"count":0}'>${form}</div>`]) {
+    const diagnostics = analyzeDocument(root, page, source)
+    assert.deepEqual(diagnostics.map(d => d.code), ['UNSUPPORTED_EVENT_DIRECTIVE'])
+    const [d] = diagnostics
+    assert.equal(d.severity, 'warning')
+    assert.equal(d.line, 2)
+    assert.equal(source.split('\r\n')[1].slice(d.column - 1, d.endColumn - 1), 'data-on-submit')
+    assert.equal(d.edit, undefined)
+  }
+  assert.deepEqual(analyzeDocument(root, page, `
+    <form method="post" action="/send" data-endpoint="/submit" data-on-ready="init"></form>
+    <div data-on-submit="custom" data-state='{"count":0}'><button data-on-click="count++">+</button></div>
+    <!-- <form data-on-submit="ignored"></form> -->`), [])
+})
+
+test('a Form component does not mask native forms beside it or in its slot', t => {
+  const root = workspace(t)
+  const drafts = new Map([['src/components/Form.kiem', '<div><slot /></div>']])
+  const form = '<form title="🌱" data-on-submit="save"></form>'
+  for (const source of [
+    `<Form data-on-submit="prop" />\r\n${form}`,
+    `<Form data-on-submit="prop">\r\n${form}</Form>`,
+  ]) {
+    const diagnostics = analyzeDocument(root, page, source, drafts)
+    assert.deepEqual(diagnostics.map(d => d.code), ['UNSUPPORTED_EVENT_DIRECTIVE'])
+    const [d] = diagnostics
+    assert.equal(d.line, 2)
+    assert.equal(form.slice(d.column - 1, d.endColumn - 1), 'data-on-submit')
+  }
+  assert.deepEqual(analyzeDocument(root, page, `
+    <Form data-on-submit="prop" />
+    <custom-form data-on-submit="library"></custom-form>
+    <form data-on-ready="init" data-endpoint="/submit"></form>
+    <script>const example = '${form}'</script>
+    <style>p::before { content: '${form}' }</style>
+    <textarea>${form}</textarea>
+    <!-- ${form} -->`, drafts), [])
+})
+
 test('component index ignores symlinks and path traversal even in open buffers', t => {
   const root = workspace(t)
   const outside = workspace(t)

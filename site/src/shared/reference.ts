@@ -27,9 +27,7 @@ function readTopics(markdown: MarkdownRenderer) {
     if (!remaining.delete(file)) throw new Error('Missing or duplicate navigation entry for ' + file)
     const source = files[file]
     const content = article(markdown, file, source, snippets)
-    const examples = Object.entries(snippets).filter(([name]) => source.includes('@' + name)).map(([, text]) => text)
-    const terms = [...new Set([source, ...examples].join(' ').toLowerCase().split(/\s+/))].join(' ')
-    return { ...content, group, slug, href: '/docs/' + slug + '/', terms }
+    return { ...content, group, slug, href: '/docs/' + slug + '/' }
   }))
   if (remaining.size) throw new Error('Add these articles to the documentation navigation: ' + [...remaining].join(', '))
   return topics

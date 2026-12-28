@@ -32,6 +32,10 @@ Replace the `signup` page with this form. Link to `/signup/` from your Markdown 
 ```kiem @src/pages/signup.kiem
 ```
 
+Kiem supports [`data-on-click`](/docs/state/#actions) for clicks. To handle submission, use the native form action above or add a `submit` listener in a module. This also handles submission from the keyboard.
+
+`kiem lint` and the editor report `UNSUPPORTED_EVENT_DIRECTIVE` for `data-on-submit` on a `<form>` because Kiem never runs that handler. If a library reads this attribute, it still works. Kiem preserves it even with `--fix`, and `--deny-warnings` still fails. Other custom attributes such as `data-endpoint` and `data-on-ready` are unaffected.
+
 ## [Check the address on the server](#validate)
 
 Create this shared helper. Accept one address from a URL-encoded or multipart form. Reject missing, repeated and malformed values. This simple format check cannot verify mailbox ownership.

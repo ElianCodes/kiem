@@ -129,6 +129,8 @@ export function formatWhy(routes: Report[], options: Options, width = process.st
       lines.push('', wrap('No request was made. Request pages show possible output only.', width))
     if (links && routes.some(r => broken(r).length))
       lines.push('', wrap('Line numbers refer to generated HTML.', width))
+    if (js || all)
+      lines.push('', wrap('JS counts direct, uncompressed bytes. Imports and scripts added at runtime are excluded.', width))
     lines.push('')
     row('Trace', traceCommand(routes, options), true)
     return lines.join('\n')
@@ -161,7 +163,9 @@ export function formatWhy(routes: Report[], options: Options, width = process.st
   }
   if (js || css || links || all) lines.push('')
   if (js || all) {
-    assets('JavaScript', total(r.jsBytes, r.unmeasuredScripts), r.scripts)
+    assets('Direct JavaScript', total(r.jsBytes, r.unmeasuredScripts), r.scripts)
+    for (const data of r.dataBlocks ?? []) row('Data', data.type + ' · ' + size(data.bytes) + ' excluded from JS')
+    row('Scope', 'Uncompressed bytes. Imports and scripts added at runtime are excluded.')
     if (r.clientFeatures?.length) row('Features', describeClient(r.clientFeatures))
     for (const files of r.clientPaths ?? []) {
       const chain = (server || all) && files.length > 1 && files[0] === r.file ? files.slice(1) : files

@@ -3,7 +3,7 @@
   "displayName": "Kiem",
   "description": "Language support for .kiem templates with syntax highlighting, completion, Go to Definition, formatting and Quick Fixes.",
   "publisher": "kiem-build",
-  "version": "0.0.3",
+  "version": "0.0.4",
   "license": "MIT",
   "icon": "icon.png",
   "galleryBanner": { "color": "#143d30", "theme": "dark" },

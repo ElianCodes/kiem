@@ -142,6 +142,7 @@ test('kiem.build uses the local Kiem compiler, route budgets and Cloudflare adap
   assert.equal(cli.querySelector('#navigation .tok-binding').textContent, '{{ post.title }}')
   await checkErrorExamples(t, pages.get('/docs/error-pages/'))
   const signup = pages.get('/docs/forms/')
+  await checkJsonContact(t, signup)
   for (const [id, file] of Object.entries({ form: 'pages/signup.kiem', validate: 'shared/signup.ts',
     action: 'pages/signup.page.ts', thanks: 'pages/thanks.kiem', api: 'pages/api/signup.ts' })) {
     const section = signup.getElementById(id)
@@ -335,3 +336,49 @@ test('edits to Markdown update article content, metadata, anchors, navigation an
   assert.equal(doc('').querySelector('a[href="/docs/layouts/#seed"] strong').textContent, 'Try another shell')
   assert.match(doc('templates').querySelector('.doc-pager a:last-child').textContent, /Fresh layouts/)
 })
+
+async function checkJsonContact(t, article) {
+  const root = mkdtempSync(join(tmpdir(), 'kiem-contact-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  mkdirSync(join(root, 'src/pages'), { recursive: true })
+  const code = article.querySelector('#json pre code').textContent
+  writeFileSync(join(root, 'src/pages/contact.kiem'), code)
+  await buildSite(root)
+  const html = readFileSync(join(root, 'dist/client/contact/index.html'), 'utf8')
+  const { window } = new JSDOM(html, { runScripts: 'outside-only' })
+  t.after(() => window.close())
+  const doc = window.document
+  const form = doc.querySelector('form')
+  assert.ok(form.hidden && doc.querySelector('a[href^="mailto:"]'))
+  const requests = []
+  let respond
+  window.fetch = (url, init) => {
+    requests.push([url, init.method, init.headers['Content-Type'], JSON.parse(init.body)])
+    return new Promise(resolve => { respond = resolve })
+  }
+  window.eval(doc.querySelector('script[type="module"]').textContent)
+  assert.equal(form.hidden, false)
+  const fields = [...form.querySelectorAll('input, textarea')]
+  assert.ok(fields.every(field => field.labels.length))
+  const values = ['Sam', 'Test', 'sam@example.org', '', 'A & B', 'Café']
+  fields.forEach((field, i) => { field.value = values[i] })
+  const send = () => form.dispatchEvent(new window.Event('submit', { cancelable: true }))
+  assert.equal(send(), false)
+  assert.ok(form.querySelector('fieldset').disabled)
+  send()
+  assert.equal(requests.length, 1)
+  respond({ ok: false, status: 422 })
+  await new Promise(resolve => setTimeout(resolve, 0))
+  assert.equal(form.querySelector('fieldset').disabled, false)
+  assert.deepEqual(fields.map(field => field.value), values)
+  assert.match(form.querySelector('[role=status]').textContent, /Could not confirm/)
+  send()
+  respond({ ok: true, status: 204 })
+  await new Promise(resolve => setTimeout(resolve, 0))
+  const request = ['/api/contact/', 'POST', 'application/json', {
+    firstName: 'Sam', lastName: 'Test', email: 'sam@example.org', phone: '', subject: 'A & B', message: 'Café',
+  }]
+  assert.deepEqual(requests, [request, request])
+  assert.ok(fields.every(field => !field.value))
+  assert.match(form.querySelector('[role=status]').textContent, /Message sent/)
+}

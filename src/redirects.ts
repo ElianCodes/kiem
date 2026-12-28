@@ -1,13 +1,15 @@
 import { issue } from './diagnostic.js'
 import { isRead, methodNotAllowed } from './endpoint.js'
+import { match } from './route.js'
 import type { Route } from './project.js'
 
 type Slash = 'always' | 'never' | 'ignore'
 type Move = { from: string; to: string; status: 301 | 302 }
-export type RedirectConfig = { redirects?: Move[]; trailingSlash?: Slash }
+export type RedirectConfig = { redirects?: Move[]; trailingSlash?: Slash; redirectsInWorker?: boolean }
 export type RedirectPlan = {
   schema: 1
-  executor: 'node' | 'cloudflare-assets'
+  executor: 'node' | 'cloudflare-assets' | 'cloudflare-worker'
+  requestPaths?: { slash: 'always' | 'never'; patterns: { pattern: string; page: boolean }[] }
   rules: Move[]
   canonical: Record<string, string>
 }
@@ -30,6 +32,8 @@ function literal(path: string) {
 }
 
 export function redirectConfig(value: Record<string, unknown>): RedirectConfig {
+  if (value.redirectsInWorker !== undefined && typeof value.redirectsInWorker !== 'boolean')
+    fail('INVALID_POLICY', 'Invalid redirectsInWorker.', 'Use a boolean to opt in to Worker-first routing.')
   const slash = value.trailingSlash
   if (slash !== undefined && slash !== 'always' && slash !== 'never' && slash !== 'ignore')
     fail('INVALID_POLICY', 'Invalid trailingSlash.', 'Choose "always", "never" or "ignore".')
@@ -45,7 +49,11 @@ export function redirectConfig(value: Record<string, unknown>): RedirectConfig {
     if (!from || !to) fail('INVALID_PATH', 'Invalid path in ' + owner + '.', 'Use local literal paths without query, fragment, pattern or encoded separators.')
     return { from, to, status: rule.status }
   })
-  return { ...(slash && { trailingSlash: slash }), ...(redirects.length && { redirects }) }
+  return {
+    ...(value.redirectsInWorker && { redirectsInWorker: true }),
+    ...(slash && { trailingSlash: slash }),
+    ...(redirects.length && { redirects }),
+  }
 }
 
 const base = (path: string) => path.replace(/\/$/, '') || '/'
@@ -57,10 +65,20 @@ export function planRedirects(
 ): RedirectPlan | undefined {
   const { redirects = [], trailingSlash: slash, node, cloudflare } = config
   if (!redirects.length && !slash) return
-  if (routes.some(r => r.mode === 'request' || r.methods))
-    fail('UNSUPPORTED', 'Redirects cannot share a project with request routes or actions yet.', 'Keep existing redirects on the host for mixed projects.')
   if (node === cloudflare)
-    fail('UNSUPPORTED', 'Redirects require one static site adapter in this preview.', 'Choose node or cloudflare for a site without request routes or actions.')
+    fail('UNSUPPORTED', 'Redirects require one adapter.', 'Choose node or cloudflare.')
+  const requests = routes.filter(r => r.mode === 'request')
+  const writes = routes.some(r => r.methods)
+  const worker = cloudflare && (requests.length > 0 || writes)
+  if (worker && !writes && !config.redirectsInWorker)
+    fail('UNSUPPORTED', 'Handling redirects before static assets adds Worker invocations.',
+      'Set "redirectsInWorker": true to run the Worker first, or keep redirects on the host.')
+  // Use the same order and segment rules as requestHandler. Static pages win for reads.
+  const requestOwner = (key: string) => {
+    const path = decodeURIComponent(key)
+    return requests.find(r => match(r.pattern, path))
+  }
+  const actions = new Set<string>()
   if (files.includes('_redirects'))
     fail('OUTPUT_CONFLICT', 'public/_redirects already owns redirect rules.', 'Keep the native file alone or migrate all rules explicitly.')
   if (cloudflare && slash !== 'never' && slash !== 'always')
@@ -74,11 +92,12 @@ export function planRedirects(
   }
   const canonical: Record<string, string> = {}
   for (const route of routes) {
-    if (!('template' in route) || route.pattern === '/404' || route.pattern === '/500') continue
+    if (route.mode === 'request' || !('template' in route) || route.pattern === '/404' || route.pattern === '/500') continue
     for (const path of route.paths) {
       const key = literal(path)
       if (!key) fail('INVALID_PATH', 'Unsupported published path in ' + route.template.file, 'Use an unambiguous page path.')
       pages.set(key, route.template.file)
+      if (route.methods) actions.add(key)
       reserved.add((key === '/' ? '' : key) + '/index.html')
       if (key !== '/' && slash && slash !== 'ignore')
         canonical[slash === 'never' ? key + '/' : key] = pageURL(key, slash)
@@ -91,7 +110,7 @@ export function planRedirects(
   for (const [i, rule] of redirects.entries()) {
     const key = base(rule.from)
     const previous = sources.get(key)
-    const owner = previous !== undefined ? 'redirects[' + previous + ']' : pages.get(key) ??
+    const owner = previous !== undefined ? 'redirects[' + previous + ']' : pages.get(key) ?? requestOwner(key)?.loader ??
       (assets.has(key) ? 'public' + key : undefined)
     if (owner || reserved.has(key) || /^\/(?:_kiem|node_modules|%40[^/]*)(?:\/|$)/.test(key))
       fail('CONFLICT', 'redirects[' + i + '] shadows ' + (owner || 'a reserved URL') + ' at ' + key, 'Choose an unowned source.')
@@ -112,17 +131,25 @@ export function planRedirects(
       }
       fail(seen.has(next) ? 'LOOP' : 'CHAIN', owner + ': ' + [...seen, next].join(' → '), 'Point each source directly at a published destination.')
     }
-    const page = pages.has(key)
+    const request = pages.has(key) ? undefined : requestOwner(key)
+    if (actions.has(key) || (request && (!('template' in request) || request.methods)))
+      fail('UNSUPPORTED', owner + ' targets an API or form action at ' + key, 'Choose a read-only page or public file.')
+    const page = pages.has(key) || !!request
     if (cloudflare && /\.html$/i.test(key))
       fail('UNSUPPORTED', owner + ' points to a raw HTML file.', 'Use a published page URL to avoid an extra asset redirect.')
     if (reserved.has(key) || (!page && !assets.has(rule.to)))
-      fail('MISSING_TARGET', owner + ' has no published target at ' + rule.to, 'Choose a static page or a public file.')
+      fail('MISSING_TARGET', owner + ' has no published target at ' + rule.to, 'Choose a published page or a public file.')
     if (page && slash && pageURL(key, slash) !== rule.to)
       fail('INVALID_POLICY', owner + ' contradicts trailingSlash.', 'Use ' + pageURL(key, slash))
     rules.push(rule)
     if (page && source !== '/') rules.push({ ...rule, from: rule.from === source ? source + '/' : source })
   }
-  return { schema: 1, executor: node ? 'node' : 'cloudflare-assets', rules, canonical }
+  const plan: RedirectPlan = {
+    schema: 1, executor: node ? 'node' : worker ? 'cloudflare-worker' : 'cloudflare-assets', rules, canonical,
+  }
+  if (requests.length && slash && slash !== 'ignore')
+    plan.requestPaths = { slash, patterns: requests.map(route => ({ pattern: route.pattern, page: 'template' in route })) }
+  return plan
 }
 
 export function redirectHandler(plan: RedirectPlan) {
@@ -133,11 +160,30 @@ export function redirectHandler(plan: RedirectPlan) {
     if (!key) return
     if (plan.executor === 'cloudflare-assets' && key === '/_redirects') return new Response(null, { status: 404 })
     const move = moves.get(key)
-    const to = move?.to ?? plan.canonical[key]
+    // Never consume an action body while normalizing a page URL.
+    if (!isRead(request.method)) return move ? methodNotAllowed() : undefined
+    let to = move?.to ?? plan.canonical[key]
+    if (!to && plan.requestPaths) {
+      const path = base(key)
+      const canonical = pageURL(path, plan.requestPaths.slash)
+      if (canonical !== key) {
+        const decoded = decodeURIComponent(path)
+        if (plan.requestPaths.patterns.find(r => match(r.pattern, decoded))?.page) to = canonical
+      }
+    }
     if (!to) return
-    if (!isRead(request.method)) return methodNotAllowed()
     return new Response(null, { status: move?.status ?? 301, headers: { Location: to + url.search } })
   }
+}
+
+export function withRedirects(
+  plan: RedirectPlan,
+  next: (request: Request, env?: Record<string, unknown>) => Promise<Response | undefined>,
+) {
+  const redirect = redirectHandler(plan)
+  const handle = async (request: Request, env?: Record<string, unknown>) =>
+    (await redirect(request)) ?? next(request, env)
+  return Object.assign(handle, { acceptsWrites: true })
 }
 
 export function assetRedirects(plan: RedirectPlan) {

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -37,7 +37,7 @@ test('resolve concrete ownership and explain collisions, cycles and unsupported 
   ]) assert.throws(() => plan(redirects), e => e.diagnostic.code === 'REDIRECT_' + code)
   assert.throws(() => plan(rules, { node: false }), /adapter/)
   assert.throws(() => plan(rules, { cloudflare: true }), /adapter/)
-  assert.throws(() => planRedirects(node, [{ ...page, methods: ['POST'] }], []), /actions/)
+  assert.throws(() => planRedirects({ ...node, redirects: rules }, [{ ...page, methods: ['POST'] }], []), /form action/)
   assert.throws(() => assetRedirects({ rules: Array(2001).fill(rules[0]) }), /limits/)
   assert.throws(() => assetRedirects({ rules: [move('/' + 'a'.repeat(1000), '/b')] }), /limits/)
 })
@@ -102,3 +102,81 @@ test('build static Node and Workers artifacts and preserve the last good build o
   assert.equal(read('client/_redirects'), '/x /y 302')
   assert.equal(JSON.parse(read('kiem-manifest.json')).redirects, undefined)
 })
+
+test('request patterns own concrete sources and API and action targets stay off-limits', () => {
+  const request = { ...page, mode: 'request', pattern: '/author/[id]', loader: 'author.page.ts' }
+  const api = { mode: 'request', pattern: '/api/[id]', loader: 'api/[id].ts', methods: ['GET'] }
+  const action = { ...page, methods: ['GET', 'POST'] }
+  const compile = (from, to) => planRedirects({ ...node, redirects: [move(from, to)] }, [request, api, action], [])
+  assert.throws(() => compile('/author/sam', '/author/jo'), /author.page.ts/)
+  assert.throws(() => compile('/api/old', '/author/jo'), /shadows/)
+  assert.throws(() => compile('/old', '/api/sam'), /API or form action/)
+  assert.throws(() => compile('/old', '/open-source'), /API or form action/)
+  assert.throws(() => compile('/old', '/author/not%20a%20slug'), /no published target/)
+  const cf = { ...node, node: false, cloudflare: true }
+  assert.throws(() => planRedirects(cf, [request], []), /Worker invocations/)
+  assert.throws(() => redirectConfig({ redirectsInWorker: 'true' }), /Invalid redirectsInWorker/)
+  assert.equal(planRedirects({ ...cf, redirectsInWorker: true }, [request], []).executor, 'cloudflare-worker')
+  assert.equal(planRedirects(cf, [action], []).executor, 'cloudflare-worker')
+})
+
+for (const adapter of ['node', 'cloudflare']) {
+  test(adapter + ' serves static aliases, SSR, forms and APIs through one handler', async t => {
+    const root = mkdtempSync(join(tmpdir(), 'kiem-mixed-'))
+    t.after(() => rmSync(root, { recursive: true, force: true }))
+    cpSync(new URL('../examples/forms/src', import.meta.url), join(root, 'src'), { recursive: true })
+    const write = (file, value) => writeFileSync(join(root, file), value)
+    mkdirSync(join(root, 'src/pages/author'))
+    write('src/pages/author/[slug].kiem', '<p>{{ name }}</p>')
+    write('src/pages/author/[slug].page.ts', `
+      export const render = 'request'
+      export function load({ params, env }) {
+        return { name: params.slug + '-' + (env?.LABEL ?? 'local') }
+      }
+    `)
+    write('kiem.config.json', JSON.stringify({
+      [adapter]: true, markdown: true, trailingSlash: 'always',
+      redirects: [move('/about', '/author/sam/', 302), move('/done', '/thanks/')],
+    }))
+    const reports = await buildSite(root)
+    assert.ok(reports.every(r => r.jsBytes === 0))
+    const dist = join(root, 'dist')
+    const client = join(dist, 'client')
+    const load = file => import(pathToFileURL(join(dist, file)).href)
+    const worker = adapter === 'cloudflare'
+    const plan = JSON.parse(readFileSync(join(dist, 'kiem-manifest.json'), 'utf8')).redirects
+    assert.equal(plan.executor, worker ? 'cloudflare-worker' : 'node')
+    assert.ok(!existsSync(join(client, '_redirects')))
+    if (worker) assert.equal(JSON.parse(readFileSync(join(dist, 'wrangler.jsonc'), 'utf8')).assets.run_worker_first, true)
+    const env = { LABEL: 'worker', ASSETS: { fetch: createApp(client, async () => undefined) } }
+    const app = worker ? (await load('worker.mjs')).default : undefined
+    const run = app ? req => app.fetch(req, env) : createApp(client, (await load('server/entry.mjs')).handler)
+    const origin = 'https://blog.example'
+    const get = (path, method = 'GET') => run(new Request(origin + path, { method }))
+    const submit = (path, email = 'reader@example.org', source = origin) => run(new Request(origin + path, {
+      method: 'POST', headers: { origin: source }, body: new URLSearchParams({ email }),
+    }))
+    const alias = await get('/about/?tag=a&tag=b', 'HEAD')
+    assert.equal(alias.status, 302)
+    assert.equal(alias.body, null)
+    assert.equal(alias.headers.get('location'), '/author/sam/?tag=a&tag=b')
+    assert.equal((await get('/author/sam')).headers.get('location'), '/author/sam/')
+    assert.match(await (await get('/author/sam/')).text(), worker ? /sam-worker/ : /sam-local/)
+    assert.equal((await get('/done')).headers.get('location'), '/thanks/')
+    assert.equal((await submit('/about')).status, 405)
+    assert.equal((await submit('/done/')).headers.get('allow'), 'GET, HEAD')
+    assert.equal((await get('/signup')).headers.get('location'), '/signup/')
+    assert.equal((await submit('/signup/', 'bad')).status, 422)
+    assert.equal((await submit('/signup', 'reader@example.org', 'https://other.example')).status, 403)
+    for (const path of ['/signup', '/signup/']) {
+      const result = await submit(path)
+      assert.equal(result.status, 303)
+      assert.equal(result.headers.get('location'), '/thanks/')
+      assert.match(await (await get(result.headers.get('location'))).text(), /Address accepted/)
+    }
+    assert.equal((await get('/api/signup')).status, 405)
+    assert.deepEqual(await (await submit('/api/signup')).json(), { ok: true })
+    assert.equal((await submit('/api/signup/', 'bad')).status, 422)
+    assert.equal((await get('/missing')).status, 404)
+  })
+}

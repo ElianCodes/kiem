@@ -85,7 +85,7 @@ export async function bundleClient(root: string, features: Set<ClientFeature> = 
 async function bundleServer(root: string, routes: Route[], files: string[], errorPage?: string, redirects?: RedirectPlan) {
   const entry = 'virtual:kiem-server'
   const { imports, entries } = serverRoutes(root, routes)
-  const source = redirects ? `
+  const source = redirects && !routes.length ? `
     import { redirectHandler } from ${JSON.stringify(here('redirects.js'))}
     export { createApp, serve } from ${JSON.stringify(here('http.js'))}
     export const handler = redirectHandler(${JSON.stringify(redirects)})
@@ -93,9 +93,11 @@ async function bundleServer(root: string, routes: Route[], files: string[], erro
     import { requestHandler } from ${JSON.stringify(here('route.js'))}
     export { createApp, serve } from ${JSON.stringify(here('http.js'))}
     ${imports}
-    export const handler = requestHandler(
+    ${redirects ? `import { withRedirects } from ${JSON.stringify(here('redirects.js'))}` : ''}
+    const dispatch = requestHandler(
       [${entries}], ${JSON.stringify(files)}, ${JSON.stringify(readSite(root))}, ${JSON.stringify(errorPage)}
     )
+    export const handler = ${redirects ? `withRedirects(${JSON.stringify(redirects)}, dispatch)` : 'dispatch'}
   `
   const result = await build({
     ...viteOptions(root),
@@ -406,7 +408,7 @@ export async function buildSite(root: string): Promise<Report[]> {
   if (config.cloudflare) {
     const { cloudflare } = await import('./cloudflare.js')
     const notFound = reports.some(r => r.errorStatus === 404)
-    for (const [file, bytes] of await cloudflare(root, requests, paths, { notFound, errorPage, slash: config.trailingSlash })) server.set(file, bytes)
+    for (const [file, bytes] of await cloudflare(root, requests, paths, { notFound, errorPage, slash: config.trailingSlash, redirects })) server.set(file, bytes)
   }
   const temp = await mkdtemp(join(root, '.kiem-build-'))
   const next = join(temp, 'new')

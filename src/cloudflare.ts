@@ -6,6 +6,7 @@ import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build } from './vite.js'
 import { serverRoutes, type Route } from './project.js'
+import type { RedirectPlan } from './redirects.js'
 import { readCloudflareDomain, readSite } from './scaffold.js'
 
 function workerName(root: string) {
@@ -57,7 +58,9 @@ export async function cloudflare(
   root: string,
   requests: Route[],
   staticPaths: string[],
-  { notFound, errorPage, slash }: { notFound: boolean; errorPage?: string; slash?: 'always' | 'never' | 'ignore' },
+  { notFound, errorPage, slash, redirects }: {
+    notFound: boolean; errorPage?: string; slash?: 'always' | 'never' | 'ignore'; redirects?: RedirectPlan
+  },
 ): Promise<Map<string, Buffer>> {
   const files = new Map<string, Buffer>()
   const writes = requests.some(route => route.methods)
@@ -72,7 +75,7 @@ export async function cloudflare(
       ...(slash && { html_handling: slash === 'never' ? 'drop-trailing-slash' : 'force-trailing-slash' }),
       ...(notFound && { not_found_handling: '404-page' }),
       ...(requests.length ? { binding: 'ASSETS' } : {}),
-      ...(writes && { run_worker_first: true }),
+      ...((writes || redirects?.executor === 'cloudflare-worker') && { run_worker_first: true }),
     },
   }
   files.set('wrangler.jsonc', Buffer.from(JSON.stringify(config, null, 2) + '\n'))
@@ -85,9 +88,11 @@ export async function cloudflare(
   const source = `
     import { requestHandler } from ${JSON.stringify(runtime)}
     ${imports}
-    const handler = requestHandler(
+    ${redirects ? `import { withRedirects } from ${JSON.stringify(fileURLToPath(new URL('./redirects.js', import.meta.url)))}` : ''}
+    const dispatch = requestHandler(
       [${entries}], ${JSON.stringify(staticPaths)}, ${JSON.stringify(readSite(root))}, ${JSON.stringify(errorPage)}
     )
+    const handler = ${redirects ? `withRedirects(${JSON.stringify(redirects)}, dispatch)` : 'dispatch'}
     ${workerModule}
   `
   const result = await build({

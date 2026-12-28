@@ -305,7 +305,7 @@ export async function main(args: string[]): Promise<void> {
       const pages = Array.from(files(join(root, 'src/pages'))).filter((file) =>
         /\.(kiem|md|html)$/.test(file),
       )
-      const { version: vite, rolldownVersion: rolldown } = await import('vite')
+      const { version: vite, rolldownVersion: rolldown } = await import('./vite.js')
       const pipeline = {
         template: 'Kiem + parse5',
         typescript: 'Oxc via Vite',

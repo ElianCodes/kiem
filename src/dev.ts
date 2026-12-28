@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { createServer, type ViteDevServer } from 'vite'
+import { createServer, type ViteDevServer } from './vite.js'
 import { readConfig, readSite } from './scaffold.js'
 import { discover } from './project.js'
 import { isRead, methodNotAllowed, runEndpoint, supported } from './endpoint.js'

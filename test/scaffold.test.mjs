@@ -105,7 +105,7 @@ test('create copies the starter and links the framework checkout', (t) => {
     expected.push('deno.json')
     const config = JSON.parse(readFileSync(join(project, 'deno.json')))
     assert.match(config.tasks.kiem, /^deno run .*node_modules\/kiem\/bin\/kiem\.mjs$/)
-    assert.match(config.tasks.kiem, / --allow-sys=osRelease /)
+    assert.doesNotMatch(config.tasks.kiem, / (?:-A|--allow-all|--allow-sys)(?: |$)/)
     assert.equal(config.tasks.build, 'deno task kiem build')
   }
   assert.deepEqual(readdirSync(project).sort(), expected.sort())

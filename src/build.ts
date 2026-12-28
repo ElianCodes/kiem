@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readdir, rename, rm, writeFile } from 'node:fs/promises
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parse, type DefaultTreeAdapterTypes as DOM } from 'parse5'
-import { build, createServer, type InlineConfig } from 'vite'
+import { build, createServer, type InlineConfig } from './vite.js'
 import { contextualize, issue } from './diagnostic.js'
 import { fixLoaderStack } from './reporter.js'
 import { traceLinks, type LocalLink } from './links.js'

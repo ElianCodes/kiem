@@ -410,7 +410,7 @@ deno task check`),
 npm run build
 node scripts/runtime-smoke.mjs node
 bun scripts/runtime-smoke.mjs bun
-deno run --allow-read --allow-write --allow-env --allow-ffi --allow-sys=osRelease scripts/runtime-smoke.mjs deno`),
+deno run --allow-read --allow-write --allow-env --allow-ffi scripts/runtime-smoke.mjs deno`),
     part('output', 'Choose a deployment target separately', 'Your build tool runs on your machine. Static pages can be served by a file host. For request rendering, form actions and API routes, the Node adapter emits a server and the Cloudflare adapter emits a Worker.',
       'Terminal · inspect a generated site', `kiem routes
 kiem check --static

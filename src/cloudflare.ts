@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { isBuiltin } from 'node:module'
 import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { build } from 'vite'
+import { build } from './vite.js'
 import { serverRoutes, type Route } from './project.js'
 import { readCloudflareDomain, readSite } from './scaffold.js'
 

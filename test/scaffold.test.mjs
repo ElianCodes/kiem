@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
@@ -9,7 +11,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { add, create, make, readConfig } from '../lib/scaffold.js'
@@ -64,6 +66,51 @@ test('make generates pages, components and loader modules without overwriting ex
   assert.throws(() => make(root, 'loader', 'home'), /already exists/)
   assert.throws(() => make(root, 'component', 'my-component'), /PascalCase/)
   assert.throws(() => make(root, 'widget', 'Card'), /Unknown generator/)
+})
+
+test('make rejects route aliases before writing a page, loader or API endpoint', (t) => {
+  for (const [existing, kind, name, proposed, route] of [
+    ['docs.kiem', 'page', 'docs/index', 'docs/index.kiem', '/docs'],
+    ['docs/index.html', 'page', 'docs', 'docs.kiem', '/docs'],
+    ['Blog/[slug].md', 'page', 'blog/[id]', 'blog/[id].kiem', '/blog/[id]'],
+    ['api/signup.ts', 'page', 'api/signup', 'api/signup.kiem', '/api/signup'],
+    ['api/user/[id].mjs', 'page', 'api/user/[slug]', 'api/user/[slug].kiem', '/api/user/[slug]'],
+    ['api/signup/index.kiem', 'api', 'signup', 'api/signup.ts', '/api/signup'],
+    ['api/events/[id].js', 'api', 'api/events/[key]', 'api/events/[key].ts', '/api/events/[key]'],
+  ]) {
+    const root = scratch(t)
+    const pages = join(root, 'src/pages')
+    const original = join(pages, existing)
+    mkdirSync(dirname(original), { recursive: true })
+    const content = 'throw new Error("must not execute")'
+    writeFileSync(original, content)
+    for (const dry of [true, false]) {
+      assert.throws(() => make(root, kind, name, dry), ({ diagnostic: d }) => {
+        assert.equal(d.code, 'DUPLICATE_ROUTE')
+        assert.equal(d.phase, 'scaffold')
+        assert.equal(d.route, route)
+        assert.equal(d.file, 'src/pages/' + proposed)
+        assert.equal(d.related[0].file, 'src/pages/' + existing)
+        return true
+      })
+      assert.equal(existsSync(join(pages, proposed)), false)
+      assert.equal(existsSync(join(pages, name + '.page.ts')), false)
+      assert.equal(readFileSync(original, 'utf8'), content)
+    }
+  }
+})
+
+test('make ignores sidecars and type declarations and keeps existing loaders intact', (t) => {
+  const root = scratch(t)
+  const pages = join(root, 'src/pages')
+  mkdirSync(join(pages, 'api/news'), { recursive: true })
+  const loader = join(pages, 'api/news/[slug].page.mjs')
+  const content = 'throw new Error("must not execute")'
+  writeFileSync(loader, content)
+  writeFileSync(join(pages, 'api/news/[slug].d.ts'), 'export {}')
+  assert.deepEqual(make(root, 'page', 'api/news/[slug]').files, ['src/pages/api/news/[slug].kiem'])
+  assert.equal(readFileSync(loader, 'utf8'), content)
+  assert.deepEqual(make(root, 'api', 'news/archive').files, ['src/pages/api/news/archive.ts'])
 })
 
 test('dynamic pages get a matching paths() and typed loader', async (t) => {

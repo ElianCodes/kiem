@@ -12,6 +12,7 @@ import {
 import { dirname, join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { issue, suggest } from './diagnostic.js'
+import { files as projectFiles, isEndpointFile, isPageFile, routeIdentity, routePattern } from './route-files.js'
 
 const framework = fileURLToPath(new URL('../', import.meta.url))
 export const featuresList = ['tailwind', 'markdown', 'node', 'cloudflare']
@@ -114,7 +115,20 @@ export function readConfig(root: string) {
 }
 
 export function readCloudflareDomain(root: string) {
-  return config(root).cloudflareDomain
+  const domain = config(root).cloudflareDomain
+  if (domain === undefined) return
+  const label = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i
+  if (
+    typeof domain !== 'string' ||
+    domain.length > 253 ||
+    !/\.[a-z][^.]*$/i.test(domain) ||
+    !domain.split('.').every((part) => label.test(part))
+  ) {
+    throw issue('INVALID_DOMAIN', 'config', '"cloudflareDomain" must be a bare hostname such as kiem.build', {
+      file: 'kiem.config.json', hint: 'Remove the protocol, port, path and trailing slash.',
+    })
+  }
+  return domain.toLowerCase()
 }
 
 function uniqueFeatures(features: string[], command: string) {
@@ -161,6 +175,20 @@ export function load({ params }: { params: { ${param}: string } }) {
   return { title: params.${param} }
 }
 `
+}
+
+function checkRoute(root: string, name: string, file: string) {
+  const route = routePattern(name)
+  const identity = routeIdentity(route)
+  for (const existing of projectFiles(destination(root, 'src/pages'))) {
+    if (!isPageFile(existing) && !isEndpointFile(existing)) continue
+    const stem = existing.slice(0, existing.lastIndexOf('.'))
+    if (routeIdentity(routePattern(stem)) !== identity) continue
+    throw issue('DUPLICATE_ROUTE', 'scaffold', `Duplicate route ${route}.`, {
+      file, route, related: [{ file: 'src/pages/' + existing, message: 'This file already handles the same route.' }],
+      hint: 'Choose a different URL. A trailing index, letter case or a different parameter name cannot distinguish routes.',
+    })
+  }
 }
 
 export function make(root: string, kind: string, name: string, dryRun = false) {
@@ -220,6 +248,7 @@ export function make(root: string, kind: string, name: string, dryRun = false) {
   if (kind === 'api') {
     const other = ['.ts', '.js', '.mjs', '.kiem', '.html', '.md'].find(existing)
     if (other) throw conflict(prefix + other, 'Route')
+    checkRoute(root, name, prefix + '.ts')
     return generate(root, { [prefix + '.ts']: `export function GET() {
   return Response.json({ ok: true })
 }
@@ -248,6 +277,7 @@ ${param ? loader(param) + '\n' : ''}export async function POST({ request }: Requ
   }
   const existingPage = ['.kiem', '.html', '.md'].find(existing)
   if (existingPage) throw conflict(prefix + existingPage, 'Page')
+  checkRoute(root, name, prefix + '.kiem')
   const title = param ? '{{ title }}' : leaf[0].toUpperCase() + leaf.slice(1).replace(/[-_]/g, ' ')
   const files: Files = {
     [prefix + '.kiem']: `<!doctype html>

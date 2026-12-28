@@ -50,7 +50,7 @@ npm run kiem -- make component Card
 npm run kiem -- make layout Shell
 ```
 
-Throughout this guide, `kiem …` means `npm run kiem -- …`. For scripts, `npm run --silent kiem -- inspect / --json` prints a single JSON result without npm's banner.
+Throughout this guide, `kiem …` means `npm run kiem -- …`. Try `kiem help make` or `kiem check --help` for command-specific examples. For scripts, `npm run --silent kiem -- inspect / --json` prints a single JSON result without npm's banner.
 
 ## One file at a time
 

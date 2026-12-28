@@ -2,7 +2,8 @@ import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
-import { add, make, readConfig } from './scaffold.js'
+import { add, make, readCloudflareDomain, readConfig, readSite } from './scaffold.js'
+import { files, isEndpointFile, isPageFile, requireEndpointAdapter, requireMarkdown } from './route-files.js'
 import { issue, suggest, type Diagnostic } from './diagnostic.js'
 import { diagnosticsFor, formatDiagnostics, report } from './reporter.js'
 import { match } from './route.js'
@@ -45,33 +46,8 @@ const help = `Kiem ${pkg.version}   ·   Static HTML with opt-in interactivity
   --root <dir>   Choose a project directory
   --dry-run      Preview create, make or add
   --json         Return one JSON document with diagnostics for non-server commands
-  -h, --help     Show this help
+  -h, --help     Show help. Try kiem help make or kiem check --help
   -v, --version  Print the installed version`
-
-const whyHelp = `kiem why [route] [--js] [--css] [--server] [--links] [--root <dir>] [--json]
-
-Explain what a route ships and when Kiem renders it. Omit the route to
-see every page. Defaults to --js, --css and --server. Add --links for destinations.
-
-  --js       Trace bindings, runtime features and authored scripts
-  --css      Trace direct stylesheet links, inline <style> blocks and Tailwind
-  --links    Trace local links, anchors and assets in generated HTML
-  --server   Identify the page or loader that determines when HTML is generated
-  --root     Choose a project directory
-  --json     Return route reports and a "reasons" object keyed by route path
-
-  kiem why                     What does each route ship?
-  kiem why /                   How does the home page work?
-  kiem why / --js --css        Which scripts and styles reach the browser?
-  kiem why /guide --server     Does the guide need a server?
-  kiem why /guide --links      Where do links and assets resolve?
-  kiem why --css --json        Which stylesheets does each page reference?
-
-Sizes are raw bytes before compression. Static loaders run during analysis.
-Request pages report possible output without calling load().
-
-Use kiem inspect to list source files and components. Use kiem check to
-enforce a rule, e.g. kiem check /guide --static --max-js 0.`
 
 const commands: Record<string, { min?: number; max?: number; options?: string[] }> = {
   create: { max: 1, options: ['dry-run', 'template', 'add', 'git', 'no-git', 'install', 'no-install', 'yes'] },
@@ -88,6 +64,43 @@ const commands: Record<string, { min?: number; max?: number; options?: string[] 
   inspect: { max: 1, options: ['js', 'css', 'server', 'links'] },
   why: { max: 1, options: ['js', 'css', 'server', 'links'] },
   check: { max: 1, options: ['static', 'max-js', 'links'] },
+}
+
+const options = {
+  help: { type: 'boolean', short: 'h' },
+  version: { type: 'boolean', short: 'v' },
+  root: { type: 'string' },
+  port: { type: 'string', short: 'p' },
+  json: { type: 'boolean' },
+  stdio: { type: 'boolean' },
+  check: { type: 'boolean' },
+  fix: { type: 'boolean' },
+  scripts: { type: 'boolean' },
+  'deny-warnings': { type: 'boolean' },
+  'dry-run': { type: 'boolean' },
+  template: { type: 'string' },
+  add: { type: 'string', multiple: true },
+  git: { type: 'boolean' },
+  'no-git': { type: 'boolean' },
+  install: { type: 'boolean' },
+  'no-install': { type: 'boolean' },
+  yes: { type: 'boolean', short: 'y' },
+  static: { type: 'boolean' },
+  'max-js': { type: 'string' },
+  js: { type: 'boolean' },
+  css: { type: 'boolean' },
+  server: { type: 'boolean' },
+  links: { type: 'boolean' },
+} as const
+
+function isServer(command: string) {
+  return command === 'dev' || command === 'preview' || command === 'lsp'
+}
+
+function commandFlags(command: string) {
+  const flags = [...(commands[command].options ?? []), 'help', 'root', 'version']
+  if (!isServer(command)) flags.push('json')
+  return flags
 }
 
 class CliError extends Error {
@@ -110,12 +123,25 @@ function parseBytes(input: string): number {
   return bytes
 }
 
-function selectRoutes(routes: Report[], target?: string): Report[] {
-  if (target === undefined) return routes
-  const path = ('/' + target.replace(/^\//, '')).replace(/\/$/, '') || '/'
+function routePath(target: string) {
+  const path = target.split(/[?#]/, 1)[0]
+  return ('/' + path.replace(/^\//, '')).replace(/\/$/, '') || '/'
+}
+
+function selectRoutes(routes: Report[], path?: string): Report[] {
+  if (path === undefined) return routes
+  // Match copied URLs as the server does. Keep the original escaped path
+  // for diagnostics and let malformed escapes fall through to ROUTE_NOT_FOUND.
+  let name = path
+  try { name = decodeURIComponent(path) } catch { /* Invalid route. */ }
   const route =
-    routes.find((r) => r.path === path) ?? routes.find((r) => r.mode === 'request' && match(r.path, path))
-  if (!route) throw new CliError('ROUTE_NOT_FOUND', `No route matches ${path}. Try "kiem routes".`)
+    routes.find((r) => r.path === name) ?? routes.find((r) => r.mode === 'request' && match(r.path, name))
+  if (!route) {
+    const suggestion = suggest(path, routes.map(r => r.path))
+    throw issue('ROUTE_NOT_FOUND', 'cli', `No route matches ${path}.`, {
+      suggestion, hint: suggestion ? `Did you mean "${suggestion}"?` : 'Run "kiem routes" to list available paths.',
+    })
+  }
   return [route]
 }
 
@@ -178,68 +204,33 @@ export async function main(args: string[], wizard?: CreateWizard): Promise<void>
     const { values, positionals } = parseArgs({
       args,
       allowPositionals: true,
-      options: {
-        help: { type: 'boolean', short: 'h' },
-        version: { type: 'boolean', short: 'v' },
-        root: { type: 'string' },
-        port: { type: 'string', short: 'p' },
-        json: { type: 'boolean' },
-        stdio: { type: 'boolean' },
-        check: { type: 'boolean' },
-        fix: { type: 'boolean' },
-        scripts: { type: 'boolean' },
-        'deny-warnings': { type: 'boolean' },
-        'dry-run': { type: 'boolean' },
-        template: { type: 'string' },
-        add: { type: 'string', multiple: true },
-        git: { type: 'boolean' },
-        'no-git': { type: 'boolean' },
-        install: { type: 'boolean' },
-        'no-install': { type: 'boolean' },
-        yes: { type: 'boolean', short: 'y' },
-        static: { type: 'boolean' },
-        'max-js': { type: 'string' },
-        js: { type: 'boolean' },
-        css: { type: 'boolean' },
-        server: { type: 'boolean' },
-        links: { type: 'boolean' },
-      },
+      options,
     })
     json = !!values.json
     command = positionals.shift() ?? 'help'
     function output(fields: object, text: string) {
       print(json ? JSON.stringify({ ...report(command), ...fields }) : text)
     }
-    if (values.version || command === 'version') return output({ version: pkg.version }, pkg.version)
+    if (values.version || (command === 'version' && !values.help)) return output({ version: pkg.version }, pkg.version)
     const topic = command === 'help' ? positionals[0] : values.help ? command : undefined
-    if (topic === 'create') {
-      const { createHelp } = await import('./create-site.js')
-      return output({ help: createHelp }, createHelp)
-    }
-    if (topic === 'fmt' || topic === 'lint') {
-      const flags = topic === 'fmt' ? '[--check]' : '[--fix] [--deny-warnings]'
-      const text = [
-        `kiem ${topic} [src/path ...] ${flags} [--scripts] [--root <dir>] [--json]`,
-        'Defaults to all .kiem files in src/. No page loaders are executed.',
-        topic === 'fmt' ? 'Writes formatted templates. --check reports differences without writing.' :
-          'Use --fix for safe edits. --deny-warnings fails CI on warnings as well as errors.',
-        'Include --scripts to run the project’s local ' + (topic === 'fmt' ? 'oxfmt' : 'oxlint') + ' on .ts, .js and .mjs files.',
-      ].join('\n')
+    if (topic !== undefined) {
+      const { commandHelp } = await import('./cli-help.js')
+      const text = await commandHelp(topic)
+      if (!text) {
+        const suggestion = suggest(topic, Object.keys(commands))
+        throw issue('USAGE', 'cli', `Unknown help topic "${topic}".`, {
+          suggestion, hint: suggestion ? `Did you mean "kiem help ${suggestion}"?` : 'Run kiem --help to see commands.',
+        })
+      }
       return output({ help: text }, text)
     }
-    if ((values.help && command === 'lsp') || (command === 'help' && positionals[0] === 'lsp')) {
-      const text = 'kiem lsp [--stdio] [--root <dir>]\nStart the Kiem language server over stdio. Configure your editor to launch this command.\nUse kiem check --json for a single report.'
-      return output({ help: text }, text)
-    }
-    if ((values.help && command === 'why') || (command === 'help' && positionals[0] === 'why'))
-      return output({ help: whyHelp }, whyHelp)
     if (values.help || command === 'help') return output({ help, commands: Object.keys(commands) }, help)
     if (!Object.hasOwn(commands, command))
       throw new CliError('USAGE', `Unknown command "${command}". Try "kiem --help".`)
     const spec = commands[command]
-    const serving = command === 'dev' || command === 'preview' || command === 'lsp'
+    const flags = commandFlags(command)
     for (const flag of Object.keys(values)) {
-      if (flag === 'root' || (flag === 'json' && !serving) || spec.options?.includes(flag)) continue
+      if (flags.includes(flag)) continue
       throw new CliError('USAGE', `--${flag} is not valid for kiem ${command}`)
     }
     if (positionals.length < (spec.min ?? 0) || positionals.length > (spec.max ?? 0)) {
@@ -305,10 +296,14 @@ export async function main(args: string[], wizard?: CreateWizard): Promise<void>
 
     if (command === 'doctor') {
       const config = readConfig(root)
-      const { files } = await import('./project.js')
-      const pages = Array.from(files(join(root, 'src/pages'))).filter((file) =>
-        /\.(kiem|md|html)$/.test(file),
-      )
+      readSite(root)
+      if (config.cloudflare) readCloudflareDomain(root)
+      const sources = [...files(join(root, 'src/pages'))]
+      const pages = sources.filter(isPageFile)
+      const endpoints = sources.filter(isEndpointFile)
+      const markdown = pages.find(file => file.endsWith('.md'))
+      if (markdown) requireMarkdown(config, 'src/pages/' + markdown)
+      if (endpoints.length) requireEndpointAdapter(config, 'src/pages/' + endpoints[0])
       const { version: vite, rolldownVersion: rolldown } = await import('./vite.js')
       const pipeline = {
         template: 'Kiem + parse5',
@@ -326,12 +321,13 @@ export async function main(args: string[], wizard?: CreateWizard): Promise<void>
         rolldown,
         pipeline,
         pages,
+        endpoints,
         config,
       }
       const [major, minor] = process.versions.node.split('.').map(Number)
       if (runtime.name === 'node' && (major < 22 || (major === 22 && minor < 18)))
         throw new CliError('NODE_VERSION', `Node ${pkg.engines.node} required`, info)
-      if (!pages.length)
+      if (!pages.length && !endpoints.length)
         throw new CliError('NO_PAGES', 'No pages in src/pages. Run "kiem make page index".', info)
       return output(
         info,
@@ -339,11 +335,12 @@ export async function main(args: string[], wizard?: CreateWizard): Promise<void>
           `Kiem ${pkg.version}  ·  ${runtimeLabel} v${runtime.version}  ·  Vite ${vite}  ·  Rolldown ${rolldown}`,
           root,
           `HTML  ${pipeline.template}  ·  TypeScript  ${pipeline.typescript}  ·  Client minifier  ${pipeline.clientMinifier}`,
-          `${pages.length} page files  ·  Node adapter ${config.node ? 'on' : 'off'}  ·  Cloudflare ${config.cloudflare ? 'on' : 'off'}  ·  Tailwind ${config.tailwind ? 'on' : 'off'}  ·  Markdown ${config.markdown ? 'on' : 'off'}`,
+          `${pages.length} page file${pages.length === 1 ? '' : 's'}  ·  ${endpoints.length} API endpoint${endpoints.length === 1 ? '' : 's'}`,
+          `Node adapter ${config.node ? 'on' : 'off'}  ·  Cloudflare ${config.cloudflare ? 'on' : 'off'}  ·  Tailwind ${config.tailwind ? 'on' : 'off'}  ·  Markdown ${config.markdown ? 'on' : 'off'}`,
         ].join('\n'),
       )
     }
-    if (serving) {
+    if (isServer(command)) {
       const input = values.port ?? (command === 'dev' ? '5173' : '4173')
       if (!/^\d+$/.test(input) || Number(input) > 65535)
         throw new CliError('USAGE', '--port must be an integer from 0 to 65535')
@@ -355,7 +352,8 @@ export async function main(args: string[], wizard?: CreateWizard): Promise<void>
     const limit = values['max-js'] === undefined ? undefined : parseBytes(values['max-js'])
     const { analyze, buildSite } = await import('./build.js')
     const reports = command === 'build' ? await buildSite(root) : await analyze(root, { links: values.links })
-    const routes = selectRoutes(reports, first)
+    const path = first === undefined ? undefined : routePath(first)
+    const routes = selectRoutes(reports, path)
     if (command === 'why' && !json) {
       const { formatWhy } = await import('./why.js')
       return print(formatWhy(routes, values))
@@ -390,7 +388,7 @@ export async function main(args: string[], wizard?: CreateWizard): Promise<void>
               : 'Check the URL, the route name and the files in public/.',
           }).diagnostic)
         }
-        if (first && r.mode === 'request')
+        if (path && r.mode === 'request')
           failures.push(issue('NO_STATIC_HTML', 'check', `${r.path} has no static HTML to check for links`, {
             ...location, hint: 'Test this response at request time, or check a static route.',
           }).diagnostic)
@@ -412,7 +410,7 @@ export async function main(args: string[], wizard?: CreateWizard): Promise<void>
         ? `${d.route} · HTML line ${d.line} · ${d.message}`
         : d.message)
       const filters = [values.static && '--server', limit !== undefined && '--js', values.links && '--links'].filter(Boolean).join(' ')
-      const target = first ? ' ' + first : ''
+      const target = path ? ' ' + (path.includes('[') ? `'${path}'` : path) : ''
       const project = values.root ? ' --root ' + JSON.stringify(values.root) : ''
       const hint = `kiem why${target} ${filters}${project}`
       throw new CliError('CONSTRAINT', [...violations, 'Trace with ' + hint].join('\n'), {
@@ -429,24 +427,37 @@ export async function main(args: string[], wizard?: CreateWizard): Promise<void>
     output({ root, routes, ...(Object.keys(reasons).length ? { reasons } : {}) }, lines.join('\n'))
   } catch (error) {
     process.exitCode = 1
-    if (!command && args[0] && Object.hasOwn(commands, args[0])) command = args[0]
-    const cli = error instanceof CliError ? error :
-      error instanceof TypeError && (error as NodeJS.ErrnoException).code?.startsWith('ERR_PARSE_ARGS')
-        ? new CliError('USAGE', error.message) : undefined
+    // On a parse failure, recover the command and option names only. Never
+    // dispatch from this permissive parse or include an option's value in a hint.
+    let unknownFlag: string | undefined
+    const parseFailure = error instanceof TypeError && (error as NodeJS.ErrnoException).code?.startsWith('ERR_PARSE_ARGS')
+    if (!command && parseFailure) {
+      const { positionals, values } = parseArgs({ args, options, strict: false, allowPositionals: true })
+      if (Object.hasOwn(commands, positionals[0])) command = positionals[0]
+      if ((error as NodeJS.ErrnoException).code === 'ERR_PARSE_ARGS_UNKNOWN_OPTION')
+        unknownFlag = Object.keys(values).find(flag => !Object.hasOwn(options, flag))
+    }
+    const cli = error instanceof CliError ? error : parseFailure ? new CliError('USAGE', error.message) : undefined
     let diagnostics: Diagnostic[]
     if (cli) {
       const { code } = cli
       let message = cli.message
-      const choice = code === 'USAGE' && command && !Object.hasOwn(commands, command)
+      let choice = code === 'USAGE' && command && !Object.hasOwn(commands, command)
         ? suggest(command, Object.keys(commands)) : undefined
       let hint = choice ? `Did you mean "kiem ${choice}"?` : undefined
       if (code === 'USAGE') {
         message = message.split('. To specify a positional argument')[0]
+        if (unknownFlag && Object.hasOwn(commands, command)) {
+          const match = suggest(unknownFlag, commandFlags(command))
+          if (match) choice = '--' + match
+        }
         if (command === 'create') {
           hint = 'Try "kiem create --help" for templates, integrations and installation options.'
         } else if (command === 'why') {
           hint = 'Try "kiem why --help" for examples with --js, --css and --server.'
-        } else if (!hint && !message.includes('--help')) hint = 'Run kiem --help to see commands and flags.'
+        } else if (Object.hasOwn(commands, command)) hint = `Run "kiem ${command} --help" for options and examples.`
+        else if (!hint && !message.includes('--help')) hint = 'Run kiem --help to see commands and flags.'
+        if (choice && unknownFlag) hint = `Did you mean "${choice}"? ${hint}`
       }
       diagnostics = cli.diagnostics.length ? cli.diagnostics :
         [issue(code, 'cli', message, { suggestion: choice, hint }).diagnostic]

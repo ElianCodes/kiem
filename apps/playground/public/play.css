@@ -248,7 +248,7 @@
 }
 @media (max-width: 38rem) {
   #playground { --code: 1rem/1.55 var(--mono); --gutter: 3.2rem }
-  #playground .masthead { padding-block: .9rem }
+  #playground .masthead { padding-block: .9rem; flex-wrap: wrap }
   #playground .primary { gap: .8rem }
   #play-help { font-size: .92rem }
   #playground .play-tools { width: 100%; gap: .4rem }

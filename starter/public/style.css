@@ -146,6 +146,7 @@ pre .tok-operator { color: #a2cec0 }
 .counter button:last-child { color: var(--ink); background: #f9faf5; border: 1px solid #aebfae }
 .counter button:last-child:hover { background: white; border-color: var(--ink) }
 .hint { margin-top: 1rem; font-size: .93rem }
+.footer, .footer nav { display: flex; flex-wrap: wrap; gap: .75rem 1.25rem }
 .footer {
   justify-content: space-between;
   margin-top: clamp(3rem, 6vw, 5.5rem);
@@ -388,10 +389,17 @@ pre .tok-operator { color: #a2cec0 }
 @media (max-width: 840px) {
   .route-proof { grid-template-columns: 100%; gap: 1.4rem }
 }
-@media (max-width: 560px) {
+.site-header .repo-link { font-size: .94rem; font-weight: 500; margin-left: .5rem }
+.site-header .repo-link:hover { text-decoration: underline }
+@media (max-width: 800px) {
   .site-header { flex-wrap: wrap }
+  .site-header .repo-link { margin-left: auto; font-size: .85rem }
+  .site-header .primary { order: 1; flex-basis: 100%; justify-content: space-between; gap: .5rem; flex-wrap: wrap }
+}
+@media (max-width: 560px) {
   .site-header .version { display: inline }
-  .site-header .primary { flex-basis: 100%; justify-content: space-between; gap: .6rem; padding-inline: .5rem 0; flex-wrap: wrap }
+  .footer { flex-direction: column; align-items: flex-start }
+  .footer nav { gap: .75rem }
   .install, .route-trace { padding: .7rem .75rem .95rem }
   .install legend, .route-trace legend { font-size: .69rem }
   .install label, .route-trace label { padding: .65rem .42rem; font-size: .8rem }

@@ -1,4 +1,9 @@
 <footer class="frame footer">
   <span>Built with Kiem</span>
+  <nav aria-label="Community">
+    <a href="https://github.com/Kiemlabs">Kiemlabs</a>
+    <a href="https://github.com/Kiemlabs/kiem/tree/main/site">Website source</a>
+    <a href="https://github.com/sponsors/ElianCodes">Sponsor</a>
+  </nav>
   <a href="#main">Back to top <span aria-hidden="true">↑</span></a>
 </footer>

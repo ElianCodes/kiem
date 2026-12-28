@@ -11,6 +11,7 @@
     <meta property="og:type" content="website">
     <link rel="canonical" href="https://kiem.build/">
     <meta property="og:url" content="https://kiem.build/">
+    <SocialImage />
     <link rel="icon" href="/mark.svg" type="image/svg+xml">
     <link rel="stylesheet" href="/style.css">
   </head>

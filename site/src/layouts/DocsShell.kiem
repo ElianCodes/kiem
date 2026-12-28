@@ -11,6 +11,7 @@
     <meta property="og:type" content="website">
     <meta property="og:url" data-bind-content="props.meta.canonical">
     <link rel="canonical" data-bind-href="props.meta.canonical">
+    <SocialImage />
     <link rel="icon" href="/mark.svg" type="image/svg+xml">
     <link rel="stylesheet" href="/style.css">
     <link rel="stylesheet" href="/docs.css">

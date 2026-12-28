@@ -11,6 +11,8 @@ Place the stylesheet at `public/style.css`. Use a root-relative path so nested p
 <link rel="icon" href="/mark.svg" type="image/svg+xml">
 ```
 
+Files under the top-level `public/.well-known/` directory are public too. Keep credentials outside it. Other dot-prefixed entries, including hidden descendants, are skipped. Preview and the Node adapter serve `.md` as `text/markdown` and `/.well-known/api-catalog` as `application/linkset+json`. Set equivalent headers on a static host if needed.
+
 > Run `kiem why / --css` to see direct links, inline style sizes and the generated Tailwind stylesheet.
 
 ## [Serve responsive images](#images)

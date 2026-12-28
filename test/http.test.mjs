@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, mkdir, writeFile, rm, symlink } from 'node:fs/promises'
+import { mkdtemp, mkdir, writeFile, rm, symlink, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { get } from 'node:http'
@@ -152,4 +152,44 @@ test('Node server uses the bound address and rejects conflicts', async (t) => {
   })
   assert.equal(body, origin + '/?ok works')
   await assert.rejects(serve(root, noRoute, port), { code: 'EADDRINUSE' })
+})
+
+test('public discovery files reach preview without exposing other hidden entries', async t => {
+  const { buildSite, analyze } = await import('../lib/build.js')
+  const root = await mkdtemp(join(tmpdir(), 'kiem-discovery-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  for (const dir of ['public/.well-known/acme-challenge', 'public/.hidden', 'public/nested/.well-known', 'src/pages/.well-known'])
+    await mkdir(join(root, dir), { recursive: true })
+  await writeFile(join(root, 'src/pages/index.kiem'), '<a href="/.well-known/api-catalog">Catalog</a><a href="/note.md">Note</a>')
+  await writeFile(join(root, 'src/pages/.well-known/skip.kiem'), 'hidden')
+  const hidden = ['.env', '.hidden/file', '.well-known/.private', 'nested/.well-known/ignore']
+  for (const file of hidden) await writeFile(join(root, 'public', file), 'hidden')
+  const catalog = join(root, 'public/.well-known/api-catalog')
+  await writeFile(join(root, 'public/note.md'), '# Café')
+  await writeFile(join(root, 'public/.well-known/acme-challenge/token'), 'proof')
+  const [before] = await analyze(root, { links: true })
+  assert.ok(before.links.some(link => link.target === '/.well-known/api-catalog' && link.kind === 'broken'))
+  await writeFile(catalog, '{"linkset":[]}')
+  const [after] = await analyze(root, { links: true })
+  assert.deepEqual(after.links.map(link => link.kind), ['file', 'file'])
+  assert.deepEqual((await buildSite(root)).map(route => route.path), ['/'])
+  const dir = join(root, 'dist/client')
+  const app = createApp(dir, noRoute)
+  for (const path of hidden) {
+    await assert.rejects(stat(join(dir, path)), { code: 'ENOENT' })
+    assert.equal((await app(request('/' + path))).status, 404)
+  }
+  assert.equal(await (await app(request('/.well-known/acme-challenge/token'))).text(), 'proof')
+  for (const [path, type, body] of [
+    ['/note.md', 'text/markdown; charset=utf-8', '# Café'],
+    ['/.well-known/api-catalog', 'application/linkset+json', '{"linkset":[]}'],
+  ]) {
+    const response = await app(request(path))
+    assert.equal(response.status, 200)
+    assert.equal(response.headers.get('content-type'), type)
+    assert.equal(await response.text(), body)
+    const head = await app(request(path, 'HEAD'))
+    assert.equal(head.headers.get('content-type'), type)
+    assert.equal(head.body, null)
+  }
 })

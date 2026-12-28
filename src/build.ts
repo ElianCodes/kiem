@@ -234,7 +234,7 @@ async function prepare(root: string, { links, seo }: AnalysisOptions = {}) {
   const pub = join(root, 'public')
   if (lstatSync(pub, { throwIfNoEntry: false })?.isSymbolicLink())
     throw issue('PUBLIC_SYMLINK', 'build', 'public cannot be a symlink', { hint: 'Use a regular public directory inside your project.' })
-  const publicFiles = [...files(pub)]
+  const publicFiles = [...files(pub, '', true)]
   const vite = await createServer({
     ...viteOptions(root),
     // Vite reads its publicDir while preparing loaders. Deno rejects the empty

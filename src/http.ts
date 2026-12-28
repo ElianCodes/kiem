@@ -14,6 +14,7 @@ const types: Record<string, string> = {
   '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.mjs': 'text/javascript; charset=utf-8',
+  '.md': 'text/markdown; charset=utf-8',
   '.txt': 'text/plain; charset=utf-8',
   '.xml': 'application/xml',
   '.json': 'application/json',
@@ -64,7 +65,9 @@ async function staticFile(directory: string, pathname: string): Promise<Response
       const info = await stat(file)
       if (info.isFile()) {
         const headers = {
-          'Content-Type': types[extname(file).toLowerCase()] ?? 'application/octet-stream',
+          'Content-Type': part === join('.well-known', 'api-catalog')
+            ? 'application/linkset+json'
+            : types[extname(file).toLowerCase()] ?? 'application/octet-stream',
           'Content-Length': String(info.size),
           'X-Content-Type-Options': 'nosniff',
         }

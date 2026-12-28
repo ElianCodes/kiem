@@ -134,12 +134,12 @@ console.log('Kiem running at http://' + host + ':' + app.address().port)
 }
 
 // Only account for direct references in the emitted HTML. Never fetch remote assets.
-function resources(html: string, path: string, assets: Assets) {
+function resources(html: string, target: string, assets: Assets) {
   const scripts: Resource[] = []
   const stylesheets: Resource[] = []
   const seen = new Set<string>()
   const origin = 'https://kiem.invalid'
-  const documentUrl = origin + path + (path === '/' ? '' : '/')
+  const documentUrl = origin + target
   let base: URL | undefined
   function linked(kind: 'script' | 'style', href: string) {
     const list = kind === 'script' ? scripts : stylesheets
@@ -297,7 +297,7 @@ async function prepare(root: string, links = false) {
         }, undefined, trace)
         if (typeof html !== 'string') throw new Error(`${route.loader}: static pages must render HTML`)
         // A numeric slug produced by paths() is still an ordinary page.
-        const errorStatus = path === '/404' ? 404 : route.pattern === '/500' ? 500 : undefined
+        const errorStatus = route.pattern === '/404' ? 404 : route.pattern === '/500' ? 500 : undefined
         const target = errorStatus ? path + '.html' : path === '/' ? '/index.html' : path + '/index.html'
         if (assets.has(target)) throw issue('ASSET_CONFLICT', 'build', `Public file conflicts with route: ${target}`, {
           route: path, file: meta.file, related: [{ file: 'public' + target, message: 'Conflicting file' }],
@@ -312,7 +312,7 @@ async function prepare(root: string, links = false) {
           ...(selected && { clientFeatures: selected }),
           clientSources: selected ? [...trace.keys()] : [],
           clientPaths: selected ? [...trace.values()] : [],
-          ...resources(html, path, assets),
+          ...resources(html, target, assets),
         })
       }
     }
@@ -367,7 +367,8 @@ export async function buildSite(root: string): Promise<Report[]> {
     requests.length && config.node ? await bundleServer(root, requests, paths, errorPage) : new Map()
   if (config.cloudflare) {
     const { cloudflare } = await import('./cloudflare.js')
-    for (const [file, bytes] of await cloudflare(root, requests, paths, errorPage)) server.set(file, bytes)
+    const notFound = reports.some(r => r.errorStatus === 404)
+    for (const [file, bytes] of await cloudflare(root, requests, paths, { notFound, errorPage })) server.set(file, bytes)
   }
   const temp = await mkdtemp(join(root, '.kiem-build-'))
   const next = join(temp, 'new')

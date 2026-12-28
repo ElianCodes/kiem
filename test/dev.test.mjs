@@ -105,3 +105,18 @@ test('Vite distinguishes generated paths from request routes with TypeScript loa
   assert.match((await send(server, '/profile/Elian?label=%3Chello%3E')).body, /Elian &lt;hello&gt; Kiem/)
   assert.match((await send(server, '/readme')).body, /<h1>Markdown works<\/h1>/)
 })
+
+test('Vite keeps a generated 404 slug separate from the missing page', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'kiem-dev-slug-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const pages = join(root, 'src/pages')
+  await mkdir(pages, { recursive: true })
+  await writeFile(join(pages, '[slug].kiem'), '<h1>Article</h1>')
+  await writeFile(join(pages, '[slug].page.ts'), "export const paths = () => [{ slug: '404' }]")
+  const server = await createDevServer(root, 4321, true)
+  t.after(() => server.close())
+  assert.equal((await send(server, '/404/')).status, 200)
+  const missing = await send(server, '/missing/')
+  assert.equal(missing.status, 404)
+  assert.doesNotMatch(missing.body, /Article/)
+})

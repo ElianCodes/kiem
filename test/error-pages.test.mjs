@@ -123,3 +123,41 @@ test('development still reports the failing loader when a custom 500 page exists
     await vite.close()
   }
 })
+
+test('generated 404 and 500 slugs are articles, not site-wide fallbacks', async t => {
+  const { root, page, client } = project(t)
+  page('[slug].kiem', '<h1>Article {{ slug }}</h1>')
+  page('[slug].page.ts', `
+    export const paths = () => [{ slug: '404' }, { slug: '500' }]
+    export const load = ({ params }) => params
+  `)
+  const routes = await buildSite(root)
+  for (const slug of ['404', '500']) {
+    assert.equal(routes.find(route => route.path === '/' + slug).errorStatus, undefined)
+    assert.ok(!existsSync(join(client, slug + '.html')))
+    assert.ok(readFileSync(join(client, slug, 'index.html'), 'utf8').includes('Article ' + slug))
+    assert.ok(readFileSync(join(client, 'sitemap.xml'), 'utf8').includes('/' + slug + '/'))
+  }
+  const config = JSON.parse(readFileSync(join(root, 'dist/wrangler.jsonc'), 'utf8'))
+  assert.equal(config.assets.not_found_handling, undefined)
+  const [send] = await adapters(root)
+  assert.equal((await send('/404/')).status, 200)
+  const missing = await send('/missing/')
+  assert.equal(missing.status, 404)
+  assert.doesNotMatch(await missing.text(), /Article/)
+})
+
+test('error page resource reports resolve relative files beside the emitted HTML', async t => {
+  const { root, page, write } = project(t)
+  write('public/error.css', 'p{}')
+  write('public/error.js', 'void 0')
+  for (const code of ['404', '500'])
+    page(code + '.kiem', '<link rel="stylesheet" href="error.css"><script src="error.js"></script>')
+  const routes = await analyze(root, { links: true })
+  for (const path of ['/404', '/500']) {
+    const report = routes.find(route => route.path === path)
+    assert.deepEqual(report.stylesheets, [{ source: '/error.css', bytes: 3 }])
+    assert.deepEqual(report.scripts, [{ source: '/error.js', bytes: 6 }])
+    assert.equal(report.unmeasuredScripts, false)
+  }
+})

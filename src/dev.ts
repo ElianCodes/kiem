@@ -116,11 +116,11 @@ export async function createDevServer(
               // Discover on demand so new pages, components and config changes appear without restart.
               const routes = await discover(root, (file) => vite.ssrLoadModule(file))
               const exact = routes.find((r) => r.mode === 'static' && r.paths.includes(path))
-              const fallback = routes.find((r) => r.mode === 'static' && r.paths.includes('/404'))
+              const fallback = routes.find((r) => r.mode === 'static' && r.pattern === '/404')
               const candidates = exact ? [exact] : routes.filter((r) => r.mode === 'request')
               if (isRead(method) && !exact && fallback) candidates.push(fallback)
               for (const route of candidates) {
-                const notFound = route === fallback && (!exact || path === '/404')
+                const notFound = route === fallback
                 const params = match(route.pattern, notFound ? '/404' : path)
                 if (!params) continue
                 if (!('template' in route) || !isRead(method)) {

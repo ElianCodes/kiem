@@ -36,6 +36,8 @@ test('public docs over stateless Streamable HTTP', async t => {
     }
     for (const { version, revision, pages } of indexes) {
       for (const page of pages) {
+        const match = await call('search_docs', { query: page.id, version, revision, limit: 1 })
+        assert.equal(match.results[0]?.topic, page.id, version + ' ' + page.id)
         const full = await call('get_docs', { topic: page.id, version, revision })
         for (const s of page.sections) {
           const r = await call('get_docs', { topic: s.id, version, revision })

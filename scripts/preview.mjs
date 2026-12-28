@@ -34,6 +34,7 @@ export async function renderPreview(dist) {
       const dest = pages.get(link.pathname.replace(/\/$/, '') || '/')
       if (!dest) throw new Error('Missing local preview route: ' + link.href)
       const hash = link.hash.slice(1)
+      if (link.hasAttribute('data-terms')) link.dataset.slug = link.pathname.split('/').at(-2)
       link.href = '#' + (hash && hash !== 'main' ? dest.prefix + hash : dest.id)
     }
     const source = page.querySelector('main')

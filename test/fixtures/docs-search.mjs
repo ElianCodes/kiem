@@ -38,6 +38,11 @@ export const queries = [
 ]
 
 export const paraphrases = [
+  ['file-based routing', 'routing#files'],
+  ['How do I generate static paths for blog posts?', 'routing#generate'],
+  ['How do I handle a form submission?', 'forms#action'],
+  ['How can I pass props to a child component?', 'templates#props'],
+  ['routing --unknown-flag', null],
   ['sync a checkbox', 'state#model'],
   ['how do I add a meta description', 'layouts#fill'],
   ['hide a negative value', 'state#visibility'],

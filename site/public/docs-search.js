@@ -1,4 +1,4 @@
-// The directory works on its own. Search reorders real links, including in the offline tour.
+// Search reorders real links.
 const directory = document.querySelector('.doc-index')
 if (directory) {
   const search = directory.querySelector('.doc-search')
@@ -35,6 +35,7 @@ if (directory) {
         else if (fields.some(field => field.some(term => term.startsWith(word)))) score++
         else { score = 0; break }
       }
+      if (query === (link.dataset.slug || link.pathname.split('/').at(-2))) score = 20
       if (score) hits.push({ link, score })
     }
     hits.sort((a, b) => b.score - a.score)

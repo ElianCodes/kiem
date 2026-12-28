@@ -16,7 +16,7 @@ src/pages/500.kiem           /500.html
 
 ## [Enumerate dynamic paths](#generate)
 
-Run `kiem make page 'notes/[slug]'`. For a static route, `paths()` returns one object per URL. Values are non-empty strings made of letters, digits, underscores or hyphens. Kiem calls `load()` for each entry.
+For a collection of notes or blog posts, generate one static URL per entry. Run `kiem make page 'notes/[slug]'`. For a static route, `paths()` returns one object per URL. Values are non-empty strings made of letters, digits, underscores or hyphens. Kiem calls `load()` for each entry.
 
 ```ts src/pages/notes/[slug].page.ts
 const notes = [

@@ -182,6 +182,9 @@ test('kiem.build uses the local Kiem compiler, route budgets and Cloudflare adap
   search.value = 'data-model'
   search.dispatchEvent(new window.Event('input'))
   assert.equal(doc.querySelector('#doc-results a').hash, '#docs-state-model')
+  search.value = 'routing'
+  search.dispatchEvent(new window.Event('input'))
+  assert.equal(doc.querySelector('#doc-results a').hash, '#docs-routing-files')
   search.value = '500'
   search.dispatchEvent(new window.Event('input'))
   assert.equal(doc.querySelector('#doc-results a').hash, '#docs-error-pages-server-error')
@@ -242,6 +245,11 @@ function checkSearch(t, html, script, pages) {
   assert.equal(key(doc.body, '/'), false)
   assert.equal(doc.activeElement, input)
   assert.equal(key(input, '/'), true)
+  for (const path of new Set(anchors.map(anchor => anchor.split('#')[0]))) {
+    input.value = path.split('/').filter(Boolean).pop()
+    input.dispatchEvent(new window.Event('input'))
+    assert.equal(results.firstElementChild?.pathname, path, input.value)
+  }
   const visited = []
   results.addEventListener('click', event => {
     event.preventDefault()

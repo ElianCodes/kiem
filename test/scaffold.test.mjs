@@ -171,3 +171,17 @@ test('generators reject traversal, symlinks and dangling links', (t) => {
   assert.throws(() => create(root, 'my-site'), /symlink/)
   assert.deepEqual(readdirSync(target), [])
 })
+
+test('the minimal site builds one self-contained page with a visible first edit and no client script', async (t) => {
+  const { buildSite } = await import('../lib/build.js')
+  const root = scratch(t)
+  create(root, 'hello')
+  const dir = join(root, 'hello')
+  const routes = await buildSite(dir)
+  assert.deepEqual(routes.map(route => [route.path, route.mode, route.jsBytes]), [['/', 'static', 0]])
+  const html = readFileSync(join(dir, 'dist/client/index.html'), 'utf8')
+  assert.match(html, /src\/pages\/index\.kiem/)
+  assert.match(html, /<style>/)
+  assert.doesNotMatch(html, /<script|<link[^>]+stylesheet|@import|url\(/i)
+  for (const path of ['guide', 'docs/cli']) assert.ok(html.includes('href="https://kiem.build/' + path + '/"'))
+})

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.1-alpha.5
+
+- Clarify local state and form warnings, measure direct JS and search docs by section (#76) ([c7397cff](https://github.com/Kiemlabs/kiem/commit/c7397cffe23cf6c53dd7d2e825571fdc0eb8055d))
+- Improve CLI help, route diagnostics, scaffolding and JavaScript budgets (#56) ([aad60d23](https://github.com/Kiemlabs/kiem/commit/aad60d23cf085fd274c37d55b228401c9d5bce35))
+
 ## 0.0.1-alpha.4
 
 - Serve custom 500.kiem pages on Node and Workers and keep numeric article slugs routable (#37) ([24c2bb8d](https://github.com/Kiemlabs/kiem/commit/24c2bb8d08087945f5056ab5599dd72ada133e35))

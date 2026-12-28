@@ -33,7 +33,7 @@ Use `data-each` to repeat an element. The item is in scope on that element and i
 
 ## [Text and attributes](#bindings)
 
-Double braces interpolate an escaped property path. `data-text` replaces the contents of one element. `data-bind-*` replaces an attribute, including a literal preview value. A false boolean removes a boolean HTML attribute. Use null to omit an ordinary attribute.
+Double braces interpolate an escaped property path. `data-text` replaces the contents of one element. `data-bind-*` replaces an attribute, including a literal preview value. A `false` boolean removes a boolean HTML attribute. Use `null` to omit an ordinary attribute.
 
 ```kiem HTML with preview values
 <a href="/sample/" data-bind-href="note.url"
@@ -41,21 +41,21 @@ Double braces interpolate an escaped property path. `data-text` replaces the con
 <input type="checkbox" data-bind-checked="note.ready">
 ```
 
-> Keep expressions, calls and HTML strings out of bindings. Kiem rejects dynamic event attributes, inline style bindings and unsafe URL schemes.
+> Keep expressions, calls and HTML strings out of bindings. Kiem rejects dynamic event attributes, inline `style` bindings and unsafe URL schemes.
 
 ## [Show code with syntax highlighting](#syntax)
 
-Use `data-syntax` on a code element. Bind the example as text so the tags and double braces appear as source. Kiem creates colored spans during rendering. The source stays copyable and a static page ships no JavaScript for highlighting.
+Use `data-syntax` on a `<code>` element. Bind the example as text so the tags and double braces appear as source. Kiem creates colored spans during rendering. The source stays copyable and a static page ships no JavaScript for highlighting.
 
 ```kiem src/components/Example.kiem
 <pre tabindex="0"><code data-syntax="kiem" data-text="props.source"></code></pre>
 ```
 
-> Choose kiem, html, ts, js, json, css or shell. A filename such as welcome.page.ts also works. Style the tok-* classes in your CSS. See starter/public/style.css in the Kiem repository for the full palette.
+> Choose `kiem`, `html`, `ts`, `js`, `json`, `css` or `shell`. A filename such as `welcome.page.ts` also works. Style the `tok-*` classes in your CSS. See `starter/public/style.css` in the Kiem repository for the full palette.
 
 ## [Extract a component](#props)
 
-Use a PascalCase filename and the matching tag. A literal attribute passes a string. `data-bind-item` passes the object itself. Inside the component, values live under props. The caller supplies the slot contents.
+Use a PascalCase filename and the matching tag. A literal attribute passes a string. `data-bind-item` passes the object itself. Inside the component, values live under `props`. The caller supplies the slot contents.
 
 ```kiem src/components/Note.kiem
 <article>
@@ -74,4 +74,4 @@ Both the bound prop and the slot can read the loop variable. Component internals
 </Note>
 ```
 
-> Run kiem inspect /notes to see the page, its loader and the components it reaches.
+> Run `kiem inspect /notes` to see the page, its loader and the components it reaches.

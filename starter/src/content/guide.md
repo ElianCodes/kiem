@@ -191,10 +191,10 @@ Refresh `/meetup/`. You should see two talks, with a Workshop label on the first
 | `{{ city }}` | Insert escaped text. A dotted path like `talk.start` reads a nested value. |
 | `data-each` | Repeat the element once per item in an array. An empty array creates no elements. |
 | `data-text` | Replace the element’s contents with escaped text. |
-| `data-bind-*` | Set an attribute from data. A boolean such as `disabled` disappears when its bound value is false. |
+| `data-bind-*` | Set an attribute from data. A boolean such as `disabled` disappears when its bound value is `false`. |
 | `data-if` | Keep the element only if the value is truthy. Kiem checks the condition before reading its children. |
 
-Use property paths in markup. Put calculations and fetching in `load()`, which can be async. Kiem accepts one loader per page in `.page.ts`, `.page.js` or `.page.mjs`. By default it runs at build time and sends the resulting HTML to visitors.
+Use property paths in markup. Put calculations and fetching in `load()`, which can be `async`. Kiem accepts one loader per page in `.page.ts`, `.page.js` or `.page.mjs`. By default it runs at build time and sends the resulting HTML to visitors.
 
 ## [Pass props and fill a slot](#components)
 
@@ -239,7 +239,7 @@ Let an organizer count raised hands for each talk. Create the component below. I
 | Binding | What it does |
 | --- | --- |
 | `data-state` | Start a new scope with a flat JSON object. Here `count` starts at zero. Keys can hold strings, numbers or booleans. |
-| `data-value` | Keep the text of the output in sync with `count`. The literal 0 is visible before the script loads. |
+| `data-value` | Keep the text of the `output` in sync with `count`. The literal `0` is visible before the script loads. |
 | `data-on-click` | `count++` adds one. `count = 0` resets the value. You can also decrement a number, toggle a boolean or assign a JSON literal of the same type. |
 
 Put the counter inside the loop, alongside the time. Each copy gets its own state and both use the same browser module.
@@ -286,7 +286,7 @@ Try this fragment inside the page’s `<main>`. Type your name and press **Toggl
 
 `data-model` binds the name field to a string. `open` and `!open` show opposite messages. Both elements stay in the DOM. Use `data-if` to omit an element when Kiem renders the HTML. All client bindings use the closest `data-state` scope.
 
-Match the initial value to the control. Use a string for a text field, single select or radio button with a value, a number for number or range inputs and a boolean for checkboxes.
+Match the initial value to the control. Use a string for a text field, single select or radio button with a value, a number for `number` or `range` inputs and a boolean for checkboxes.
 
 </details>
 
@@ -451,7 +451,7 @@ Trace the module to `Counter.kiem` on the schedule. The HTML talk’s detail pag
 npm run kiem -- why /meetup --css
 ```
 
-Look for `/style.css` and its size. Kiem traces direct stylesheet links, inline style blocks and generated Tailwind CSS. External or missing files have unknown sizes. Nested CSS imports and style attributes are outside this report.
+Look for `/style.css` and its size. Kiem traces direct stylesheet links, inline `style` blocks and generated Tailwind CSS. External or missing files have unknown sizes. Nested CSS imports and `style` attributes are outside this report.
 
 </div>
 
@@ -514,7 +514,7 @@ npm run kiem -- check --links
 
 The talk page must stay static and ship zero JS. The schedule may use up to 5,000 bytes. `--static` rejects request rendering, form actions and API routes. `--max-js` checks direct script bytes before compression, including inline code and local scripts.
 
-A failed check exits with status 1 and suggests a `why` command. An unknown script size also fails a JS budget. The check cannot follow every dynamic import. Vite’s development reload client is separate from the production measurement.
+A failed check exits with status `1` and suggests a `why` command. An unknown script size also fails a JS budget. The check cannot follow every dynamic import. Vite’s development reload client is separate from the production measurement.
 
 ## [Render a page on request](#server)
 
@@ -542,7 +542,7 @@ export function load({ request }: { request: Request }) {
 </main>
 ```
 
-Visit `/welcome/?name=Elian`, then change the name in the URL. The server reads a fresh Web Request each time. The greeting needs no browser JS. Other pages keep their existing render mode.
+Visit `/welcome/?name=Elian`, then change the name in the URL. The server reads a fresh Web `Request` each time. The greeting needs no browser JS. Other pages keep their existing render mode.
 
 ```shell
 npm run kiem -- why /welcome --server
@@ -554,7 +554,7 @@ For a parameterized request route, read `params` inside `load()`. You can skip `
 <details>
 <summary>Return data instead of a page</summary>
 
-Try `/welcome/?name=Elian&format=json` with the loader below. The JSON branch returns a complete Web Response. For every other request, Kiem uses the same HTML template as before. Check the `Content-Language` header on the HTML response.
+Try `/welcome/?name=Elian&format=json` with the loader below. The JSON branch returns a complete Web `Response`. For every other request, Kiem uses the same HTML template as before. Check the `Content-Language` header on the HTML response.
 
 ```ts src/pages/welcome.page.ts
 export const render = 'request'
@@ -568,14 +568,14 @@ export function load({ request, headers }: { request: Request, headers: Headers 
 }
 ```
 
-Use a request loader for these branches. Static loaders must return page data. Page loaders handle GET and HEAD requests.
+Use a request loader for these branches. Static loaders must return page data. Page loaders handle `GET` and `HEAD` requests.
 
 </details>
 
 <details>
 <summary>Submit a form from a static page</summary>
 
-Keep the server adapter enabled. Generate a page and a matching POST handler, then replace the page with the form below. The browser sends the field named `email` to the same URL.
+Keep the server adapter enabled. Generate a page and a matching `POST` handler, then replace the page with the form below. The browser sends the field named `email` to the same URL.
 
 ```shell
 npm run kiem -- make page signup
@@ -589,9 +589,9 @@ npm run kiem -- make action signup
 </form>
 ```
 
-Visit `/signup/` and submit an address. The generated handler checks for a nonempty value and saves nothing. Run `npm run kiem -- why /signup --server` to see why GET stays static while POST runs on the server.
+Visit `/signup/` and submit an address. The generated handler checks for a nonempty value and saves nothing. Run `npm run kiem -- why /signup --server` to see why `GET` stays static while `POST` runs on the server.
 
-For a separate JSON endpoint, run `npm run kiem -- make api signup`. Open `/api/signup/` to try the generated GET handler.
+For a separate JSON endpoint, run `npm run kiem -- make api signup`. Open `/api/signup/` to try the generated `GET` handler.
 
 </details>
 
@@ -638,7 +638,7 @@ Open the local preview, usually `http://127.0.0.1:4173/`. It serves the last suc
 
 Set `"cloudflareDomain": "example.com"` alongside `"cloudflare": true` in `kiem.config.json` to include a custom domain in the generated Wrangler configuration. Use your own hostname without a scheme or path.
 
-Local preview selects the Node adapter when both adapters are present. For a Cloudflare-only build it calls the Worker’s fetch handler locally. Building never deploys your site.
+Local preview selects the Node adapter when both adapters are present. For a Cloudflare-only build it calls the Worker’s `fetch` handler locally. Building never deploys your site.
 
 <details>
 <summary>Add a missing page and a sitemap</summary>
@@ -660,29 +660,29 @@ Look inside `dist/client/` for `404.html`, `robots.txt` and `sitemap.xml`. The s
 
 ## [CLI reference](#commands)
 
-Use `npm run kiem --` in place of `kiem` to run the local binary. Add `--root <dir>` to choose a project or `--json` for machine-readable output on commands other than dev and preview. Use `--dry-run` with create, make or add.
+Use `npm run kiem --` in place of `kiem` to run the local binary. Add `--root <dir>` to choose a project or `--json` for machine-readable output on commands other than `dev` and `preview`. Use `--dry-run` with `create`, `make` or `add`.
 
 | Command | Use it to |
 | --- | --- |
-| `kiem create my-site` | Choose a template, integrations, Git and dependency installation. Use --yes for a minimal project without prompts. |
+| `kiem create my-site` | Choose a template, integrations, Git and dependency installation. Use `--yes` for a minimal project without prompts. |
 | `kiem dev --port 5173` | Develop with Vite. Save a page or component to reload it. |
-| `kiem make page meetup` | Create src/pages/meetup.kiem. Use a quoted name like 'talks/[slug]' to generate a parameterized route and loader. |
-| `kiem make loader meetup` | Create a matching .page.ts file with a load() function. |
-| `kiem make action signup` | Create a POST handler for a signup page that has no loader yet. If it has a loader, add POST in that file. |
-| `kiem make api signup` | Create src/pages/api/signup.ts with a GET handler that returns JSON. API routes and form actions need Node or Cloudflare. |
+| `kiem make page meetup` | Create `src/pages/meetup.kiem`. Use a quoted name like `'talks/[slug]'` to generate a parameterized route and loader. |
+| `kiem make loader meetup` | Create a matching `.page.ts` file with a `load()` function. |
+| `kiem make action signup` | Create a `POST` handler for a signup page that has no loader yet. If it has a loader, add `POST` in that file. |
+| `kiem make api signup` | Create `src/pages/api/signup.ts` with a `GET` handler that returns JSON. API routes and form actions need Node or Cloudflare. |
 | `kiem make component Talk` | Create a PascalCase component with a default slot. |
-| `kiem make layout Shell` | Create a document with a title prop and a slot in src/layouts/Shell.kiem. |
-| `kiem add tailwind markdown` | Enable one or more features in kiem.config.json. Node and Cloudflare use the names node and cloudflare. |
+| `kiem make layout Shell` | Create a document with a `title` prop and a slot in `src/layouts/Shell.kiem`. |
+| `kiem add tailwind markdown` | Enable one or more features in `kiem.config.json`. Node and Cloudflare use the names `node` and `cloudflare`. |
 | `kiem routes` | List discovered routes, render modes and browser JS sizes. |
-| `kiem inspect /` | Find the page file, loader and components. Add --js, --css or --server for explanations. |
+| `kiem inspect /` | Find the page file, loader and components. Add `--js`, `--css` or `--server` for explanations. |
 | `kiem why /` | Explain the render mode, scripts and styles. Omit the route to compare all pages. |
 | `kiem check /talks/html --static --max-js 0` | Fail if the talk page needs a server or exceeds the JS budget. Omit both constraints for basic validation. |
-| `kiem check --links` | Check local destinations in static HTML. Use kiem why / --links to follow individual references. |
-| `kiem fmt --check` | Report templates that need formatting. Omit --check to write the changes. |
-| `kiem lint --deny-warnings` | Fail on template errors or warnings. Run kiem lint --fix to remove redundant roles. |
+| `kiem check --links` | Check local destinations in static HTML. Use `kiem why / --links` to follow individual references. |
+| `kiem fmt --check` | Report templates that need formatting. Omit `--check` to write the changes. |
+| `kiem lint --deny-warnings` | Fail on template errors or warnings. Run `kiem lint --fix` to remove redundant roles. |
 | `kiem lsp --stdio` | Start the language server for an editor. The VS Code extension starts its bundled server automatically. |
 | `kiem doctor` | Report the project root, tools and feature flags without executing page modules. |
-| `kiem build` | Generate production files in dist/ and report the cost per route. |
+| `kiem build` | Generate production files in `dist/` and report the cost per route. |
 | `kiem preview --port 4173` | Serve the last build. Rebuild to pick up source edits. |
 
 For all project setup options, see the [CLI reference on kiem.build](https://kiem.build/docs/cli/#create).
@@ -694,7 +694,7 @@ For all project setup options, see the [CLI reference on kiem.build](https://kie
 
 Run `npm run kiem -- check`. Follow the file, line and underline. For example, inside `data-each="post of posts"`, an `UNKNOWN_PROPERTY` error on `posts.title` means you should read the current item with `post.title`. Run the check again to verify the fix.
 
-For a coding agent, run `npm run --silent kiem -- check --json`. Read `diagnostics` even when the command exits with 1. Check the source still matches `edit.before` before applying a suggested edit. For generated HTML, trace the route back to its template.
+For a coding agent, run `npm run --silent kiem -- check --json`. Read `diagnostics` even when the command exits with `1`. Check the source still matches `edit.before` before applying a suggested edit. For generated HTML, trace the route back to its template.
 
 </details>
 

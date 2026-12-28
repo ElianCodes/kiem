@@ -16,7 +16,7 @@ Add browser behavior to one part of a page. Each instance has its own state and 
 
 ## [Bind a form field](#model)
 
-Use a string for text, search, email, tel, url, textarea, a single-select dropdown or radio buttons with explicit values. Use a boolean for a checkbox and a number for number or range inputs.
+Use a string for `text`, `search`, `email`, `tel`, `url`, `<textarea>`, a single-select dropdown or radio buttons with explicit values. Use a boolean for a checkbox and a number for `number` or `range` inputs.
 
 ```kiem A live estimate
 <form data-state='{"seats":2,"room":"Hall"}'>

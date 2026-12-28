@@ -4,7 +4,7 @@ Share the head, navigation and footer across pages while keeping each page in co
 
 ## [Create a layout](#shell)
 
-Run kiem make layout Shell. A layout is a complete document with one default slot in the body. Replace the generated file with this shell to add an optional named slot.
+Run `kiem make layout Shell`. A layout is a complete document with one default slot in the `<body>`. Replace the generated file with this shell to add an optional named slot.
 
 ```kiem src/layouts/Shell.kiem
 <!doctype html>
@@ -24,7 +24,7 @@ Run kiem make layout Shell. A layout is a complete document with one default slo
 
 ## [Fill a named slot](#fill)
 
-Use the layout as the only root element of the page. A direct template child with a slot attribute supplies content for the named outlet. Everything else goes in the default slot.
+Use the layout as the only root element of the page. A direct `<template>` child with a `slot` attribute supplies content for the named outlet. Everything else goes in the default slot.
 
 ```kiem src/pages/about.kiem
 <Shell title="About">
@@ -35,11 +35,11 @@ Use the layout as the only root element of the page. A direct template child wit
 </Shell>
 ```
 
-> The template wrapper disappears from the output. Use `data-bind-title`="title" to read a title from the page loader.
+> The `<template>` wrapper disappears from the output. Use `data-bind-title="title"` to read a title from the page loader.
 
 ## [Provide a fallback](#fallback)
 
-A component can also have named slots. Give an outlet children to use when the caller omits it. Slot content sees the caller’s variables, while the fallback sees the component’s props.
+A component can also have named slots. Give an outlet children to use when the caller omits it. Slot content sees the caller’s variables, while the fallback sees the component’s `props`.
 
 ```kiem src/components/Notice.kiem
 <aside>

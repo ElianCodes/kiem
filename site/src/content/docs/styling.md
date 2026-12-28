@@ -4,18 +4,18 @@ Use ordinary stylesheets, generate utilities with Tailwind or add a Markdown pag
 
 ## [Link public files](#public)
 
-Place the stylesheet at public/style.css. Use a root-relative path so nested pages still find it. Files in public keep their filenames. The /_kiem/ directory belongs to Kiem.
+Place the stylesheet at `public/style.css`. Use a root-relative path so nested pages still find it. Files in `public` keep their filenames. The `/_kiem/` directory belongs to Kiem.
 
 ```kiem Inside the document head
 <link rel="stylesheet" href="/style.css">
 <link rel="icon" href="/mark.svg" type="image/svg+xml">
 ```
 
-> Run kiem why / --css to see direct links, inline style sizes and the generated Tailwind stylesheet.
+> Run `kiem why / --css` to see direct links, inline style sizes and the generated Tailwind stylesheet.
 
 ## [Add Tailwind CSS](#tailwind)
 
-Run kiem add tailwind. Kiem scans the source tree, compiles Tailwind v4 with Oxide and inserts a link to /_kiem/tailwind.css. Write complete utility names so the scanner can find them. A custom theme is optional.
+Run `kiem add tailwind`. Kiem scans the source tree, compiles Tailwind v4 with Oxide and inserts a link to `/_kiem/tailwind.css`. Write complete utility names so the scanner can find them. A custom theme is optional.
 
 ```css src/styles/tailwind.css
 @theme {
@@ -23,11 +23,11 @@ Run kiem add tailwind. Kiem scans the source tree, compiles Tailwind v4 with Oxi
 }
 ```
 
-> Use class="text-leaf" in your markup. Kiem supplies the Tailwind import.
+> Use `class="text-leaf"` in your markup. Kiem supplies the Tailwind import.
 
 ## [Write a Markdown page](#markdown)
 
-Run kiem add markdown. Every .md file under src/pages becomes a route. The example below builds to /notes/. Use trusted content. Markdown supports raw HTML and renders inside a main element.
+Run `kiem add markdown`. Every `.md` file under `src/pages` becomes a route. The example below builds to `/notes/`. Use trusted content. Markdown supports raw HTML and renders inside a `<main>` element.
 
 ```text src/pages/notes.md
 # Notes
@@ -37,7 +37,7 @@ Plant **basil** after the last frost.
 [Back home](/)
 ```
 
-> Use a .kiem page for bindings. Double braces in Markdown stay literal.
+> Use a `.kiem` page for bindings. Double braces in Markdown stay literal.
 
 ## [Render Markdown inside a Kiem page](#fragments)
 

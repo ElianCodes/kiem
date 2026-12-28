@@ -142,3 +142,14 @@ test('keep link errors and SEO warnings together without leaking metadata values
   assert.doesNotMatch(JSON.stringify(result), /seo-test-value|confidential/)
   assert.equal(report(1, '--deny-warnings').error.code, 'USAGE')
 })
+
+test('check every Open Graph image including alternate og:image:url values', t => {
+  const { write, check } = project(t)
+  write('src/pages/index.kiem', document(metadata('Home', '/') + `
+    <meta property="og:image:url" content="/second.png">
+    <meta property="og:image" content="https://example.test/third.png">
+    <meta property="og:image" content="/fourth.png">`))
+  const warnings = check(0, '--seo')
+  assert.deepEqual(warnings.map(d => d.code), ['SEO_INVALID_OG_IMAGE', 'SEO_INVALID_OG_IMAGE'])
+  assert.ok(warnings[0].line < warnings[1].line)
+})

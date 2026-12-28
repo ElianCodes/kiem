@@ -4,13 +4,13 @@ Create a project with npm, edit the homepage and check the production HTML.
 
 ## [Create your project](#install)
 
-Use Node.js 22.18 or newer and npm. Run this in the parent directory of your new site. In an interactive terminal, omit my-site to choose the directory name during setup.
+Use Node.js 22.18 or newer and npm. Run this in the parent directory of your new site. In an interactive terminal, omit `my-site` to choose the directory name during setup.
 
 ```shell Terminal · parent directory
 npm create kiem my-site
 ```
 
-> Choose **minimal** for one static homepage or **demo** for a counter. Select any integrations you need from Tailwind, Markdown, Node and Cloudflare. You can also skip integrations. Decide whether to initialize Git and install dependencies.
+> Choose `minimal` for one static homepage or `demo` for a counter. Select any integrations you need from Tailwind, Markdown, Node and Cloudflare. You can also skip integrations. Decide whether to initialize Git and install dependencies.
 
 ## [Start the dev server](#start)
 
@@ -21,7 +21,7 @@ cd my-site
 npm run dev
 ```
 
-> If npm cannot find the generator, check npm view create-kiem@alpha version or follow the source checkout instructions below.
+> If npm cannot find the generator, check `npm view create-kiem@alpha version` or follow the source checkout instructions below.
 
 ## [Edit the homepage](#edit)
 
@@ -37,7 +37,7 @@ Replace the contents of the file below and save. You should see your new heading
 
 ## [Where files go](#structure)
 
-Create components in src/components, full document shells in src/layouts and routes in src/pages. Files in public are copied to the root of your site. A loader sits next to the page it feeds.
+Create components in `src/components`, full document shells in `src/layouts` and routes in `src/pages`. Files in `public` are copied to the root of your site. A loader sits next to the page it feeds.
 
 ```text A small site
 src/pages/index.kiem
@@ -48,11 +48,11 @@ public/style.css
 kiem.config.json
 ```
 
-> The config file is optional. Commands such as kiem add markdown create it when needed.
+> The config file is optional. Commands such as `kiem add markdown` create it when needed.
 
 ## [Check the result](#verify)
 
-Run these commands in a second terminal in my-site. The edited homepage should be static with 0 B JS. The preview serves the most recent build.
+Run these commands in a second terminal in `my-site`. The edited homepage should be static with 0 B JS. The preview serves the most recent build.
 
 ```shell Terminal · my-site
 npm run kiem -- why /
@@ -61,7 +61,7 @@ npm run build
 npm run preview
 ```
 
-> In this reference, kiem means npm run kiem -- in a generated project. Use npm run kiem -- doctor to check the installed version and runtime.
+> In this reference, `kiem` means `npm run kiem --` in a generated project. Use `npm run kiem -- doctor` to check the installed version and runtime.
 
 ## [Start from a source checkout](#checkout)
 
@@ -75,4 +75,4 @@ cd my-site
 npm run dev
 ```
 
-> At the repository root, npm run build compiles Kiem. In my-site it builds your site.
+> At the repository root, `npm run build` compiles Kiem. In `my-site` it builds your site.

@@ -50,7 +50,7 @@ curl -i http://127.0.0.1:4173/test
 curl -i http://127.0.0.1:4173/archive/missing/
 ```
 
-Both responses should have status **404** and include **Page not found** in the HTML. Repeat the checks against your deployed domain. Opening `/404.html` directly tests only the file. A HEAD request omits the body.
+Both responses should have status **404** and include **Page not found** in the HTML. Repeat the checks against your deployed domain. Opening `/404.html` directly tests only the file. A `HEAD` request omits the body.
 
 ## [Deploy the fallback](#hosting)
 
@@ -73,7 +73,7 @@ The source checkout sets this automatically for static and hybrid sites that bui
 
 ## [Return 404 or 500 from a loader](#response)
 
-When a dynamic route matches, its loader decides whether a record exists. A returned [Response](/docs/rendering/#response) supplies its own status, headers and body. It bypasses both the page template and the static fallback.
+When a dynamic route matches, its loader decides whether a record exists. A returned [`Response`](/docs/rendering/#response) supplies its own status, headers and body. It bypasses both the page template and the static fallback.
 
 Run `npm run kiem -- add node` in the same project, or use your existing server adapter. Create both files below. The empty title on the mint record simulates invalid server data.
 
@@ -133,5 +133,5 @@ In Kiem 0.0.1-alpha.3, `src/pages/500.kiem` creates an ordinary route. Kiem does
 
 - **During development**, an uncaught loader error returns HTTP 500 with [diagnostics](/docs/diagnostics/#dev). Send `Accept: application/json` to read the error as JSON.
 - **At build time**, a failed static loader stops the build. Fix the source and build again.
-- **At request time**, Node and Cloudflare return a generic **Internal Server Error** with HTTP 500 for an uncaught rendering error. Return a response from the loader to control the message for a failure you can handle.
+- **At request time**, Node and Cloudflare return a generic `Internal Server Error` with HTTP 500 for an uncaught rendering error. Return a response from the loader to control the message for a failure you can handle.
 - **On a static host**, the host controls server failures. A prebuilt page has no request loader running on that host.

@@ -4,7 +4,7 @@ Turn files into URLs, generate one page per record and handle missing pages.
 
 ## [Map a filename to a URL](#files)
 
-Use .kiem or .html in src/pages. A terminal index segment maps to the containing directory. The loader can end in .page.ts, .page.js or .page.mjs. Use one loader per page.
+Use `.kiem` or `.html` in `src/pages`. A terminal `index` segment maps to the containing directory. The loader can end in `.page.ts`, `.page.js` or `.page.mjs`. Use one loader per page.
 
 ```text Examples
 src/pages/index.kiem         /
@@ -15,7 +15,7 @@ src/pages/404.kiem           /404.html
 
 ## [Enumerate dynamic paths](#generate)
 
-Run kiem make page 'notes/[slug]'. For a static route, paths() returns one object per URL. Values are non-empty strings made of letters, digits, underscores or hyphens. Kiem calls load() for each entry.
+Run `kiem make page 'notes/[slug]'`. For a static route, `paths()` returns one object per URL. Values are non-empty strings made of letters, digits, underscores or hyphens. Kiem calls `load()` for each entry.
 
 ```ts src/pages/notes/[slug].page.ts
 const notes = [
@@ -34,7 +34,7 @@ export function load({ params }: { params: { slug: string } }) {
 
 ## [Read a record](#render)
 
-A single template produces both pages. Run kiem routes to confirm the concrete URLs. Inspect /notes/basil to find its source file and loader.
+A single template produces both pages. Run `kiem routes` to confirm the concrete URLs. Inspect `/notes/basil` to find its source file and loader.
 
 ```kiem src/pages/notes/[slug].kiem
 <article>
@@ -45,7 +45,7 @@ A single template produces both pages. Run kiem routes to confirm the concrete U
 
 ## [Handle missing pages](#missing)
 
-Create a static 404.kiem page to emit 404.html. The dev server and Node preview return it with HTTP status 404 for unmatched page URLs. On a static host, select this file as the error document.
+Create a static `404.kiem` page to emit `404.html`. The dev server and Node preview return it with HTTP status 404 for unmatched page URLs. On a static host, select this file as the error document.
 
 ```kiem src/pages/404.kiem
 <h1>We could not find this note.</h1>

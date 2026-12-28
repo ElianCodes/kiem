@@ -15,7 +15,7 @@ npm run preview
 
 ## [pnpm and Yarn Classic](#scripts)
 
-Run npm install in a generated project. These script runners use that existing installation. The pnpm 12 option prevents a second dependency installation.
+Run `npm install` in a generated project. These script runners use that existing installation. The pnpm 12 option prevents a second dependency installation.
 
 ```shell Terminal · generated project
 pnpm --config.verifyDepsBeforeRun=false run build
@@ -28,7 +28,7 @@ yarn run check
 
 ## [Bun (experimental)](#bun)
 
-Run these commands in the generated project after installing dependencies. Use --bun to ensure that the CLI runs on Bun, even when Node is installed.
+Run these commands in the generated project after installing dependencies. Use `--bun` to ensure that the CLI runs on Bun, even when Node is installed.
 
 ```shell Terminal · generated project
 bun --bun run kiem doctor
@@ -37,11 +37,11 @@ bun --bun run build
 bun --bun run dev
 ```
 
-> A fresh bun install needs access to registry package metadata. You can also use npm install and run the scripts with Bun.
+> A fresh `bun install` needs access to registry package metadata. You can also use `npm install` and run the scripts with Bun.
 
 ## [Deno (experimental)](#deno)
 
-Run the generator under Deno to get native tasks in deno.json. If prompted, skip Git and dependency installation to avoid granting subprocess permissions. Review loader code and dependencies before granting file, environment or native module access.
+Run the generator under Deno to get native tasks in `deno.json`. If prompted, skip Git and dependency installation to avoid granting subprocess permissions. Review loader code and dependencies before granting file, environment or native module access.
 
 ```shell Terminal · parent directory
 deno run --allow-read --allow-write npm:create-kiem@alpha my-site
@@ -54,7 +54,7 @@ deno task check
 
 ## [Test a framework checkout](#checkout)
 
-Contributors can compare the same source tree under each runtime. Use npm ci at the repository root first. Deno 2.9.10 failed to import a bundled dependency from the root npm lockfile during a clean deno install.
+Contributors can compare the same source tree under each runtime. Use `npm ci` at the repository root first. Deno 2.9.10 failed to import a bundled dependency from the root npm lockfile during a clean `deno install`.
 
 ```shell Terminal · repository root
 npm ci

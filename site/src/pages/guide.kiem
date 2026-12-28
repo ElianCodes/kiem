@@ -18,14 +18,8 @@
     <SiteHeader data-bind-home="home" data-bind-guide="guide" data-bind-docs="docs" data-bind-examples="examplesPage" />
 
     <main class="frame guide" id="main">
-      <Guide data-bind-examples="examples" data-bind-commands="commands">
-        <section class="welcome-docs">
-          <h2>Where to go next</h2>
-          <p>Try a <a href="/examples/">working example</a> or open the <a href="/docs/">reference</a> for the part of your site you’re building.</p>
-          <ul>
-            <li data-each="topic of topics"><a data-bind-href="topic.link">{{ topic.label }} <span aria-hidden="true">→</span></a></li>
-          </ul>
-        </section>
+      <Guide data-bind-tutorial="tutorial">
+        <section class="welcome-docs" data-markdown="next"></section>
       </Guide>
     </main>
     <SiteFooter />

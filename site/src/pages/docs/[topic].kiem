@@ -10,18 +10,9 @@
     <article class="doc-body">
       <header class="doc-intro">
         <p class="eyebrow"><a href="/docs/">Docs</a> / {{ topic.group }}</p>
-        <h1>{{ topic.title }}</h1>
-        <p>{{ topic.description }}</p>
+        <div data-markdown="topic.intro"></div>
       </header>
-      <section data-each="part of topic.sections" data-bind-id="part.id">
-        <h2><a data-bind-href="part.anchor">{{ part.title }}</a></h2>
-        <p>{{ part.text }}</p>
-        <figure data-if="part.code">
-          <figcaption>{{ part.file }}</figcaption>
-          <pre tabindex="0"><code data-syntax="{{ part.syntax }}" data-text="part.code"></code></pre>
-        </figure>
-        <p class="doc-tip" data-if="part.note">{{ part.note }}</p>
-      </section>
+      <section data-each="part of topic.sections" data-bind-id="part.id" data-markdown="part.body"></section>
       <nav class="doc-pager" aria-label="More documentation">
         <a data-bind-href="previous.href"><small>← Previous</small>{{ previous.title }}</a>
         <a data-bind-href="next.href"><small>Next →</small>{{ next.title }}</a>

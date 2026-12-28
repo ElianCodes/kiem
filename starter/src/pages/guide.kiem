@@ -21,7 +21,7 @@
     </header>
 
     <main class="frame guide" id="main">
-      <Guide data-bind-examples="examples" data-bind-commands="commands" />
+      <Guide data-bind-tutorial="tutorial" />
     </main>
     <SiteFooter />
   </body>

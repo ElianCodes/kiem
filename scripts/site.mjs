@@ -23,6 +23,8 @@ const files = [
   'src/components/Example.kiem',
   'src/components/Guide.kiem',
   'src/components/SiteFooter.kiem',
+  'src/content/guide.md',
+  'src/shared/article.ts',
   'src/pages/guide.page.ts',
 ]
 for (const file of files) {

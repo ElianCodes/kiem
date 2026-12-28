@@ -5,6 +5,8 @@
 /src/components/Guide.kiem
 /src/components/SiteFooter.kiem
 /src/shared/guide.ts
+/src/shared/article.ts
+/src/content/guide.md
 /src/shared/signup.ts
 /public/style.css
 /public/kiem.svg

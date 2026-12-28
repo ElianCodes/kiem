@@ -1,0 +1,82 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { JSDOM } from 'jsdom'
+import { buildSite } from '../lib/build.js'
+import { add } from '../lib/scaffold.js'
+import { compile } from '../lib/template.js'
+import { markdown } from '../lib/markdown.js'
+import { article } from '../starter/src/shared/article.ts'
+
+function project(t) {
+  const root = mkdtempSync(join(tmpdir(), 'kiem-markdown-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const write = (file, source) => {
+    const path = join(root, 'src', file)
+    mkdirSync(join(path, '..'), { recursive: true })
+    writeFileSync(path, source)
+  }
+  const doc = file => JSDOM.fragment(readFileSync(join(root, 'dist/client', file), 'utf8'))
+  return { root, write, doc }
+}
+
+test('standalone pages and loader fragments preserve literal Markdown, escaped captions and highlighted fences', async t => {
+  const { root, write, doc } = project(t)
+  const example = '<Counter data-state=\'{"demo":true}\'>{{ title }} <script>hi()</script> &amp;</Counter>'
+  const caption = 'a "quoted" <file>.kiem'
+  const source = [
+    '# Notes', '', 'Literal {{ title }} and **strong** text.', '',
+    '~~~kiem ' + caption, example, '~~~',
+  ].join('\n')
+  write('pages/notes.md', source)
+  write('pages/index.kiem', '<article data-markdown="post"></article>')
+  write('pages/index.page.ts', "import source from './notes.md?raw'\nexport const load = ({ markdown }) => ({ post: markdown(source) })")
+  add(root, ['markdown'])
+  const routes = await buildSite(root)
+  assert.ok(routes.every(route => route.jsBytes === 0 && !route.clientSources.length))
+  for (const file of ['notes/index.html', 'index.html']) {
+    const page = doc(file)
+    assert.equal(page.querySelector('p').textContent, 'Literal {{ title }} and strong text.')
+    assert.equal(page.querySelector('strong').textContent, 'strong')
+    assert.equal(page.querySelector('figcaption').textContent, caption)
+    assert.equal(page.querySelector('pre').getAttribute('aria-label'), caption)
+    assert.equal(page.querySelector('code').textContent, example)
+    assert.equal(page.querySelector('.tok-binding').textContent, '{{ title }}')
+    assert.equal(page.querySelector('script, [data-state], [data-markdown]'), null)
+  }
+})
+
+test('the adapter requires opt-in and static rendering, including in nested components', async t => {
+  const { root, write } = project(t)
+  write('components/Post.kiem', '<article data-markdown="props.body"></article>')
+  write('pages/index.kiem', '<Post data-bind-body="body" />')
+  const check = code => assert.rejects(buildSite(root), error => {
+    assert.equal(error.diagnostic.code, code)
+    assert.equal(error.diagnostic.file, 'src/components/Post.kiem')
+    assert.equal(error.diagnostic.line, 1)
+    return true
+  })
+  await check('MARKDOWN_DISABLED')
+  add(root, ['markdown', 'node'])
+  for (const value of ['<script>run()</script>', { html: '<script>run()</script>' }]) {
+    write('pages/index.page.ts', 'export const load = () => ({ body: ' + JSON.stringify(value) + ' })')
+    await check('INVALID_MARKDOWN_CONTENT')
+  }
+  write('pages/index.page.ts', "export const render = 'request'")
+  await check('STATIC_MARKDOWN')
+  for (const source of ['<script data-markdown="body"></script>', '<img data-markdown="body">',
+    '<Post data-markdown="body" />', '<div data-text="title" data-markdown="body"></div>'])
+    assert.throws(() => compile(source, 'test.kiem'), error => error.diagnostic.code === 'INVALID_MARKDOWN_TARGET')
+})
+
+test('article sections ignore headings in fences and reject broken anchors or unknown shared examples', () => {
+  const read = body => article(markdown, 'topic.md', '# Title\n\nDescription.\n\n' + body)
+  const heading = '## [An editable title](#fixed)\n\n'
+  const { sections } = read(heading + '~~~text\n## [Example](#other)\n~~~')
+  assert.deepEqual(sections.map(item => item.id), ['fixed'])
+  assert.throws(() => read(heading + heading), /topic\.md repeats the anchor #fixed/)
+  assert.throws(() => read('## Missing ID'), /topic\.md needs a stable link/)
+  assert.throws(() => read(heading + '~~~ts @src/absent.ts\n~~~'), /@src\/absent.ts/)
+})

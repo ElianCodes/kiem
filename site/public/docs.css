@@ -12,7 +12,7 @@
 }
 .library .eyebrow { margin-bottom: .85rem }
 .doc-intro { max-width: 46rem }
-.doc-intro > p:last-child { font-size: 1.12rem; margin-top: 1rem; max-width: 62ch }
+.doc-intro h1 + p { font-size: 1.12rem; margin-top: 1rem; max-width: 62ch }
 .doc-index { max-width: 61rem; margin: auto }
 .doc-search { margin-block: 1.8rem; position: relative; max-width: 42rem }
 .doc-search label { display: block; font-size: .9rem; font-weight: 600; margin-bottom: .35rem }
@@ -56,7 +56,8 @@
 .library figcaption { font-size: .8rem; text-transform: none; letter-spacing: normal; padding: .85rem 1.25rem; color: var(--lime); border-bottom: 1px solid #ffffff26; overflow-wrap: anywhere }
 .library pre { padding: 1.15rem 1.25rem; line-height: 1.45 }
 .library pre code { font-size: .84rem; line-height: 1.6 }
-.library .doc-tip { font-size: .94rem; padding: .25rem 0 .25rem 1rem; border-left: 3px solid #72af58 }
+.doc-body blockquote { margin: 1rem 0 0; font-size: .94rem; padding: .25rem 0 .25rem 1rem; border-left: 3px solid #72af58 }
+.doc-body section blockquote p { margin: 0 }
 .doc-pager { margin-top: 3.2rem; padding-top: 1.2rem; border-top: 1px solid var(--line); display: flex; gap: 1rem; justify-content: space-between }
 .doc-pager a { text-decoration: none; font-weight: 600 }
 .doc-pager a:last-child { text-align: right }
@@ -100,7 +101,7 @@
   .recipe-source { grid-column: 1 }
   .library pre, .library figcaption { padding-inline: .85rem }
   .library pre code { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .78rem }
-  .doc-intro > p:last-child { font-size: 1rem }
+  .doc-intro h1 + p { font-size: 1rem }
   .library h1 { font-size: clamp(2rem, 10.1vw, 3.2rem); overflow-wrap: anywhere }
   .doc-pager { font-size: .9rem }
 }

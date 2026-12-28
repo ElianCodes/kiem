@@ -7,7 +7,10 @@ export type { DiagnosticReport } from './reporter.js'
 
 export type Params = Record<string, string>
 export type Data = Record<string, unknown>
+export type MarkdownRenderer = typeof import('./markdown.js').markdown
 export interface LoadContext<Env = Record<string, unknown>> {
+  /** Available in static loaders when Markdown is enabled. Use trusted author content only. */
+  markdown?: MarkdownRenderer
   params: Params
   request?: Request
   headers?: Headers
@@ -38,6 +41,7 @@ export interface Page {
   loader?: string
   clientSources: string[]
   tailwind?: boolean
+  markdown?: MarkdownRenderer
 }
 
 export function match(pattern: string, pathname: string): Params | undefined {
@@ -97,6 +101,7 @@ export async function renderPage(
   let data
   try {
     const context: LoadContext = { params, request, headers }
+    if (page.markdown) context.markdown = page.markdown
     if (request) context.env = env ?? {}
     data = mod.load ? await mod.load(context) : {}
   } catch (error) {

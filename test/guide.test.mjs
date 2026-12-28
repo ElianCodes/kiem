@@ -13,7 +13,7 @@ import { add, create, make } from '../lib/scaffold.js'
 async function buildGuide(t) {
   const root = mkdtempSync(join(tmpdir(), 'kiem-tutorial-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
-  for (const dir of ['src', 'public']) {
+  for (const dir of ['src', 'public', 'kiem.config.json']) {
     cpSync(new URL('../starter/' + dir, import.meta.url), join(root, dir), { recursive: true })
   }
   const routes = await buildSite(root)

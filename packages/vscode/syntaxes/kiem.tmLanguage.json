@@ -49,7 +49,7 @@
     },
     "directive": {
       "name": "meta.attribute.directive.$1.kiem",
-      "begin": "data-(each|if|text|bind-[a-zA-Z_][\\w:.-]*|state|value|show|model|on-click|syntax)(?=\\s|=|/?>|$)",
+      "begin": "data-(each|if|text|markdown|bind-[a-zA-Z_][\\w:.-]*|state|value|show|model|on-click|syntax)(?=\\s|=|/?>|$)",
       "beginCaptures": {
         "0": { "name": "entity.other.attribute-name.directive.kiem" }
       },

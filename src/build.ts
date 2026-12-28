@@ -17,6 +17,11 @@ import { createApp, serve, type Handler } from './http.js'
 
 type Resource = { source: string; bytes: number | null }
 
+// Shared by the build manifest and CLI, including failed budget checks.
+export const jsMeasurement = {
+  scope: 'direct', unit: 'bytes', compression: 'none', followsImports: false, executesScripts: false,
+} as const
+
 export interface Report {
   errorStatus?: 404 | 500
   path: string
@@ -29,6 +34,7 @@ export interface Report {
   clientPaths?: string[][]
   clientFeatures?: ClientFeature[]
   scripts: Resource[]
+  dataBlocks?: Array<{ type: 'application/json' | 'application/ld+json'; bytes: number }>
   stylesheets: Resource[]
   jsBytes: number
   unmeasuredScripts: boolean
@@ -135,15 +141,16 @@ console.log('Kiem running at http://' + host + ':' + app.address().port)
 
 // Only skip known inline data blocks in rendered HTML. A request loader
 // could still change the script type, so request templates stay unmeasured.
-function isJsonDataBlock(el: DOM.Element) {
-  if (el.tagName !== 'script' || el.namespaceURI !== htmlSpec.NS.HTML) return false
+function jsonDataType(el: DOM.Element) {
+  if (el.tagName !== 'script' || el.namespaceURI !== htmlSpec.NS.HTML) return
   const type = el.attrs.find(attr => attr.name === 'type')?.value.split(';', 1)[0].trim().toLowerCase()
-  return type === 'application/json' || type === 'application/ld+json'
+  if (type === 'application/json' || type === 'application/ld+json') return type
 }
 
 // Only account for direct references in the emitted HTML. Never fetch remote assets.
 function resources(html: string, target: string, assets: Assets) {
   const scripts: Resource[] = []
+  const dataBlocks: NonNullable<Report['dataBlocks']> = []
   const stylesheets: Resource[] = []
   const seen = new Set<string>()
   const origin = 'https://kiem.invalid'
@@ -192,20 +199,30 @@ function resources(html: string, target: string, assets: Assets) {
       } else if (el.tagName === 'script' || el.tagName === 'style') {
         const src = el.attrs.find((attr) => attr.name === 'src')
         if (el.tagName === 'script' && src) linked('script', src.value)
-        else if (!isJsonDataBlock(el)) {
+        else {
           let bytes = 0
-          for (const text of el.childNodes)
-            if (text.nodeName === '#text' && 'value' in text) bytes += Buffer.byteLength(text.value)
-          const list = el.tagName === 'script' ? scripts : stylesheets
-          list.push({ source: 'inline <' + el.tagName + '>', bytes })
+          for (const text of el.childNodes) {
+            if (text.nodeName !== '#text' || !('value' in text)) continue
+            const loc = text.sourceCodeLocation
+            bytes += Buffer.byteLength(loc ? html.slice(loc.startOffset, loc.endOffset) : text.value)
+          }
+          const type = jsonDataType(el)
+          if (type) dataBlocks.push({ type, bytes })
+          else {
+            const list = el.tagName === 'script' ? scripts : stylesheets
+            list.push({ source: 'inline <' + el.tagName + '>', bytes })
+          }
         }
       }
       visit(el)
     }
   }
-  visit(parse(html))
+  // The parser normalizes CRLF to LF. Only pay for source positions when
+  // needed to count the original bytes of inline code and data.
+  visit(parse(html, { sourceCodeLocationInfo: html.includes('\r\n') }))
   return {
     scripts,
+    ...(dataBlocks.length && { dataBlocks }),
     stylesheets,
     jsBytes: scripts.reduce((sum, script) => sum + (script.bytes ?? 0), 0),
     unmeasuredScripts: scripts.some((script) => script.bytes === null),
@@ -391,7 +408,7 @@ export async function buildSite(root: string): Promise<Report[]> {
     await mkdir(join(next, 'client'), { recursive: true })
     for (const [file, bytes] of assets) await emit('client' + file, bytes)
     for (const [file, bytes] of server) await emit(file, bytes)
-    await emit(marker, JSON.stringify({ routes: reports }, null, 2) + '\n')
+    await emit(marker, JSON.stringify({ routes: reports, jsMeasurement }, null, 2) + '\n')
     if (existing) await rename(output, old)
     try {
       await rename(next, output)

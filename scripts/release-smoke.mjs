@@ -161,6 +161,16 @@ try {
   assert.ok(lstatSync(installed).isDirectory(), 'Expected an installed package, not a checkout link')
   assert.equal(json(join(installed, 'package.json')).version, version)
   assert.equal(json(join(installed, 'package.json')).name, framework)
+  const bin = join(installed, 'bin/kiem.mjs')
+  for (const cwd of [mkdtempSync(join(temp, 'empty-')), site]) {
+    const invoke = arg => JSON.parse(execFileSync(process.execPath, [bin, arg, '--json'], {
+      cwd, env: environment(), encoding: 'utf8', timeout: 20000,
+    }))
+    for (const arg of ['version', '--version', '-v']) {
+      assert.deepEqual(invoke(arg), { command: 'version', diagnosticsVersion: 1, ok: true, diagnostics: [], version })
+    }
+    assert.equal(invoke('--help').command, 'help')
+  }
   execFileSync(process.execPath, ['--input-type=module', '-e', "await import('kiem/types')"], { cwd: site, env: environment() })
   const installedPackages = json(join(site, 'package-lock.json')).packages
   assert.ok(!Object.keys(installedPackages).some(path => path.includes('node_modules/@clack/')),

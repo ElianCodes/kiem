@@ -553,12 +553,30 @@ function propertyError(file: string, expr: Expression, obj: unknown, keys: strin
   })
 }
 
-function lookup(data: Data, expr: Expression, file: string, optional = false): unknown {
+type StateHint = string | (() => string | undefined)
+
+// Inspect the nearest state only on a failed lookup. It never supplies a value
+// to the renderer, and malformed JSON remains the validator's responsibility.
+function hasStateKey(state: StateHint | undefined, key: string) {
+  try {
+    const json = typeof state === 'function' ? state() : state
+    return !!json && Object.hasOwn(parseState(json), key)
+  } catch {
+    return false
+  }
+}
+
+function lookup(data: Data, expr: Expression, file: string, state?: StateHint, optional = false): unknown {
   let obj: unknown = data
   const keys = expr.path.split('.')
   for (const [i, key] of keys.entries()) {
     if (obj == null || !Object.hasOwn(obj, key) || forbidden.has(key)) {
       if (optional && i === keys.length - 1 && obj != null) return undefined
+      if (keys.length === 1 && hasStateKey(state, key))
+        throw issue('UNKNOWN_PROPERTY', 'render', `unknown property "${expr.path}"`, {
+          ...span(file, expr, expr.path.length),
+          hint: `"${key}" belongs to the nearest data-state. Render bindings such as data-bind-* read loader data, props or loop items once. Use data-show for visibility or a module to update attributes in the browser.`,
+        })
       throw propertyError(file, expr, obj, keys, i, data)
     }
     obj = (obj as Data)[key]
@@ -597,19 +615,35 @@ function safeAttribute(name: string, value: unknown, file: string, expr: Express
   }
 }
 
-function attributes(node: Element, data: Data, file: string) {
+function attributeValue(value: Text, data: Data, file: string, state?: StateHint) {
+  const resolved = value.map((v) => (typeof v === 'string' ? v : lookup(data, v, file, state)))
+  return resolved.length === 1 ? resolved[0] : resolved.join('')
+}
+
+function attributes(node: Element, data: Data, file: string, inherited?: string) {
   const values: Data = Object.create(null)
   const bound = new Set(node.attrs.filter((attr) => attr.bind).map((attr) => attr.name.toLowerCase()))
+  let state = inherited
+  const scope = (json: unknown) => json == null ? inherited : typeof json === 'string' ? json : undefined
+  // Only look ahead for a hint on failure. Successful renders must read
+  // loader values in source order, even when data-state comes last.
+  function stateForHint() {
+    const local = !node.component && node.attrs.find(a =>
+      a.name.toLowerCase() === 'data-state' && (a.bind || !bound.has('data-state')))
+    if (!local || Object.hasOwn(values, local.name)) return state
+    return scope(attributeValue(local.value, data, file, inherited))
+  }
   for (const { name, value, bind } of node.attrs) {
     const key = name.toLowerCase()
     if (!bind && bound.has(key)) continue
-    const resolved = value.map((v) => (typeof v === 'string' ? v : lookup(data, v, file)))
-    const result = resolved.length === 1 ? resolved[0] : resolved.join('')
+    const local = !node.component && key === 'data-state'
+    const result = attributeValue(value, data, file, local ? inherited : stateForHint)
+    if (local) state = scope(result)
     const expr = value.find((part) => typeof part !== 'string')
     if (!node.component && expr) safeAttribute(key, result, file, expr)
     values[name] = result
   }
-  return values
+  return { props: values, state }
 }
 
 function attrString(attrs: Data): string {
@@ -631,33 +665,34 @@ export function render(
   components: Record<string, Template> = {},
   trace?: ClientTrace,
 ): string {
-  function expand(t: Template, scope: Data, stack: string[], slot?: (name?: string) => string | undefined): string {
+  type Slot = (name?: string, state?: string) => string | undefined
+  function expand(t: Template, scope: Data, stack: string[], inherited?: string, slot?: Slot): string {
     // Record one path per source, only for components we actually expand.
     if (trace && t.interactive && !trace.has(t.file)) {
       trace.set(t.file, [template.file, ...stack.map((name) => components[name].file)])
     }
-    function block(nodes: Part[], locals: Data): string {
+    function block(nodes: Part[], locals: Data, state?: string): string {
       let html = ''
       for (const node of nodes) {
         if (typeof node === 'string') html += node
-        else if ('path' in node) html += escape(lookup(locals, node, t.file))
+        else if ('path' in node) html += escape(lookup(locals, node, t.file, state))
         else {
           if (node.each) {
             const { path, alias } = node.each
-            const items = lookup(locals, node.each, t.file)
+            const items = lookup(locals, node.each, t.file, state)
             if (!Array.isArray(items)) throw issue('EXPECTED_ARRAY', 'render', `"${path}" must be an array`, {
               ...span(t.file, node.each, path.length), hint: 'Pass an array to data-each or select an array property.',
             })
-            for (const item of items) html += element(node, { ...locals, [alias]: item })
-          } else html += element(node, locals)
+            for (const item of items) html += element(node, { ...locals, [alias]: item }, state)
+          } else html += element(node, locals, state)
         }
       }
       return html
     }
-    function element(node: Element, locals: Data): string {
-      if (node.when && !lookup(locals, node.when, t.file, true)) return ''
-      if (node.tag === 'slot' && stack.length) return slot?.(node.outlet) ?? block(node.children, locals)
-      const props = attributes(node, locals, t.file)
+    function element(node: Element, locals: Data, parent?: string): string {
+      if (node.when && !lookup(locals, node.when, t.file, parent, true)) return ''
+      if (node.tag === 'slot' && stack.length) return slot?.(node.outlet, parent) ?? block(node.children, locals, parent)
+      const { props, state } = attributes(node, locals, t.file, parent)
       if (node.component) {
         if (!Object.hasOwn(components, node.tag)) {
           const suggestion = suggest(node.tag, Object.keys(components))
@@ -682,12 +717,12 @@ export function render(
         }
         // Project both default and named content in the caller's lexical scope.
         try {
-          return expand(target, { props }, [...stack, node.tag], (name) => {
+          return expand(target, { props }, [...stack, node.tag], state, (name, inner) => {
             if (name) {
               const fill = node.fills?.find((f) => f.name === name)
-              return fill && block(fill.children, locals)
+              return fill && block(fill.children, locals, inner)
             }
-            if (node.children.some((c) => typeof c !== 'string' || c.trim())) return block(node.children, locals)
+            if (node.children.some((c) => typeof c !== 'string' || c.trim())) return block(node.children, locals, inner)
           })
         } catch (error) {
           if (error instanceof DiagnosticError) {
@@ -698,7 +733,7 @@ export function render(
         }
       }
       if (node.markdown) {
-        const value = lookup(locals, node.markdown, t.file)
+        const value = lookup(locals, node.markdown, t.file, state)
         if (!(value instanceof Markdown))
           throw issue('INVALID_MARKDOWN_CONTENT', 'render', 'data-markdown requires rendered Markdown from a static loader.', {
             ...span(t.file, node.markdown, node.markdown.path.length),
@@ -712,16 +747,16 @@ export function render(
         const language = syntax.split('.').at(-1)!.toLowerCase()
         props['data-syntax'] = language
         const content = node.text
-          ? highlight(String(lookup(locals, node.text, t.file) ?? ''), language)
-          : highlightLiteral(block(node.children, locals), language)
+          ? highlight(String(lookup(locals, node.text, t.file, state) ?? ''), language)
+          : highlightLiteral(block(node.children, locals, state), language)
         return `<code${attrString(props)}>${content}</code>`
       }
       const start = `<${node.tag}${attrString(props)}`
       if (node.end === '/') return start + '/>'
-      const content = node.text ? escape(lookup(locals, node.text, t.file)) : block(node.children, locals)
+      const content = node.text ? escape(lookup(locals, node.text, t.file, state)) : block(node.children, locals, state)
       return start + '>' + content + node.end
     }
-    return block(t.body, scope)
+    return block(t.body, scope, inherited)
   }
   return expand(template, data, [])
 }

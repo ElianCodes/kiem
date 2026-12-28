@@ -28,6 +28,12 @@ export function lintTemplate(text: string, file: string): Diagnostic[] {
         if (tag === 'img' && !has('alt'))
           warn(loc.startLine, loc.startOffset + 1, 3, 'MISSING_ALT', 'This image has no alt text.',
             'Describe the image with alt or data-bind-alt. For a decorative image use alt="".')
+        // Other data-on-* attributes can belong to application code or libraries.
+        const submit = el.sourceCodeLocation?.attrs?.['data-on-submit']
+        if (tag === 'form' && submit)
+          warn(submit.startLine, submit.startOffset, 'data-on-submit'.length, 'UNSUPPORTED_EVENT_DIRECTIVE',
+            'Kiem does not register a submit handler for data-on-submit.',
+            'Use a native form action or a module with a submit listener. The attribute stays in the HTML.')
         const id = attr('id')?.value
         const point = el.sourceCodeLocation?.attrs?.id
         if (id && !id.includes('{{') && point) {

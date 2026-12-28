@@ -9,6 +9,14 @@ import { stripVTControlCharacters } from 'node:util'
 import { analyze, buildSite } from '../lib/build.js'
 import { formatWhy } from '../lib/why.js'
 
+const bin = fileURLToPath(new URL('../bin/kiem.mjs', import.meta.url))
+function cli(root, status, ...args) {
+  const result = spawnSync(process.execPath, [bin, ...args], { cwd: root, encoding: 'utf8', timeout: 20000 })
+  assert.ifError(result.error)
+  assert.equal(result.status, status, result.stderr + result.stdout)
+  return stripVTControlCharacters(result.stdout)
+}
+
 function project(t) {
   const root = mkdtempSync(join(tmpdir(), 'kiem-budget-'))
   t.after(() => rmSync(root, { force: true, recursive: true }))
@@ -32,13 +40,73 @@ test('inline JSON and JSON-LD survive the build and pass a zero-JS budget', asyn
   assert.equal(route.jsBytes, 0)
   assert.equal(route.unmeasuredScripts, false)
   assert.match(stripVTControlCharacters(formatWhy([route], { js: true })), /JavaScript\s+0 B/)
-  const bin = fileURLToPath(new URL('../bin/kiem.mjs', import.meta.url))
-  const result = spawnSync(process.execPath, [bin, 'check', '/', '--max-js', '0', '--json'], {
-    cwd: root, encoding: 'utf8', timeout: 20000,
-  })
-  assert.ifError(result.error)
-  assert.equal(result.status, 0, result.stderr + result.stdout)
-  assert.equal(JSON.parse(result.stdout).routes[0].jsBytes, 0)
+  const report = JSON.parse(cli(root, 0, 'check', '/', '--max-js', '0', '--json'))
+  assert.equal(report.routes[0].jsBytes, 0)
+  assert.deepEqual(report.routes[0].dataBlocks, [
+    { type: 'application/ld+json', bytes: Buffer.byteLength('{"@type":"WebPage","name":"🌱"}') },
+    { type: 'application/json', bytes: Buffer.byteLength('{"items":[1,2]}') },
+  ])
+  assert.doesNotMatch(JSON.stringify(report), /WebPage|🌱/)
+  assert.match(cli(root, 0, 'why', '/', '--js'), /application\/ld\+json .*excluded from JS/)
+})
+
+test('inline sizes preserve the emitted CRLF bytes of scripts and data', async t => {
+  const { root, write } = project(t)
+  const data = '[\r\n"hi"\r\n]'
+  const script = '\r\nconsole.log("🌱")\r\n'
+  const source = `<script type="application/json">${data}</script><script>${script}</script>`
+  write('src/pages/index.kiem', source)
+  const [route] = await buildSite(root)
+  assert.ok(readFileSync(join(root, 'dist/client/index.html'), 'utf8').includes(source))
+  assert.equal(route.dataBlocks[0].bytes, Buffer.byteLength(data))
+  assert.equal(route.jsBytes, Buffer.byteLength(script))
+})
+
+test('direct JS budgets do not follow module imports or count a shared file twice on a page', async t => {
+  const { root, write } = project(t)
+  const entry = 'import "./other.js"; '
+  const other = '// ' + 'a'.repeat(5000)
+  assert.equal(Buffer.byteLength(entry + other), 5024)
+  write('public/a.js', entry)
+  write('public/other.js', other)
+  const tag = '<script type="module" src="/a.js"></script>'
+  write('src/pages/index.kiem', tag + tag)
+  write('src/pages/shared.kiem', tag)
+  const expected = { scope: 'direct', unit: 'bytes', compression: 'none', followsImports: false, executesScripts: false }
+  await buildSite(root)
+  const manifest = JSON.parse(readFileSync(join(root, 'dist/kiem-manifest.json'), 'utf8'))
+  assert.deepEqual(manifest.jsMeasurement, expected)
+  assert.deepEqual(manifest.routes.map(r => r.jsBytes), [21, 21])
+  assert.match(cli(root, 0, 'check', '/', '--max-js', '50'), /21 B direct JS[\s\S]*uncompressed bytes/i)
+  assert.match(cli(root, 0, 'why', '/', '--js'), /Direct JavaScript\s+21 B[\s\S]*public\/a.js[\s\S]*Uncompressed/)
+  assert.match(cli(root, 0, 'why', '--js'), /direct, uncompressed bytes/i)
+  for (const [status, ...args] of [
+    [0, 'check', '/', '--max-js', '50'], [1, 'check', '/', '--max-js', '20'],
+    [0, 'why', '/', '--js'], [0, 'inspect', '/'], [0, 'routes'],
+  ]) {
+    const report = JSON.parse(cli(root, status, ...args, '--json'))
+    assert.deepEqual(report.jsMeasurement, expected)
+    if (status) assert.equal(report.diagnostics[0].code, 'JS_BUDGET')
+    assert.equal(report.routes[0].jsBytes, 21)
+    assert.deepEqual(report.routes[0].scripts, [{ source: '/a.js', bytes: 21 }])
+    assert.equal(report.routes[0].unmeasuredScripts, false)
+  }
+})
+
+test('scripts inserted at runtime stay outside direct bytes and external sources fail closed', t => {
+  const { root, write } = project(t)
+  const code = 'const s=document.createElement("script");s.src="/extra.js";document.head.append(s)'
+  write('public/extra.js', 'console.log("extra")')
+  write('src/pages/index.kiem', '<script>' + code + '</script>')
+  const report = JSON.parse(cli(root, 0, 'check', '/', '--max-js', String(Buffer.byteLength(code)), '--json'))
+  assert.equal(report.routes[0].jsBytes, Buffer.byteLength(code))
+  assert.equal(report.jsMeasurement.executesScripts, false)
+  write('src/pages/index.kiem', '<script src="https://example.invalid/widget.js"></script>')
+  const failure = JSON.parse(cli(root, 1, 'check', '/', '--max-js', '1mb', '--json'))
+  assert.equal(failure.diagnostics[0].code, 'UNMEASURED_JS')
+  assert.equal(failure.routes[0].unmeasuredScripts, true)
+  assert.deepEqual(failure.jsMeasurement, report.jsMeasurement)
+  assert.match(cli(root, 0, 'why', '/', '--js'), /Cannot verify JS size/)
 })
 
 test('the emitted script type determines the budget and inline handlers still count', async t => {

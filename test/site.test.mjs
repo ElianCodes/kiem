@@ -9,6 +9,7 @@ import { buildSite } from '../lib/build.js'
 import { createApp } from '../lib/http.js'
 import { add, create } from '../lib/scaffold.js'
 import { renderPreview } from '../scripts/preview.mjs'
+import { queries, paraphrases } from './fixtures/docs-search.mjs'
 
 test('kiem.build uses the local Kiem compiler, route budgets and Cloudflare adapter', async (t) => {
   const root = mkdtempSync(join(tmpdir(), 'kiem-docs-'))
@@ -99,6 +100,7 @@ test('kiem.build uses the local Kiem compiler, route budgets and Cloudflare adap
       if (link.hash) assert.ok(target.getElementById(link.hash.slice(1)), link.href)
     }
   }
+  checkSearch(t, read('client/docs/index.html'), read('client/docs-search.js'), pages)
   assert.ok(!existsSync(join(root, 'dist/client/play.js')))
   assert.deepEqual(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).devDependencies, { kiem: 'file:..' })
   const { tag } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).publishConfig
@@ -179,13 +181,16 @@ test('kiem.build uses the local Kiem compiler, route budgets and Cloudflare adap
   assert.equal(doc.querySelector('.doc-search').hidden, false)
   search.value = 'data-model'
   search.dispatchEvent(new window.Event('input'))
-  assert.ok(doc.querySelector('li:not([hidden]) a[href="#docs-state"]'))
+  assert.equal(doc.querySelector('#doc-results a').hash, '#docs-state-model')
   search.value = '500'
   search.dispatchEvent(new window.Event('input'))
-  assert.ok(doc.querySelector('li:not([hidden]) a[href="#docs-error-pages"]'))
+  assert.equal(doc.querySelector('#doc-results a').hash, '#docs-error-pages-server-error')
+  search.value = 'meetup schedule'
+  search.dispatchEvent(new window.Event('input'))
+  assert.equal(doc.querySelector('#doc-results a').hash, '#data')
   search.value = 'no-matching-topic-834'
   search.dispatchEvent(new window.Event('input'))
-  assert.match(doc.querySelector('.doc-search [role=status]').textContent, /No entries/)
+  assert.match(doc.querySelector('.doc-search [role=status]').textContent, /No matching sections/)
   search.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape' }))
   assert.equal(doc.querySelectorAll('.doc-group[hidden]').length, 0)
   const pass = doc.querySelector('.guest-pass')
@@ -209,6 +214,69 @@ test('kiem.build uses the local Kiem compiler, route budgets and Cloudflare adap
     assert.equal((await app(new Request('https://kiem.build/' + file))).status, 404)
   }
 })
+
+function checkSearch(t, html, script, pages) {
+  const { window } = new JSDOM(html, { url: 'https://kiem.build/docs/', runScripts: 'outside-only' })
+  t.after(() => window.close())
+  const doc = window.document
+  const input = doc.querySelector('#find-doc')
+  const results = doc.querySelector('#doc-results')
+  const status = doc.querySelector('.doc-search [role=status]')
+  const groups = [...doc.querySelectorAll('.doc-group')]
+  // Without JS every article and the guide remain reachable. All section
+  // links use the same anchors that the generated site exposes.
+  assert.ok(doc.querySelector('.doc-search').hidden && results.hidden)
+  assert.ok(groups.every(group => !group.hidden))
+  assert.ok(doc.querySelector('.doc-intro a[href="/guide/"]'))
+  const anchors = []
+  for (const [path, page] of pages) {
+    if (path !== '/guide/' && (!path.startsWith('/docs/') || path === '/docs/')) continue
+    if (path !== '/guide/') assert.ok(doc.querySelector('.doc-group a[href="' + path + '"]'))
+    for (const section of page.querySelectorAll('article section[id]')) anchors.push(path + '#' + section.id)
+  }
+  assert.deepEqual([...results.children].map(a => a.getAttribute('href')).sort(), anchors.sort())
+  assert.ok(Buffer.byteLength(html) < 46_500, 'Keep the section index compact')
+  window.eval(script)
+  const key = (el, key) => el.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+  input.getClientRects = () => [{}]
+  assert.equal(key(doc.body, '/'), false)
+  assert.equal(doc.activeElement, input)
+  assert.equal(key(input, '/'), true)
+  const visited = []
+  results.addEventListener('click', event => {
+    event.preventDefault()
+    visited.push(event.target.closest('a').getAttribute('href'))
+  })
+  for (const [query, expected, note] of [
+    ...queries, ...paraphrases, ['-v', 'cli#doctor'], ['--version', 'cli#doctor'], ['-h', 'cli#help'],
+    ['kiem inspect', 'cli#why'], ['data-sh', 'state#visibility'], ['readSignup', 'forms#validate'],
+  ]) {
+    input.value = query
+    input.dispatchEvent(new window.Event('input'))
+    const best = results.firstElementChild
+    assert.ok(groups.every(group => group.hidden))
+    key(input, 'Enter')
+    if (!expected) {
+      assert.equal(best, null, query)
+      assert.equal(visited.length, 0)
+      assert.match(status.textContent, /No matching sections/)
+      continue
+    }
+    const [topic, section] = expected.split('#')
+    const path = topic === 'guide' ? '/guide/' : '/docs/' + topic + '/'
+    assert.equal(visited.pop(), path + '#' + section, query)
+    assert.equal(best.querySelector('strong').textContent, pages.get(path).getElementById(section).querySelector('h2').textContent)
+    assert.match(status.textContent, new RegExp('^' + results.children.length + ' sections?$'))
+    if (note) {
+      assert.equal(results.children.length, 1, query)
+      assert.match(best.querySelector('small').textContent, note)
+    }
+  }
+  key(input, 'Escape')
+  assert.equal(input.value, '')
+  assert.ok(results.hidden && groups.every(group => !group.hidden))
+  assert.equal(status.textContent, '')
+}
 
 // Build the actual snippets readers copy, including the highlighted HTML and TypeScript.
 async function checkErrorExamples(t, article) {
@@ -263,6 +331,7 @@ test('edits to Markdown update article content, metadata, anchors, navigation an
   assert.equal(article.querySelector('.doc-toc a[href="#shell"]').textContent, 'Make a shell')
   assert.equal(article.querySelector('#seed strong').textContent, 'Fresh')
   assert.equal(article.querySelector('.doc-nav [aria-current=page]').textContent, 'Fresh layouts')
-  assert.ok(doc('').querySelector('li[data-terms*="microgreen"] a[href="/docs/layouts/"]'))
+  assert.ok(doc('').querySelector('a[data-terms*="microgreen"][href="/docs/layouts/#shell"]'))
+  assert.equal(doc('').querySelector('a[href="/docs/layouts/#seed"] strong').textContent, 'Try another shell')
   assert.match(doc('templates').querySelector('.doc-pager a:last-child').textContent, /Fresh layouts/)
 })

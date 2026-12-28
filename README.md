@@ -221,7 +221,7 @@ Run `kiem add tailwind` in a project. Write full utility classes in markup. Kiem
 | `kiem why / --server` | Explain which page or loader determines the render mode |
 | `kiem why / --links` | List local destinations from generated HTML with line numbers |
 | `kiem check --links` | Fail on broken local links, anchors or referenced files in static pages |
-| `kiem check / --static --max-js 0` | Require a static homepage with zero JS, as in the minimal template |
+| `kiem check / --static --max-js 0` | Require a static homepage with zero direct JS, as in the minimal template |
 | `kiem fmt --check` | Report unformatted templates without writing files |
 | `kiem lint --deny-warnings` | Fail on template warnings as well as errors |
 | `kiem lsp --stdio` | Start the Kiem language server on standard input and output |
@@ -229,7 +229,9 @@ Run `kiem add tailwind` in a project. Write full utility classes in markup. Kiem
 
 Combine filters such as `--js --css`. Run `kiem why --help` for examples. The JSON result includes `routes` with byte counts and `reasons` keyed by path. A failed budget check also suggests a matching `why` command.
 
-Use `--dry-run` on create, add and make. Non-server commands support `--json`. Failed checks exit with status 1. Builds replace Kiem's generated `dist` directory, including any manual edits inside it.
+Use `--dry-run` on create, add and make. Non-server commands support `--json`. Run `npm run --silent kiem -- version --json` to identify your installed version. Failed checks exit with status 1. Builds replace Kiem's generated `dist` directory, including any manual edits inside it.
+
+The [JS budget](https://kiem.build/docs/cli/#check) counts direct, uncompressed scripts on each page. Imports and code inserted at runtime can add more bytes. Look for `jsMeasurement` in the report to check what the CLI measured.
 
 ### Format and lint
 

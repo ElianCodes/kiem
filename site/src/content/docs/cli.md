@@ -4,7 +4,7 @@ Create files, inspect a route and enforce rendering and JavaScript budgets in CI
 
 ## [Find the right command](#help)
 
-Run `kiem --help` for the command list. Every command has its own help page. Both forms below show the same options and examples without opening the project or running a loader.
+Run `kiem --help` or `kiem -h` for the command list. Every command has its own help page. Both forms below show the same options and examples without opening the project or running a loader.
 
 ```shell Terminal · generated project
 npm run kiem -- help check
@@ -50,7 +50,7 @@ If `src/pages/about.kiem` already exists, `kiem make page about/index --dry-run`
 
 ## [Run and build](#serve)
 
-`kiem dev` runs Vite. `kiem build` replaces Kiem’s output in `dist`. `kiem preview` serves the most recent build. Use `--port` to select a different local port and `--root` to work from a different directory.
+`kiem dev` runs Vite. `kiem build` replaces Kiem’s output in `dist`. `kiem preview` serves the most recent build. Use `--port` (`-p`) to select a different local port and `--root` to work from a different directory.
 
 ```shell Terminal
 kiem dev --port 5174
@@ -72,7 +72,7 @@ kiem fmt --check --json
 
 ## [Review template warnings](#lint)
 
-`kiem lint` catches template errors and warns about missing image alternatives, duplicate IDs and redundant roles. Use `--fix` to remove redundant roles. Kiem leaves component spelling suggestions for you to review in the editor.
+`kiem lint` catches template errors and warns about missing image alternatives, duplicate IDs, redundant roles and [`data-on-submit` on a form](/docs/forms/#form). Use `--fix` to remove redundant roles. Kiem leaves component spelling suggestions for you to review in the editor.
 
 ```shell Terminal
 kiem lint
@@ -172,9 +172,15 @@ npm run kiem -- check / --static --max-js 0
 
 ## [Set budgets](#check)
 
-`kiem check` exits with `1` on a violation. `--static` rejects request rendering, API endpoints and page actions. `--max-js` accepts raw bytes, `kb`, `kib`, `mb` and `mib`. An unknown external script size fails the check.
+`kiem check` exits with `1` on a violation. `--static` rejects request rendering, API endpoints and page actions. `--max-js` limits **direct, uncompressed JavaScript per route**. It accepts raw bytes, `kb`, `kib`, `mb` and `mib`.
+
+Suppose your page loads a 21 B module that imports another 5,003 B. The two files contain 5,024 B of source. A 50 B budget passes because the HTML references only the 21 B entry. Kiem counts the whole entry, including any code already bundled into it. It does not follow imports or run the entry to discover scripts inserted at runtime. Compression and browser caching can change actual network transfer.
+
+Use `kiem why / --js` to see the Kiem runtime, direct application scripts and inline handlers. Repeated links to the same script URL count once per page. Each page using that script carries its own budget. A directly referenced external script has an unknown size. Kiem never fetches it and fails the budget check.
 
 On a static page, inline `<script>` blocks with `type="application/json"` or `type="application/ld+json"` contain data. Kiem preserves them in the HTML and excludes them from the JavaScript budget. Executable scripts, inline event handlers and script references with `src` still count. Request pages may emit different scripts for each response, so a budget can fail with `UNMEASURED_JS` even if one response only contains JSON.
+
+In `--json` output, read the top-level `jsMeasurement` alongside each route’s `jsBytes`, `scripts` and `unmeasuredScripts`. The scope is `direct`, the unit is `bytes` and compression is `none`. Both `followsImports` and `executesScripts` are `false`. A static route with excluded data includes `dataBlocks` with each block’s media type and byte count. The contents stay in the HTML.
 
 ```shell Terminal · demo project
 kiem check / --static --max-js 5kb
@@ -184,6 +190,8 @@ kiem check / --max-js 0 --json
 > The counter intentionally fails the final command. Its JSON result includes `violations` and a matching `kiem why` command.
 
 ## [Diagnose the project](#doctor)
+
+Run `npm run --silent kiem -- version --json` to identify the installed framework. The `version`, `--version` and `-v` forms all return `command` set to `"version"` and the same package version. These commands work without a project. A source checkout may include changes since the last release, so include its Git commit when reporting an issue.
 
 `kiem doctor` reads configuration and file names without importing your loaders or API handlers. It checks the `site` origin, `cloudflareDomain` when Cloudflare is enabled, Markdown support for `.md` pages and the server adapter for API endpoints. A project with only API endpoints can pass with either adapter enabled.
 

@@ -22,7 +22,8 @@ see every page. Defaults to --js, --css and --server. Add --links for destinatio
   kiem why /guide --links      Where do links and assets resolve?
   kiem why --css --json        Which stylesheets does each page reference?
 
-Sizes are raw bytes before compression. Static loaders run during analysis.
+JS counts direct, uncompressed bytes. Imports and scripts added at runtime
+are excluded. Static loaders run during analysis.
 Request pages report possible output without calling load().
 
 Use kiem inspect to list source files and components. Use kiem check to
@@ -111,7 +112,7 @@ Use kiem dev for live updates while editing.`,
   routes: `kiem routes [--root <dir>] [--json]
 
 List generated paths and request patterns with their rendering modes,
-HTTP methods where applicable and browser JavaScript sizes in raw bytes.
+HTTP methods where applicable and direct, uncompressed JavaScript sizes.
 Kiem runs static loaders without replacing dist/ or simulating requests.
 
   --root   Choose a project directory
@@ -148,7 +149,8 @@ the site. Supply a route to limit the rules below to one path.
 
   --static   Reject request rendering, API endpoints and form actions
   --links    Check local links, anchors and assets in generated HTML
-  --max-js   Limit browser JavaScript per route before compression
+  --max-js   Limit direct, uncompressed JavaScript bytes per route
+             Kiem skips imports and scripts added at runtime.
              Use bytes, kb, kib, mb or mib. Unknown script sizes fail.
   --root     Choose a project directory
   --json     Return route reports and structured diagnostics

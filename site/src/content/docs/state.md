@@ -4,7 +4,7 @@ Add browser behavior to one part of a page. Each instance has its own state and 
 
 ## [Start a scope](#scope)
 
-`data-state` holds a flat JSON object of strings, booleans and finite numbers. `data-value` updates text content. Each directive reads the closest scope. Write an initial value in the HTML for the first paint.
+`data-state` holds a flat JSON object of strings, booleans and finite numbers. `data-value` updates text content. Browser bindings read the closest `data-state` scope. Write an initial value in the HTML for the first paint.
 
 ```kiem src/components/Counter.kiem
 <div data-state='{"count":0}'>
@@ -13,6 +13,60 @@ Add browser behavior to one part of a page. Each instance has its own state and 
   <button type="button" data-on-click="count = 0">Reset</button>
 </div>
 ```
+
+## [Choose a binding](#bindings)
+
+| What should change? | Use | When it runs |
+| --- | --- | --- |
+| Include an element if the loader returns a value | `data-if` | During rendering |
+| Show or hide an existing element | `data-show` | Initially and on local state changes |
+| Set an attribute from a loader, prop or loop item | `data-bind-*` | During rendering |
+| Update an attribute after a click or manage focus | A JavaScript module | In the browser |
+
+Suppose a menu has `data-state='{"open":false}'` and a button with `data-on-click="open = !open"`. The links follow `data-show="open"`. Adding `data-bind-aria-expanded="open"` to the button looks natural, but it reads [render data](/docs/templates/#bindings). With no render value called `open`, Kiem reports `UNKNOWN_PROPERTY`.
+
+If `load()` returns `{ open: false }`, the page renders with `aria-expanded="false"`. Clicking the button now reveals the links while that attribute stays `"false"`. The loader value and browser state have separate lifetimes, even with the same name.
+
+## [Build an accessible disclosure](#disclosure)
+
+For a simple disclosure, let the browser handle the open state and keyboard controls. This example ships 0 B of JavaScript.
+
+```kiem src/pages/links.kiem
+<details>
+  <summary>Menu</summary>
+  <nav aria-label="Main"><a href="/">Home</a></nav>
+</details>
+```
+
+For a custom button that closes on Escape, use one function to update both `hidden` and `aria-expanded`. The links remain available if the module never loads. Give each menu its own IDs if you add more than one.
+
+```kiem src/pages/menu.kiem
+<div id="site-menu">
+  <button type="button" aria-controls="site-links" hidden>Menu</button>
+  <nav id="site-links" aria-label="Main"><a href="/">Home</a></nav>
+</div>
+<script type="module">
+  const menu = document.getElementById('site-menu')
+  const button = menu.querySelector('button')
+  const links = document.getElementById('site-links')
+
+  function setOpen(open) {
+    links.hidden = !open
+    button.setAttribute('aria-expanded', String(open))
+  }
+
+  button.addEventListener('click', () => setOpen(links.hidden))
+  menu.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || links.hidden) return
+    setOpen(false)
+    button.focus()
+  })
+  setOpen(false)
+  button.hidden = false
+</script>
+```
+
+Open `/menu/`, click **Menu** and press Tab to focus **Home**. Press Escape to close the navigation and return focus to the button.
 
 ## [Bind a form field](#model)
 
@@ -76,7 +130,7 @@ Each condition reads one key from the closest `data-state`. Put a literal on the
 
 ## [Choose an action](#actions)
 
-Clicks accept a numeric increment or decrement, a boolean inversion or a JSON literal of the same type. Arbitrary JavaScript expressions are rejected. Use a normal module script for custom logic.
+`data-on-click` is Kiem’s only event directive. It accepts a numeric increment or decrement, a boolean inversion or a JSON literal of the same type. Arbitrary JavaScript expressions are rejected. For submission, use a [native form action](/docs/forms/#form) or register a `submit` listener in a module. Kiem leaves `data-on-submit` as an ordinary HTML data attribute.
 
 ```js Examples · one action per data-on-click
 count++

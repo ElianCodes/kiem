@@ -12,7 +12,8 @@ import { execFileSync } from 'node:child_process'
 
 test('public docs over stateless Streamable HTTP', async t => {
   const manifest = { mainModule: "worker.js", modules: { "worker.js": { type: "esm", contents: readFileSync("dist/worker.js", "utf8") } } }
-  const mf = new Miniflare({ workers: [{ config: { name: "docs", manifest, compatibilityDate: "2026-12-01" } }], host: "127.0.0.1", port: 0 })
+  const mf = new Miniflare({ workers: [{ config: { name: "docs", manifest,
+    env: { DOCS_LIMIT: { type: 'rate-limit', namespace: '23090', simple: { limit: 2000, period: 60 } } }, compatibilityDate: "2026-12-01" } }], host: "127.0.0.1", port: 0 })
   t.after(() => mf.dispose())
   const url = new URL('/mcp', await mf.ready)
   assert.equal((await fetch(url)).status, 405)

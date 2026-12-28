@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict'
+import { pathToFileURL } from 'node:url'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import releases from '../../../scripts/docs/releases.json' with { type: 'json' }
+
+export async function smoke(url, revision) {
+  assert.match(revision, /^[0-9a-f]{40}$/)
+  const probe = await fetch(url, { signal: AbortSignal.timeout(10000), redirect: 'error' })
+  assert.equal(probe.status, 405)
+  assert.equal(probe.headers.get('x-kiem-revision'), revision)
+  const client = new Client({ name: 'kiem-deployment-check', version: '1' })
+  try {
+    await client.connect(new StreamableHTTPClientTransport(url))
+    const { tools } = await client.listTools()
+    assert.deepEqual(tools.map(t => t.name).sort(), ['get_docs', 'search_docs'])
+    async function call(name, args) {
+      const result = await client.callTool({ name, arguments: args })
+      assert.ok(!result.isError)
+      return JSON.parse(result.content[0].text)
+    }
+    const latest = Object.keys(releases).sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))[0]
+    for (const version of [undefined, 'main']) {
+      const found = await call('search_docs', { query: 'data-show', version, limit: 1 })
+      assert.equal(found.version, version ?? latest)
+      assert.equal(found.revision, version ? revision : releases[latest].revision)
+      assert.equal(found.results[0].id, 'state#visibility')
+      const section = await call('get_docs', {
+        topic: found.results[0].id, version: found.version, revision: found.revision,
+      })
+      assert.equal(section.revision, found.revision)
+      assert.equal(section.id, 'state#visibility')
+      assert.match(section.markdown, /data-show=/)
+      console.log('Verified', section.version, section.revision, section.id)
+    }
+  } finally { await client.close() }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
+  await smoke(new URL('https://mcp.kiem.build/mcp'), process.argv[2])

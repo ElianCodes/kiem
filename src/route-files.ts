@@ -4,11 +4,12 @@ import { issue } from './diagnostic.js'
 
 // Discovery and the CLI must agree on which paths claim a URL, even before
 // a project can be compiled or any user modules can be loaded.
-export function* files(dir: string, prefix = ''): Generator<string> {
+export function* files(dir: string, prefix = '', publicRoot = false): Generator<string> {
   if (!existsSync(dir)) return
   const entries = readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))
   for (const entry of entries) {
-    if (entry.name.startsWith('.')) continue
+    const discovery = publicRoot && !prefix && entry.name === '.well-known' && entry.isDirectory()
+    if (entry.name.startsWith('.') && !discovery) continue
     const name = prefix + entry.name
     if (entry.isDirectory()) yield* files(join(dir, entry.name), name + '/')
     else if (entry.isFile()) yield name

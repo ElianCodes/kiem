@@ -69,7 +69,7 @@ Pair `src/content/Basil.md` with `Basil.json`. Set `"draft": true` in the JSON f
 The shared [posts module](https://github.com/Kiemlabs/kiem/blob/main/examples/blog/src/posts.ts) reads trusted Markdown and metadata with eager Vite globs. It validates the metadata and selects published records before any loader runs. The homepage lists those records. The article loader uses the same records to generate URLs and look up a post by slug. Only the detail page renders Markdown.
 
 ```ts src/pages/blog/[slug].page.ts
-import { posts, bySlug } from '../../posts'
+import { posts, bySlug, card } from '../../posts'
 import type { LoadContext } from 'kiem/types'
 
 export function paths() {
@@ -80,11 +80,13 @@ export function load({ params, markdown }: LoadContext) {
   const post = bySlug.get(params.slug)
   if (!post) throw Error('Missing published post ' + params.slug)
   if (!markdown) throw Error('Enable Markdown in kiem.config.json')
-  return { post, body: markdown(post.content) }
+  return { image: card(post.slug), post, body: markdown(post.content) }
 }
 ```
 
 Enable Markdown in the project and [render the fragment](/docs/styling/#fragments) in the article template. Changing a shared import invalidates the dependent loaders in dev. Rebuild and redeploy to update a static host. If your articles already use frontmatter, parse it in the posts module and map the fields to the example's entry type.
+
+For optional Open Graph social cards, run `npm ci --prefix examples/images` and enable `examples/blog/src/cards.json` in the checkout. Run `node examples/run.mjs blog check --links` and `node examples/run.mjs blog build`. The project writes a default 1200×630 PNG and one per published slug. Set the site origin for absolute image links. Update the font revision when changing local fonts. No image library is required for the default blog.
 
 ## [Publish a static RSS feed](#rss)
 

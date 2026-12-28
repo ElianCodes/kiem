@@ -1,4 +1,4 @@
-import { posts, bySlug } from '../../posts'
+import { posts, bySlug, card } from '../../posts'
 import type { LoadContext } from 'kiem/types'
 
 export function paths() {
@@ -9,5 +9,5 @@ export function load({ params, markdown }: LoadContext) {
   const post = bySlug.get(params.slug)
   if (!post) throw Error('Missing published post ' + params.slug)
   if (!markdown) throw Error('Enable Markdown in kiem.config.json')
-  return { post, body: markdown(post.content) }
+  return { image: card(post.slug), post, body: markdown(post.content) }
 }

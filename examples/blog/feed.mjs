@@ -57,11 +57,22 @@ export async function prepareFeed(root, { title, description } = {}) {
   const vite = await createServer({ root, logLevel: 'silent', configFile: false, envDir: false, publicDir: false,
     server: { middlewareMode: true, hmr: false, watch: null, ws: false },
     optimizeDeps: { noDiscovery: true }, cacheDir: join(root, '.kiem/feed') })
-  let body
+  let body, published
   try {
     const { posts } = await vite.ssrLoadModule('/src/posts.ts')
     body = rss(posts, site, title, description)
+    published = posts
   } finally { await vite.close() }
+
+  const config = join(root, 'src/cards.json')
+  if (lstatSync(config, { throwIfNoEntry: false })) {
+    const settings = JSON.parse(readFileSync(config, 'utf8'))
+    if (typeof settings.enabled !== 'boolean') throw Error('Expected enabled to be a boolean in cards.json')
+    if (settings.enabled || lstatSync(join(root, '.kiem/cards.json'), { throwIfNoEntry: false })) {
+      const { blogCards } = await import('../images/cards.mjs')
+      await blogCards(root, published, settings)
+    }
+  }
 
   mkdirSync(dir, { recursive: true })
   const output = body + mark(body)

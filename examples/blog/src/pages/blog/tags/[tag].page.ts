@@ -1,4 +1,4 @@
-import { tags } from '../../../posts'
+import { tags, card } from '../../../posts'
 
 export function paths() {
   return tags.map(({ tag }) => ({ tag }))
@@ -7,5 +7,5 @@ export function paths() {
 export function load({ params }: { params: Record<string, string> }) {
   const archive = tags.find(row => row.tag === params.tag)
   if (!archive) throw Error('Missing tag ' + params.tag)
-  return { label: archive.label, posts: archive.posts }
+  return { image: card(), label: archive.label, posts: archive.posts }
 }

@@ -7,7 +7,7 @@ import { createDevServer } from '../lib/dev.js'
 
 const examples = {
   blog: {
-    inputs: /^(kiem\.config\.json|src\/(posts\.ts|collection\.ts|content\/[^/]+\.(md|json)))$/,
+    inputs: /^(kiem\.config\.json|src\/(cards\.json|posts\.ts|collection\.ts|content\/[^/]+\.(md|json)))$/,
     prepare: async root => (await import('./blog/feed.mjs')).prepareFeed(root),
   },
   images: {

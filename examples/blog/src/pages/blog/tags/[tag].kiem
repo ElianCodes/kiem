@@ -1,4 +1,4 @@
-<Journal data-bind-title="label">
+<Journal data-bind-image="image" data-bind-title="label">
   <main>
     <a href="/">All notes</a>
     <h1>{{ label }}</h1>

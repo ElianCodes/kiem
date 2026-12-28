@@ -89,6 +89,9 @@ test('kiem.build uses the local Kiem compiler, route budgets and Cloudflare adap
     'https://github.com/Kiemlabs/kiem/tree/main/site',
     'https://github.com/sponsors/ElianCodes',
   ]
+  const imageExample = pages.get('/docs/styling/').querySelector('#images a[href="https://github.com/Kiemlabs/kiem/tree/main/examples/images"]')
+  assert.ok(imageExample)
+  assert.ok(existsSync(new URL('../examples/images/prepare.mjs', import.meta.url)))
   const collection = pages.get('/docs/routing/').getElementById('collection')
   const sources = ['https://github.com/Kiemlabs/kiem/tree/main/examples/blog',
     'https://github.com/Kiemlabs/kiem/blob/main/examples/blog/src/posts.ts']
@@ -100,7 +103,7 @@ test('kiem.build uses the local Kiem compiler, route budgets and Cloudflare adap
     assert.equal(doc.querySelector('nav.primary a[href="https://play.kiem.build/"]').textContent, 'Playground')
     assert.equal(doc.querySelector('script[src*="play.js"],#playground'), null)
     for (const link of doc.links) {
-      if (external.includes(link.href) || (collection.contains(link) && sources.includes(link.href))) continue
+      if (link === imageExample || external.includes(link.href) || (collection.contains(link) && sources.includes(link.href))) continue
       const target = pages.get(link.pathname)
       assert.ok(target, link.href)
       if (link.hash) assert.ok(target.getElementById(link.hash.slice(1)), link.href)

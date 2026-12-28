@@ -23,8 +23,8 @@ The HTTP response cap is 128 KiB. Use a section for a large page. A different br
    A search miss means no documented match. The online URL follows the live site.
    The GitHub source link points to the exact commit.
 
-The default is the newest indexed release (currently 0.0.1-alpha.5).
-Use `v0.0.1-alpha.4` or `0.0.1-alpha.4` for the older snapshot.
+The default is the newest indexed release (currently 0.0.1-alpha.6).
+Request `0.0.1-alpha.4` or `0.0.1-alpha.5` for earlier snapshots. An optional `v` prefix is accepted.
 Development docs require `"version":"main"`. Other versions return the supported list.
 
 ## Verify the artifacts
@@ -32,7 +32,7 @@ Development docs require `"version":"main"`. Other versions return the supported
 `npm run index --prefix apps/mcp` verifies each pinned tag, package version and
 SHA-256 of the entire generated JSON, including the final newline. Run twice to
 exercise retries. Existing files in `.kiem/docs/` must agree byte for byte.
-The two historical releases share frozen navigation and search vocabulary.
+Alpha.4 and alpha.5 share frozen navigation and search vocabulary. Alpha.6 has its own copy.
 Keep those inputs and hashes fixed. Investigate any drift before adding a release.
 For a new published version, verify its tag against the publication commit,
 review the generated docs and vocabulary separately, then add its pin and tests.

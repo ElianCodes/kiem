@@ -27,10 +27,40 @@ test('Cloudflare static sites need only an assets directory', async (t) => {
   const wrangler = config(dist)
   assert.equal(wrangler.name, 'kiem-my-site')
   assert.equal(wrangler.main, undefined)
+  assert.equal(wrangler.routes, undefined)
   assert.deepEqual(wrangler.assets, { directory: './client' })
   assert.ok(existsSync(join(dist, 'client/index.html')))
   assert.ok(!existsSync(join(dist, 'worker.mjs')))
   assert.ok(!existsSync(join(dist, 'server.mjs')))
+})
+
+test('a Cloudflare custom domain works with static assets and with a Worker', async (t) => {
+  const { root, pages, dist } = project(t)
+  const setDomain = (cloudflareDomain) =>
+    writeFileSync(join(root, 'kiem.config.json'), JSON.stringify({ cloudflare: true, cloudflareDomain }))
+  setDomain('kiem.build')
+  await buildSite(root)
+  assert.deepEqual(config(dist).routes, [{ pattern: 'kiem.build', custom_domain: true }])
+  assert.equal(config(dist).main, undefined)
+
+  setDomain('Docs-2.Kiem.build')
+  writeFileSync(join(pages, 'index.page.ts'), "export const render = 'request'")
+  await buildSite(root)
+  assert.deepEqual(config(dist).routes, [{ pattern: 'docs-2.kiem.build', custom_domain: true }])
+  assert.equal(config(dist).main, './worker.mjs')
+})
+
+test('Cloudflare accepts only one bare ASCII hostname', async (t) => {
+  const { root, dist } = project(t)
+  for (const cloudflareDomain of [
+    'https://kiem.build', '*.kiem.build', 'kiem.build/docs', 'kiem.build:443',
+    'localhost', '127.0.0.1', 'a..build', '-a.build', 'a-.build', 'kiém.build',
+    'a'.repeat(64) + '.build', 'abc.'.repeat(63) + 'build', '', null, ['kiem.build'],
+  ]) {
+    writeFileSync(join(root, 'kiem.config.json'), JSON.stringify({ cloudflare: true, cloudflareDomain }))
+    await assert.rejects(buildSite(root), /cloudflareDomain.*bare hostname/, JSON.stringify(cloudflareDomain))
+  }
+  assert.ok(!existsSync(dist))
 })
 
 test('Workers use Web APIs for request routes and fall back to ASSETS for static pages', async (t) => {

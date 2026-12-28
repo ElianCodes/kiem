@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -36,6 +36,19 @@ test('version, help and invalid flags work before loading a project', () => {
   assert.equal(cli(1, 'make', 'component').error.code, 'USAGE')
   assert.equal(cli(1, 'inspect', '--unknown').error.code, 'USAGE')
   assert.equal(cli(1, 'mkae', 'page', 'oops').error.code, 'USAGE')
+})
+
+test('why explains filters and offers a next step before loading the project', () => {
+  const help = run('why', '--help', '--root', 'no-such-directory').stdout
+  assert.match(help, /^kiem why \[route\]/)
+  assert.match(help, /kiem why \/ --js --css/)
+  assert.match(help, /kiem why \/guide --server/)
+  assert.match(help, /kiem why --css --json/)
+  assert.match(help, /kiem inspect.*kiem check/)
+  assert.equal(cli(0, 'help', 'why').help, help.trim())
+  assert.match(cli(1, 'why', '--styles').error.message, /kiem why --help/)
+  assert.match(cli(1, 'why', '--static').error.message, /kiem why --help/)
+  assert.equal(cli(1, 'check', '--css').error.code, 'USAGE')
 })
 
 test('scaffolds local projects and diagnoses them without executing their code', (t) => {
@@ -78,8 +91,69 @@ test('reports provenance and checks the requested route against a byte budget', 
   assert.ok(cli(0, 'why', '/', '--js').reasons['/'].some((line) => line.includes('Counter.kiem')))
   const guide = cli(0, 'check', '/guide/', '--max-js', '0', '--static')
   assert.equal(guide.routes[0].jsBytes, 0)
-  assert.equal(cli(1, 'check', '/', '--max-js=0').error.code, 'CONSTRAINT')
+  const violation = cli(1, 'check', '/', '--max-js=0')
+  assert.equal(violation.error.code, 'CONSTRAINT')
+  assert.equal(violation.hint, 'kiem why / --js')
   assert.equal(cli(1, 'inspect', '/missing').error.code, 'ROUTE_NOT_FOUND')
+})
+
+test('why defaults to every route and allows independent or combined filters', () => {
+  const all = cli(0, 'why').reasons
+  assert.match(all['/'].join('\n'), /index\.kiem.*No page loader/)
+  assert.match(all['/'].join('\n'), /index\.kiem → src\/components\/CounterDemo\.kiem → src\/components\/Counter\.kiem/)
+  assert.match(all['/'].join('\n'), /public\/style\.css/)
+  assert.match(all['/guide'].join('\n'), /build time.*guide\.page\.ts/)
+  assert.match(all['/guide'].join('\n'), /No browser JavaScript/)
+  const css = cli(0, 'why', '/', '--css').reasons['/']
+  assert.ok(css.length && css.every((line) => line.startsWith('CSS')))
+  assert.deepEqual(cli(0, 'inspect', '/', '--css').reasons['/'], css)
+  const assets = cli(0, 'why', '/', '--js', '--css').reasons['/']
+  assert.deepEqual(assets, [...cli(0, 'why', '/', '--js').reasons['/'], ...css])
+  assert.deepEqual(cli(0, 'why', '/', '--css', '--server', '--js').reasons['/'], all['/'])
+})
+
+test('why traces emitted styles and mixed scripts without counting CSS against the JS budget', (t) => {
+  const root = emptyRoot(t)
+  const page = join(root, 'src/pages')
+  mkdirSync(page, { recursive: true })
+  mkdirSync(join(root, 'public'))
+  const css = 'h1 {color: green}'
+  const inline = 'p::after {content: "🌱"}'
+  const js = 'console.log(42)'
+  writeFileSync(join(root, 'public/theme.css'), css)
+  writeFileSync(join(root, 'public/app.js'), js)
+  writeFileSync(join(page, 'blog.page.ts'), 'export const load = () => ({ visible: false })')
+  writeFileSync(
+    join(page, 'blog.kiem'),
+    `<base href="/">
+    <link rel="stylesheet" href="theme.css?v=1">
+    <link rel="alternate Stylesheet" href="/theme.css?v=1#same">
+    <link rel="stylesheet" href="https://cdn.invalid/theme.css?token=redacted">
+    <link rel="stylesheet" href="/missing.css">
+    <link rel="stylesheet" data-if="visible" href="/hidden.css">
+    <link rel="icon" href="/icon.svg">
+    <style>${inline}</style>
+    <div data-state='{"n":1}'><span data-value="n">1</span></div>
+    <script src="/app.js"></script>
+    <script>1</script>`,
+  )
+  const why = cli(0, 'why', '/blog', '--root', root)
+  const [route] = why.routes
+  assert.deepEqual(route.stylesheets, [
+    { source: '/theme.css', bytes: Buffer.byteLength(css) },
+    { source: 'https://cdn.invalid/theme.css', bytes: null },
+    { source: '/missing.css', bytes: null },
+    { source: 'inline <style>', bytes: Buffer.byteLength(inline) },
+  ])
+  const reasons = why.reasons['/blog'].join('\n')
+  assert.match(reasons, /\/missing\.css \(unknown size\)/)
+  assert.match(reasons, /Script · \/app\.js/)
+  assert.match(reasons, /Kiem runtime/)
+  assert.doesNotMatch(JSON.stringify(why), /redacted/)
+  const runtime = route.scripts.find((s) => s.source.startsWith('/_kiem/client-'))
+  assert.equal(route.jsBytes, runtime.bytes + Buffer.byteLength(js) + 1)
+  assert.equal(route.unmeasuredScripts, false)
+  cli(0, 'check', '/blog', '--max-js', String(route.jsBytes), '--root', root)
 })
 
 test('request routes match concrete paths and unknown script sizes fail closed', (t) => {
@@ -94,6 +168,15 @@ test('request routes match concrete paths and unknown script sizes fail closed',
   )
   writeFileSync(join(root, 'src/pages/tracker.html'), '<script src="https://example.invalid/a.js"></script>')
   assert.match(local(0, 'why', '/post/abc', '--server').reasons['/post/[id]'][0], /request/)
+  assert.match(local(0, 'why', '/tracker', '--css').reasons['/tracker'][0], /No stylesheet/)
+  local(0, 'add', 'tailwind')
+  const reports = local(0, 'why', '--css')
+  for (const route of reports.routes) {
+    assert.equal(route.stylesheets[0].source, '/_kiem/tailwind.css')
+    assert.ok(route.stylesheets[0].bytes > 0)
+    assert.match(reports.reasons[route.path][0], /generated by Tailwind/)
+  }
+  assert.match(reports.reasons['/post/[id]'].join('\n'), /No request was simulated/)
   assert.equal(local(1, 'check', '/post/abc', '--static').error.code, 'CONSTRAINT')
   assert.match(local(1, 'check', '/tracker', '--max-js=10kb').error.message, /unmeasured/)
   assert.equal(existsSync(join(root, 'dist')), false)

@@ -21,7 +21,8 @@ const help = `Kiem ${pkg.version}   ·   Static HTML with opt-in interactivity
 
   kiem routes                        List routes and their rendering modes
   kiem inspect [route]               Show source files, components and browser JS
-  kiem why [route] [--js|--server]   Explain client code and request rendering
+  kiem why [route]                   Explain rendering, scripts and stylesheets
+                                     Try kiem why --help for filters and examples
   kiem check [route] [--static] [--max-js bytes]
                                      Validate the site and enforce route budgets
   kiem doctor                        Check the environment without executing loaders
@@ -32,6 +33,29 @@ const help = `Kiem ${pkg.version}   ·   Static HTML with opt-in interactivity
   -h, --help     Show this help
   -v, --version  Print the installed version`
 
+const whyHelp = `kiem why [route] [--js] [--css] [--server] [--root <dir>] [--json]
+
+Explain what a route ships and when Kiem renders it. Omit the route to
+see every page. Combine filters or leave them out to see all three.
+
+  --js       Trace client bindings, the shared runtime and authored scripts
+  --css      Trace direct stylesheet links, inline <style> blocks and Tailwind
+  --server   Identify the page or loader that determines when HTML is generated
+  --root     Choose a project directory
+  --json     Return route reports and a "reasons" object keyed by route path
+
+  kiem why                     What does each route ship?
+  kiem why /                   How does the home page work?
+  kiem why / --js --css        Which scripts and styles reach the browser?
+  kiem why /guide --server     Does the guide need a server?
+  kiem why --css --json        Which stylesheets does each page reference?
+
+Sizes are raw bytes before compression. Static loaders run during analysis.
+Request pages report possible output without calling load().
+
+Use kiem inspect to list source files and components. Use kiem check to
+enforce a rule, e.g. kiem check /guide --static --max-js 0.`
+
 const commands: Record<string, { min?: number; max?: number; options?: string[] }> = {
   create: { min: 1, max: 1, options: ['dry-run'] },
   add: { min: 1, max: Infinity, options: ['dry-run'] },
@@ -41,8 +65,8 @@ const commands: Record<string, { min?: number; max?: number; options?: string[] 
   build: {},
   routes: {},
   doctor: {},
-  inspect: { max: 1, options: ['js', 'server'] },
-  why: { max: 1, options: ['js', 'server'] },
+  inspect: { max: 1, options: ['js', 'css', 'server'] },
+  why: { max: 1, options: ['js', 'css', 'server'] },
   check: { max: 1, options: ['static', 'max-js'] },
 }
 
@@ -74,19 +98,38 @@ function selectRoutes(routes: Report[], target?: string): Report[] {
   return [route]
 }
 
-function explain(r: Report, js: boolean, server: boolean): string[] {
+type Filters = { js?: boolean; css?: boolean; server?: boolean }
+
+function explain(r: Report, { js, css, server }: Filters): string[] {
   const lines: string[] = []
-  if (server)
-    lines.push(
-      r.mode === 'request'
-        ? `The server renders each request because ${r.loader ?? r.file} exports render = "request".`
-        : 'Static HTML generated at build time.',
-    )
-  if (js) {
-    if (r.clientSources.length) lines.push('Client bindings in ' + r.clientSources.join(', '))
-    else if (!r.jsBytes && !r.unmeasuredScripts) lines.push('No browser JavaScript required.')
-    else lines.push('Check the page and its components for author-supplied scripts.')
+  const all = !js && !css && !server
+  const request = r.mode === 'request'
+  if (server || all) {
+    if (request) lines.push(`The server renders each request because ${r.loader} exports render = "request".`)
+    else if (r.loader) lines.push(`Static HTML generated at build time with ${r.loader}.`)
+    else lines.push(`Static HTML generated at build time from ${r.file}. No page loader.`)
+  }
+  const size = (bytes: number | null) => (bytes === null ? 'unknown size' : `${bytes} B`)
+  if (js || all) {
+    if (request && r.clientSources.length) lines.push('Possible client bindings in ' + r.clientSources.join(', '))
+    for (const path of r.clientPaths ?? []) lines.push('Client bindings · ' + path.join(' → '))
+    for (const { source, bytes } of r.scripts) {
+      const label = source.startsWith('/_kiem/client-') && bytes !== null ? 'Kiem runtime' : 'Script'
+      lines.push(`${label} · ${source} (${size(bytes)})`)
+    }
+    if (!r.scripts.length && !r.unmeasuredScripts) lines.push('No browser JavaScript required.')
+    if (request && r.unmeasuredScripts) lines.push('The template may include author-supplied scripts.')
     if (r.unmeasuredScripts) lines.push('Some script sizes are unknown. A JS budget cannot be verified.')
+  }
+  if (css || all) {
+    for (const { source, bytes } of r.stylesheets) {
+      let label = source
+      if (bytes !== null && source === '/_kiem/tailwind.css') label += ' generated by Tailwind'
+      else if (bytes !== null && source.startsWith('/')) label += ' from public' + source
+      lines.push(`CSS · ${label} (${size(bytes)})`)
+    }
+    if (request) lines.push('Authored styles depend on the response. No request was simulated.')
+    else if (!r.stylesheets.length) lines.push('No stylesheet links or inline <style> blocks.')
   }
   return lines
 }
@@ -108,6 +151,7 @@ export async function main(args: string[]): Promise<void> {
         static: { type: 'boolean' },
         'max-js': { type: 'string' },
         js: { type: 'boolean' },
+        css: { type: 'boolean' },
         server: { type: 'boolean' },
       },
     })
@@ -117,6 +161,8 @@ export async function main(args: string[]): Promise<void> {
       console.log(json ? JSON.stringify({ ok: true, command, ...fields }) : text)
     }
     if (values.version || command === 'version') return output({ version: pkg.version }, pkg.version)
+    if ((values.help && command === 'why') || (command === 'help' && positionals[0] === 'why'))
+      return output({ help: whyHelp }, whyHelp)
     if (values.help || command === 'help') return output({ help, commands: Object.keys(commands) }, help)
     if (!Object.hasOwn(commands, command))
       throw new CliError('USAGE', `Unknown command "${command}". Try "kiem --help".`)
@@ -225,19 +271,28 @@ export async function main(args: string[]): Promise<void> {
         const reason = r.unmeasuredScripts ? 'contains unmeasured scripts' : `ships ${r.jsBytes} B`
         violations.push(`${r.path} ${reason} (budget ${limit} B)`)
       }
-      lines.push(`${r.path}  ·  ${r.mode}  ·  ${r.jsBytes} B${r.unmeasuredScripts ? ' + unknown' : ''} JS`)
+      const showJS = command !== 'why' || values.js || (!values.css && !values.server)
+      const jsSize = `${r.jsBytes} B${r.unmeasuredScripts ? ' + unknown' : ''} JS`
+      lines.push(`${r.path}  ·  ${r.mode}` + (showJS ? '  ·  ' + jsSize : ''))
       if (command === 'inspect') {
         lines.push('  Page: ' + r.file)
         if (r.loader) lines.push('  Loader: ' + r.loader)
         if (r.components.length) lines.push('  Components: ' + r.components.join(', '))
       }
-      if (command === 'why' || values.js || values.server) {
-        reasons[r.path] = explain(r, !!values.js || !values.server, !!values.server || !values.js)
+      if (command === 'why' || values.js || values.css || values.server) {
+        reasons[r.path] = explain(r, values)
         lines.push(...reasons[r.path].map((reason) => '  ' + reason))
       }
     }
-    if (violations.length)
-      throw new CliError('CONSTRAINT', violations.join('\n'), { root, routes, violations })
+    if (violations.length) {
+      const filters = [values.static && '--server', limit !== undefined && '--js'].filter(Boolean).join(' ')
+      const target = first ? ' ' + first : ''
+      const project = values.root ? ' --root ' + JSON.stringify(values.root) : ''
+      const hint = `kiem why${target} ${filters}${project}`
+      throw new CliError('CONSTRAINT', [...violations, 'Trace with ' + hint].join('\n'), {
+        root, routes, violations, hint,
+      })
+    }
     const summary = routes.length === 1 ? '1 route' : `${routes.length} routes`
     if (command === 'check') lines.push(`Checked ${summary}.`)
     if (command === 'build') lines.push(`Built ${summary} in ${join(root, 'dist')}.`)
@@ -246,7 +301,12 @@ export async function main(args: string[]): Promise<void> {
     process.exitCode = 1
     const code =
       error instanceof CliError ? error.code : error instanceof TypeError && !command ? 'USAGE' : 'KIEM_ERROR'
-    const message = error instanceof Error ? error.message : String(error)
+    let message = error instanceof Error ? error.message : String(error)
+    if (code === 'USAGE' && (command || args[0]) === 'why') {
+      command = 'why'
+      message = message.split('. To specify a positional argument')[0]
+      message += '\nTry "kiem why --help" for examples with --js, --css and --server.'
+    }
     if (json)
       console.log(
         JSON.stringify({

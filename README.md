@@ -7,7 +7,19 @@
 
 **0.0.1-alpha** · Build static documents, add state to one element, or render a route on each request. These are independent choices. Kiem handles the frontend itself.
 
-[How Kiem works](docs/internals.md) · [Starter](starter/src/pages/index.kiem) · [Node example](examples/node) · [Cloudflare + Tailwind example](examples/cloudflare) · [Brand](brand)
+[How Kiem works](docs/internals.md) · [Website and guide](site/README.md) · [Starter](starter/src/pages/index.kiem) · [Node example](examples/node) · [Cloudflare + Tailwind example](examples/cloudflare) · [Brand](brand)
+
+## Monorepo
+
+| Location | Responsibility |
+| --- | --- |
+| `src/`, `bin/` | The root `kiem` package contains the compiler, client runtime, CLI and adapters. TypeScript emits `lib/`. |
+| [packages/create-kiem](packages/create-kiem/) | The generator calls Kiem's scaffolding code. |
+| [site](site/README.md) | The `kiem-build` workspace runs the local Kiem CLI for the marketing homepage and the guide at `/guide/`. |
+| [starter](starter/) | The project template owns the shared guide, counter and styles. |
+| [docs](docs/) and [examples](examples/) | Compiler internals and runnable Node and Cloudflare projects. |
+
+Use `npm run site:dev` for the website. Run `npm run site:check` to enforce static output with 0 B of JS on the guide and a 5 kB homepage budget. Run `npm run site:build` for the Cloudflare assets, Wrangler configuration and `site/dist/preview.html`. These commands all use Kiem from this checkout.
 
 ## Run the starter
 
@@ -22,7 +34,9 @@ Open the URL Vite prints. Edit [index.kiem](starter/src/pages/index.kiem) to cha
 
 ```sh
 npm run demo
-npm run kiem -- why / --js
+npm run kiem -- why /
+npm run kiem -- why / --js --css
+npm run kiem -- why /guide --server
 npm run kiem -- inspect /guide --json
 npm run kiem -- check /guide --static --max-js 0
 npm run kiem -- doctor
@@ -121,7 +135,7 @@ npm run kiem -- build --root examples/cloudflare
 npm run kiem -- preview --root examples/cloudflare
 ```
 
-The Cloudflare example submits a plain GET form to `/plant`. Kiem generates `dist/wrangler.jsonc` and adds `dist/worker.mjs` only for request routes. Preview runs the fetch handler in Node. With Wrangler installed, run `wrangler dev --config examples/cloudflare/dist/wrangler.jsonc` to exercise the Workers runtime locally. Review the generated name before any deployment. Kiem never deploys automatically.
+The Cloudflare example submits a plain GET form to `/plant`. Set `"cloudflareDomain": "example.com"` alongside `"cloudflare": true` in `kiem.config.json` to configure a custom hostname. Kiem generates `dist/wrangler.jsonc` and adds `dist/worker.mjs` only for request routes. Preview runs the fetch handler in Node. With Wrangler installed, run `wrangler dev --config examples/cloudflare/dist/wrangler.jsonc` to exercise the Workers runtime locally. Review the generated name before any deployment. Kiem never deploys automatically.
 
 ### Tailwind CSS
 
@@ -139,9 +153,14 @@ Run `kiem add tailwind` in a project. Write full utility classes in markup. Kiem
 | `kiem dev`, `kiem build`, `kiem preview` | Develop, generate production output or run the last build |
 | `kiem routes` | List route paths, rendering modes and JS bytes |
 | `kiem inspect /` | Trace a route to its page, loader and components |
-| `kiem why / --js`, `kiem why /hello --server` | Explain where JS or request rendering comes from |
+| `kiem why`, `kiem why /` | Explain every route or focus on a single page |
+| `kiem why / --js` | Trace component paths, the shared client module and authored scripts |
+| `kiem why /guide --css` | Show direct stylesheets, inline style blocks and generated Tailwind CSS |
+| `kiem why /hello --server` | Explain which page or loader determines the render mode |
 | `kiem check /guide --static --max-js 0` | Fail on a rendering or script budget violation |
 | `kiem doctor` | Show the active toolchain and feature switches without running project loaders |
+
+Combine filters such as `--js --css`. Run `kiem why --help` for examples. The JSON result includes `routes` with byte counts and `reasons` keyed by path. A failed budget check also suggests a matching `why` command.
 
 Use `--dry-run` on create, add and make. Non-server commands support `--json`. Failed checks exit with status 1. Builds replace Kiem's generated `dist` directory, including any manual edits inside it.
 

@@ -1,0 +1,11 @@
+# Shared starter inputs, prepared by the framework build.
+/src/components/Counter.kiem
+/src/components/CounterDemo.kiem
+/src/components/Example.kiem
+/src/components/Guide.kiem
+/src/components/SiteFooter.kiem
+/src/shared/guide.ts
+/public/style.css
+/public/kiem.svg
+/public/mark.svg
+/public/sprout.svg

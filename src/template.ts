@@ -247,8 +247,19 @@ function attrString(attrs: Data): string {
   return out
 }
 
-export function render(template: Template, data: Data, components: Record<string, Template> = {}): string {
+export type ClientTrace = Map<string, string[]>
+
+export function render(
+  template: Template,
+  data: Data,
+  components: Record<string, Template> = {},
+  trace?: ClientTrace,
+): string {
   function expand(t: Template, scope: Data, stack: string[], slot?: () => string): string {
+    // Record one path per source, only for components we actually expand.
+    if (trace && t.interactive && !trace.has(t.file)) {
+      trace.set(t.file, [template.file, ...stack.map((name) => components[name].file)])
+    }
     function block(nodes: Part[], locals: Data): string {
       let html = ''
       for (const node of nodes) {

@@ -10,6 +10,8 @@ import { match, renderPage } from './route.js'
 import { readConfig } from './scaffold.js'
 import { createApp, serve, type Handler } from './http.js'
 
+type Resource = { source: string; bytes: number | null }
+
 export interface Report {
   path: string
   mode: 'static' | 'request'
@@ -17,11 +19,15 @@ export interface Report {
   loader?: string
   components: string[]
   clientSources: string[]
+  clientPaths?: string[][]
+  scripts: Resource[]
+  stylesheets: Resource[]
   jsBytes: number
   unmeasuredScripts: boolean
 }
 
 type Assets = Map<string, Buffer>
+const tailwindPath = '/_kiem/tailwind.css'
 const here = (file: string) => fileURLToPath(new URL(file, import.meta.url))
 const viteOptions = (root: string): InlineConfig => ({
   root,
@@ -113,39 +119,75 @@ console.log('Kiem running at http://' + host + ':' + app.address().port)
   return server
 }
 
-// Inline code and locally served scripts are measurable. Never report a remote script as 0 B.
-function scriptCost(html: string, path: string, assets: Assets) {
-  let jsBytes = 0
-  let unmeasuredScripts = false
+// Only account for direct references in the emitted HTML. Never fetch remote assets.
+function resources(html: string, path: string, assets: Assets) {
+  const scripts: Resource[] = []
+  const stylesheets: Resource[] = []
   const seen = new Set<string>()
+  const origin = 'https://kiem.invalid'
+  const documentUrl = origin + path + (path === '/' ? '' : '/')
+  let base: URL | undefined
+  function linked(kind: 'script' | 'style', href: string) {
+    const list = kind === 'script' ? scripts : stylesheets
+    const url = URL.parse(href, base ?? documentUrl)
+    if (!url) {
+      list.push({ source: 'Invalid URL', bytes: null })
+      return
+    }
+    url.hash = ''
+    const key = kind + url.href
+    if (seen.has(key)) return
+    seen.add(key)
+    // Keep credentials, query strings and data URLs out of reports.
+    if (url.origin !== origin) {
+      const source = /^https?:$/.test(url.protocol) ? url.origin + url.pathname : url.protocol
+      list.push({ source, bytes: null })
+      return
+    }
+    let file: Buffer | undefined
+    try {
+      file = assets.get(decodeURIComponent(url.pathname))
+    } catch {
+      // Broken percent encoding cannot name a local asset.
+    }
+    list.push({ source: url.pathname, bytes: file?.byteLength ?? null })
+  }
   function visit(parent: DOM.ParentNode) {
     for (const el of parent.childNodes) {
       if (!('tagName' in el)) continue
       for (const attr of el.attrs) {
-        if (/^on[a-z]+$/i.test(attr.name)) jsBytes += Buffer.byteLength(attr.value) || 1
-        if (/^\s*javascript:/i.test(attr.value)) unmeasuredScripts = true
+        if (/^on[a-z]+$/i.test(attr.name))
+          scripts.push({ source: attr.name, bytes: Buffer.byteLength(attr.value) || 1 })
+        if (/^\s*javascript:/i.test(attr.value)) scripts.push({ source: 'javascript:', bytes: null })
       }
-      if (el.tagName === 'script') {
+      if (el.tagName === 'base' && !base) {
+        const href = el.attrs.find((attr) => attr.name === 'href')
+        if (href) base = URL.parse(href.value, documentUrl) ?? new URL(documentUrl)
+      } else if (el.tagName === 'link') {
+        const rel = el.attrs.find((attr) => attr.name === 'rel')?.value
+        const href = el.attrs.find((attr) => attr.name === 'href')
+        if (href && rel?.toLowerCase().split(/\s+/).includes('stylesheet')) linked('style', href.value)
+      } else if (el.tagName === 'script' || el.tagName === 'style') {
         const src = el.attrs.find((attr) => attr.name === 'src')
-        if (src) {
-          const url = new URL(src.value, 'https://kiem.invalid' + path + (path === '/' ? '' : '/'))
-          const file =
-            url.origin === 'https://kiem.invalid' ? assets.get(decodeURIComponent(url.pathname)) : undefined
-          if (!file) unmeasuredScripts = true
-          else if (!seen.has(url.href)) {
-            seen.add(url.href)
-            jsBytes += file.byteLength
-          }
-        } else {
+        if (el.tagName === 'script' && src) linked('script', src.value)
+        else {
+          let bytes = 0
           for (const text of el.childNodes)
-            if (text.nodeName === '#text' && 'value' in text) jsBytes += Buffer.byteLength(text.value)
+            if (text.nodeName === '#text' && 'value' in text) bytes += Buffer.byteLength(text.value)
+          const list = el.tagName === 'script' ? scripts : stylesheets
+          list.push({ source: 'inline <' + el.tagName + '>', bytes })
         }
       }
       visit(el)
     }
   }
   visit(parse(html))
-  return { jsBytes, unmeasuredScripts }
+  return {
+    scripts,
+    stylesheets,
+    jsBytes: scripts.reduce((sum, script) => sum + (script.bytes ?? 0), 0),
+    unmeasuredScripts: scripts.some((script) => script.bytes === null),
+  }
 }
 
 async function prepare(root: string) {
@@ -168,7 +210,7 @@ async function prepare(root: string) {
     const config = readConfig(root)
     if (config.tailwind) {
       const { tailwind } = await import('./tailwind.js')
-      assets.set('/_kiem/tailwind.css', Buffer.from(await tailwind(root)))
+      assets.set(tailwindPath, Buffer.from(await tailwind(root)))
     }
     const client = routes.some((route) => route.clientSources.length) ? await bundleClient(root) : undefined
     const script = client?.path ?? ''
@@ -194,10 +236,19 @@ async function prepare(root: string) {
           const custom = [route.template, ...Object.values(route.components)].some((t) =>
             /<script\b|\son[a-z]+\s*=|javascript:/i.test(readFileSync(join(root, t.file), 'utf8')),
           )
-          reports.push({ ...meta, jsBytes: active ? client!.bytes.length : 0, unmeasuredScripts: custom })
+          const jsBytes = active ? client!.bytes.length : 0
+          const sheet = assets.get(tailwindPath)
+          reports.push({
+            ...meta,
+            scripts: active ? [{ source: script, bytes: jsBytes }] : [],
+            stylesheets: sheet ? [{ source: tailwindPath, bytes: sheet.byteLength }] : [],
+            jsBytes,
+            unmeasuredScripts: custom,
+          })
           continue
         }
-        const html = await renderPage(route, route.mod, match(route.pattern, path)!, script)
+        const trace = new Map<string, string[]>()
+        const html = await renderPage(route, route.mod, match(route.pattern, path)!, script, undefined, trace)
         const target = path === '/' ? '/index.html' : path + '/index.html'
         if (assets.has(target)) throw new Error(`Public file conflicts with route: ${target}`)
         assets.set(target, Buffer.from(html))
@@ -205,8 +256,9 @@ async function prepare(root: string) {
         needsClient ||= active
         reports.push({
           ...meta,
-          clientSources: active ? meta.clientSources : [],
-          ...scriptCost(html, path, assets),
+          clientSources: active ? [...trace.keys()] : [],
+          clientPaths: active ? [...trace.values()] : [],
+          ...resources(html, path, assets),
         })
       }
     }

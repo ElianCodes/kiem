@@ -2,15 +2,39 @@
   --ink: #143d30;
   --lime: #c5f47e;
   --muted: #50665d;
-  --line: #d3ddd4;
+  --line: #143d3030;
+  --paper: #eff5e7;
   --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
   color: var(--ink);
-  background: #f9faf5;
+  background: var(--paper);
   font: 100%/1.6 "Helvetica Neue", Helvetica, Arial, sans-serif;
 }
 
 * { box-sizing: border-box }
-body, h1, h2, p, pre, dl, dd { margin: 0 }
+body, h1, h2, h3, p, pre, dl, dd, figure { margin: 0 }
+body {
+  min-height: 100vh;
+  background:
+    radial-gradient(ellipse 42rem 35rem at 79% 11rem, #d5efadad, transparent 82%),
+    radial-gradient(ellipse 45rem 34rem at 8% 18rem, #fffcea9c, transparent 90%),
+    linear-gradient(#e0f0e2, transparent 54rem), var(--paper);
+  isolation: isolate;
+}
+body::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 45rem;
+  z-index: -1;
+  background-image:
+    linear-gradient(#3564400b 1px, transparent 1px),
+    linear-gradient(90deg, #3564400b 1px, transparent 1px);
+  background-size: 32px 32px;
+  background-position: center top;
+  mask-image: linear-gradient(black, transparent);
+  pointer-events: none;
+}
+::selection { color: #0c3623; background: #b7ee76 }
 a { color: inherit; text-underline-offset: .25em }
 a:hover { text-decoration-thickness: .14em }
 a, button { -webkit-tap-highlight-color: transparent }
@@ -19,7 +43,7 @@ a, button { -webkit-tap-highlight-color: transparent }
 .skip { position: absolute; left: 1rem; top: -6rem; padding: 1rem; background: white }
 .skip:focus { top: 1rem }
 
-.masthead, .brand, nav, .action, .footer {
+.masthead, .brand, .primary, .action, .footer {
   display: flex;
   align-items: center;
 }
@@ -27,9 +51,9 @@ a, button { -webkit-tap-highlight-color: transparent }
 .masthead a, .action, .footer a { text-decoration: none }
 .brand { gap: .55rem; font-size: 1.75rem; font-weight: 700; line-height: 1; letter-spacing: -.06em }
 .version { font: .74rem var(--mono); color: var(--muted); padding-top: .25rem }
-nav { margin-left: auto; gap: clamp(1.25rem, 3vw, 2.5rem); font-size: .94rem }
-nav a { position: relative; font-weight: 500; display: block; padding-block: .4rem }
-nav a[aria-current]::before {
+.primary { margin-left: auto; gap: clamp(1.25rem, 3vw, 2.5rem); font-size: .94rem }
+.primary a { position: relative; font-weight: 500; display: block; padding-block: .4rem }
+.primary a[aria-current]::before {
   content: "";
   position: absolute;
   width: .38rem;
@@ -39,7 +63,7 @@ nav a[aria-current]::before {
   border-radius: 50%;
   background: #418047;
 }
-nav a:hover, .footer a:hover { text-decoration: underline }
+.primary a:hover, .footer a:hover { text-decoration: underline }
 
 .hero {
   display: grid;
@@ -52,9 +76,9 @@ nav a:hover, .footer a:hover { text-decoration: underline }
 h1 { font-size: clamp(3rem, 6.05vw, 4.9rem); line-height: 1.02; letter-spacing: -.067em; font-weight: 600 }
 h1 em { font-family: Georgia, "Times New Roman", serif; letter-spacing: -.06em; font-weight: 400; color: #357455 }
 p { color: var(--muted) }
-.hero p, .guide > p { margin-block: 1.45rem; font-size: 1.125rem; max-width: 29rem }
+.hero p { margin-block: 1.45rem; font-size: 1.125rem; max-width: 29rem }
 code { font: .88em/1.55 var(--mono); overflow-wrap: anywhere }
-p code { color: var(--ink); background: #e9eee5; border-radius: .25rem; padding: .15em .3em }
+p code, dd code { color: var(--ink); background: #143d3010; border-radius: .25rem; padding: .15em .3em }
 .action, .counter button {
   font: inherit;
   font-size: .95rem;
@@ -126,29 +150,168 @@ pre i { color: var(--lime); font-style: normal }
   color: var(--muted);
 }
 
-.guide { max-width: 46rem; margin-top: clamp(3rem, 6vw, 5.5rem) }
-.guide > p { max-width: 38rem }
-.guide section { padding-top: 2rem; margin-top: 2.5rem; border-top: 1px solid var(--line) }
-.guide h2 { font-size: 1.65rem; line-height: 1.2; letter-spacing: -.035em }
-.guide p { margin-top: 1rem; font-size: 1.0625rem }
-.guide pre { border-radius: .75rem; padding: 1.1rem 1.5rem; margin-top: 1rem }
-.guide pre code { color: var(--lime); font-size: .93rem }
-.guide dl { margin-top: 1.5rem }
-.guide dl div { display: grid; grid-template-columns: 43% 1fr; gap: .6rem; padding-block: .8rem; border-bottom: 1px solid var(--line) }
-.guide dd { color: var(--muted) }
+.hint a, .why-link a, .explain a, .learn a { font-weight: 500; color: var(--ink) }
+#counter, .guide section { scroll-margin-top: 1.5rem }
+.why-link, .explain, .learn {
+  border-top: 1px solid var(--line);
+  padding-top: clamp(1.75rem, 3.5vw, 3rem);
+  margin-top: clamp(2.5rem, 5vw, 4rem);
+}
+.why-link, .actions { display: flex; align-items: center; gap: 1.4rem; flex-wrap: wrap }
+.why-link { justify-content: space-between }
+.actions { font-size: .95rem }
+.explain { display: grid; grid-template-columns: 1fr 1.1fr; gap: 6%; align-items: center }
+.explain pre { background: #102e25; color: white; border-radius: 1rem; padding: 1.7rem }
+.explain p, .learn p { margin-block: .8rem 1.1rem; max-width: 42rem }
+.learn ol { display: grid; grid-template-columns: repeat(3, 1fr); list-style: none; padding: 0; gap: 2rem; margin-top: 2.2rem }
+.learn li { border-top: 2px solid #357455; padding-block: 1rem }
+.learn a { display: flex; justify-content: space-between; font-size: 1.2rem; letter-spacing: -.025em; text-decoration: none }
+.learn a:hover { text-decoration: underline }
 
+.guide {
+  display: grid;
+  grid-template-columns: 14rem minmax(0, 46rem);
+  justify-content: center;
+  align-items: start;
+  grid-template-areas: "toc intro" "toc content";
+  column-gap: clamp(3rem, 7vw, 7rem);
+  margin-top: clamp(2.5rem, 5vw, 4.5rem);
+}
+.intro { grid-area: intro }
+.guide > article { grid-area: content }
+.toc {
+  grid-area: toc;
+  position: sticky;
+  top: 2rem;
+  max-height: calc(100vh - 4rem);
+  overflow-y: auto;
+  padding: .5rem;
+  font-size: .92rem;
+}
+.toc strong, .guide h2 > span, .why legend {
+  font: 600 .76rem/1.5 var(--mono);
+  text-transform: uppercase;
+  letter-spacing: .07em;
+  color: #357455;
+}
+.toc ol, .toc ul { padding: 0; list-style: none; margin: .65rem 0 1.6rem }
+.toc ol { counter-reset: chapter }
+.toc ol a::before {
+  counter-increment: chapter;
+  content: counter(chapter, decimal-leading-zero);
+  color: #49765d;
+  font: .78rem var(--mono);
+  margin-right: .75rem;
+}
+.toc a {
+  display: block;
+  padding: .35rem .7rem;
+  text-decoration: none;
+  border-left: 1px solid var(--line);
+}
+.toc a:hover, .toc a:focus-visible { background: #143d3010; border-color: var(--ink) }
+.guide h1 { font-size: clamp(3rem, 5.4vw, 4.15rem) }
+.guide .lead { font-size: 1.23rem; margin-top: 1.2rem; max-width: 40rem }
+.guide .lead code { background: transparent; padding: 0 }
+.guide section { padding-top: 2.5rem; margin-top: 3rem; border-top: 1px solid var(--line) }
+.guide section:target { border-color: #357455 }
+.guide h2, .explain h2, .learn h2 {
+  font-size: clamp(1.65rem, 3vw, 2rem);
+  line-height: 1.15;
+  letter-spacing: -.04em;
+  font-weight: 600;
+  text-wrap: balance;
+}
+.guide h2 > span { display: block; margin-bottom: .6rem }
+.guide h2 code { font-size: .93em; line-height: inherit }
+.guide h3 { font-size: 1.22rem; letter-spacing: -.02em; line-height: 1.3; margin-top: 1.6rem }
+.guide p { margin-top: 1rem; font-size: 1.06rem; line-height: 1.7 }
+.guide p a, .guide p strong { color: var(--ink) }
+#main .offline { display: none }
+.guide .note { border-left: 3px solid #609359; padding: .7rem 1rem; background: #ffffff60; font-size: .98rem }
+.guide pre, .example { border-radius: .75rem; margin-top: 1.2rem }
+.guide pre { padding: 1.05rem 1.4rem; white-space: pre-wrap }
+.guide pre code { color: var(--lime); font-size: .91rem; line-height: 1.75 }
+.example { background: #102e25; color: #f2f7f2; overflow: hidden }
+.example figcaption {
+  font: .8rem/1.5 var(--mono);
+  padding: .75rem 1.4rem;
+  border-bottom: 1px solid #ffffff25;
+  color: #c1e0e9;
+  overflow-wrap: anywhere;
+}
+.example figcaption::before { content: "</>"; color: var(--lime); margin-right: .75rem }
+.example pre { margin-top: 0; border-radius: 0 }
+.example pre code { color: #f2f7f2 }
+.guide dl { margin-top: 1.3rem }
+.guide dl div {
+  display: grid;
+  grid-template-columns: var(--term, 11rem) minmax(0, 1fr);
+  gap: 1rem;
+  padding-block: .9rem;
+  border-bottom: 1px solid var(--line);
+}
+.commands { --term: 42% }
+.guide dd { color: var(--muted) }
+.guide details { margin-top: 1.25rem; padding: .85rem 1.1rem; border: 1px solid var(--line); border-radius: .65rem }
+.guide summary { font-weight: 500; cursor: pointer }
+.guide summary:hover { text-decoration: underline; text-underline-offset: .25em }
+.guide summary::marker { color: #357455 }
+.guide details p { font-size: 1rem }
+
+.why { min-width: 0; margin: 1.5rem 0; border: 1px solid var(--line); border-radius: .9rem; padding: 1.2rem; background: #ffffff70 }
+.why legend { padding-inline: .5rem }
+.why input { position: absolute; width: 1px; height: 1px; clip-path: inset(50%) }
+.why label {
+  display: inline-block;
+  font: .87rem/1.5 var(--mono);
+  padding: .46rem .78rem;
+  border-radius: .48rem;
+  cursor: pointer;
+}
+.why :checked + label { background: var(--ink); color: var(--lime) }
+.why :focus-visible + label { outline: 3px solid #347ccd; outline-offset: 3px }
+.why label:hover { text-decoration: underline; text-underline-offset: .25em }
+.why > div { display: none }
+#all:checked ~ .all, #js:checked ~ .js, #css:checked ~ .css, #server-trace:checked ~ .server { display: block }
+
+/* More compact layouts */
 @media (max-width: 980px) {
   .demo { grid-template-columns: minmax(0, 1fr) 15rem }
   .demo h2, pre { padding-inline: 1.25rem }
 }
 @media (max-width: 840px) {
-  .demo { grid-template-columns: 100% }
-  .counter { padding: 2rem }
+  .demo, .guide, .explain { grid-template-columns: 100%; gap: 0 }
+  .guide { grid-template-areas: "intro" "toc" "content" }
+  .guide article section:first-child { margin-top: .75rem }
+  .explain pre { margin-top: 1.6rem }
+  .toc { position: static; max-height: none; display: grid; grid-template-columns: 1fr 1fr; gap: .6rem 1rem; margin-block: 1.6rem 0 }
+  .toc strong { grid-row: 1 }
+  .toc ol, .toc ul { margin-top: 0 }
+  .toc ol a::before { display: none }
+  .learn ol { grid-template-columns: 1fr; gap: .5rem }
+  .learn li { padding-bottom: 0 }
+  .counter { padding: 2rem 1rem }
   .hero { grid-template-columns: 2fr 1fr }
   h1 { font-size: 6.8vw }
   .hero p { font-size: 1rem }
 }
 @media (max-width: 670px) {
+  .guide { margin-top: 1.5rem }
+  .guide h1 { font-size: 10.4vw }
+  .guide .lead { font-size: 1.08rem }
+  .guide p { font-size: 1rem }
+  .guide pre, .example figcaption { padding-inline: 1rem }
+  .guide pre code { font-size: .8rem }
+  .guide section { padding-top: 1.8rem; margin-top: 2rem }
+  .guide dl div { grid-template-columns: 1fr; gap: .2rem }
+  .toc { gap: .6rem; padding: 0; font-size: .85rem }
+  .toc strong, .why legend { font-size: .67rem }
+  .toc a { padding-inline: .42rem }
+  .why { padding: .9rem .75rem }
+  .why label { font-size: .75rem; padding-inline: .35rem }
+  .actions { gap: .9rem; font-size: .89rem }
+  .primary { font-size: .85rem; gap: 1.1rem }
   .masthead { padding-block: 1rem; gap: .6rem }
   .brand { font-size: 1.45rem }
   .brand img { width: 99px; height: auto }
@@ -159,8 +322,7 @@ pre i { color: var(--lime); font-style: normal }
   .hero p { max-width: 24rem; margin-block: 1rem 1.3rem }
   pre { padding: 1.2rem 1rem }
   pre code { white-space: pre-wrap; overflow-wrap: anywhere }
-  .guide dl div { grid-template-columns: 1fr; gap: .2rem }
 }
-@media (max-width: 380px) {
+@media (max-width: 440px) {
   .version { display: none }
 }

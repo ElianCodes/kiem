@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#eff5e7">
+    <title>Getting started · Kiem</title>
+    <meta name="description" content="Build a meetup schedule with Kiem. Add a loader, reusable components and local state, then trace what ships to the browser.">
+    <link rel="canonical" href="https://kiem.build/guide/">
+    <meta property="og:url" content="https://kiem.build/guide/">
+    <link rel="icon" href="/mark.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/style.css">
+  </head>
+  <body>
+    <SiteHeader data-bind-home="home" data-bind-guide="guide" />
+
+    <main class="frame guide" id="main">
+      <Guide data-bind-examples="examples" data-bind-commands="commands" />
+    </main>
+    <SiteFooter />
+  </body>
+</html>

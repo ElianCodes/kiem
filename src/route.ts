@@ -1,4 +1,4 @@
-import { render, validate, type Template } from './template.js'
+import { render, validate, type ClientTrace, type Template } from './template.js'
 
 type Params = Record<string, string>
 export type Data = Record<string, unknown>
@@ -39,8 +39,8 @@ export function pathnameFor(pattern: string, params: Params) {
   })
 }
 
-export function documentFor(page: Page, data: Data, script: string): string {
-  let html = render(page.template, data, page.components)
+export function documentFor(page: Page, data: Data, script: string, trace?: ClientTrace): string {
+  let html = render(page.template, data, page.components, trace)
   if (!/^\s*(?:<!--[\s\S]*?-->\s*)*(?:<!doctype\b|<html\b)/i.test(html)) {
     const title = page.pattern.replace(/^\//, '') || 'Home'
     html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title></head><body>${html}</body></html>`
@@ -60,11 +60,18 @@ export function documentFor(page: Page, data: Data, script: string): string {
   return html
 }
 
-export async function renderPage(page: Page, mod: Loader, params: Params, script: string, request?: Request) {
+export async function renderPage(
+  page: Page,
+  mod: Loader,
+  params: Params,
+  script: string,
+  request?: Request,
+  trace?: ClientTrace,
+) {
   const data = mod.load ? await mod.load({ params, request }) : {}
   if (!data || Array.isArray(data) || typeof data !== 'object')
     throw new Error(`${page.loader}: load() must return an object`)
-  return documentFor(page, data, script)
+  return documentFor(page, data, script, trace)
 }
 
 export function requestHandler(routes: [Page, Loader][], staticPaths: string[], script: string) {

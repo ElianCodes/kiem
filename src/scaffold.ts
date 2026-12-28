@@ -76,6 +76,10 @@ export function readConfig(root: string) {
   }
 }
 
+export function readCloudflareDomain(root: string) {
+  return config(root).cloudflareDomain
+}
+
 export function add(root: string, features: string[], dryRun = false) {
   if (!features.length) throw new Error('Usage: kiem add node | markdown | cloudflare | tailwind')
   const current = config(root)

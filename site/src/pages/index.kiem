@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Kiem · A static-first HTML framework</title>
+    <meta name="description" content="Build static pages with HTML and TypeScript. Add interactive components or render on Node and Cloudflare. Trace scripts and styles with the Kiem CLI.">
+    <meta name="theme-color" content="#eff5e7">
+    <meta property="og:title" content="Kiem · Start with HTML. Grow from there.">
+    <meta property="og:description" content="A static-first HTML framework with local state, optional request rendering and a CLI that explains what ships.">
+    <meta property="og:type" content="website">
+    <link rel="canonical" href="https://kiem.build/">
+    <meta property="og:url" content="https://kiem.build/">
+    <link rel="icon" href="/mark.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/style.css">
+  </head>
+  <body>
+    <SiteHeader data-bind-home="home" data-bind-guide="guide" />
+
+    <main id="main" class="frame">
+      <section class="hero">
+        <div>
+          <h1>Start with HTML.<br><em>Grow from there.</em></h1>
+          <p>Kiem is a static-first HTML framework. Add state to a component or render a page on request with Node or Cloudflare.</p>
+          <div class="actions">
+            <a class="action" href="/guide/">Read the guide <span aria-hidden="true">→</span></a>
+            <a href="#counter">Try the counter <span aria-hidden="true">↓</span></a>
+          </div>
+        </div>
+        <img class="sprout" src="/sprout.svg" alt="" width="420" height="300">
+      </section>
+
+      <CounterDemo />
+
+      <section class="explain">
+        <div>
+          <h2>What did that button cost?</h2>
+          <p>Run <code>kiem why</code> to trace a page back to its loader, scripts and styles. Compare the counter above with the guide. Both pages are static. Only one ships JavaScript.</p>
+          <a href="/guide/#why">Explore kiem why <span aria-hidden="true">→</span></a>
+        </div>
+        <pre tabindex="0" aria-label="Inspect the guide in the terminal"><code><i>$</i> kiem why /guide --server --js
+<b>/guide  ·  static  ·  0 B JS</b>
+  Static HTML generated at build time
+  with src/pages/guide.page.ts.
+  No browser JavaScript required.</code></pre>
+      </section>
+
+      <section class="learn">
+        <h2>Build your first page</h2>
+        <p>Explore the private alpha with a working example. The local walkthrough requires access to the Kiem checkout.</p>
+        <ol>
+          <li data-each="step of steps">
+            <a data-bind-href="step.link">{{ step.label }} <span aria-hidden="true">→</span></a>
+            <p data-text="step.detail"></p>
+          </li>
+        </ol>
+      </section>
+    </main>
+    <SiteFooter />
+  </body>
+</html>

@@ -18,14 +18,18 @@
     "node": ">=22.18.0"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && node scripts/site.mjs",
     "dev": "npm run build && node bin/kiem.mjs dev --root starter",
     "demo": "npm run build && node bin/kiem.mjs build --root starter && node scripts/preview.mjs",
+    "site:build": "npm run build && npm run build -w site && node scripts/preview.mjs site",
+    "site:preview": "node bin/kiem.mjs preview --root site",
     "test": "npm run build && node --test test/*.test.mjs",
     "check": "npm run build && node bin/kiem.mjs check --root starter",
     "prepack": "npm run build",
     "kiem": "node bin/kiem.mjs",
-    "bench": "npm run build && node scripts/bench.mjs"
+    "bench": "npm run build && node scripts/bench.mjs",
+    "site:dev": "npm run build && npm run dev -w site",
+    "site:check": "npm run build && npm run check -w site"
   },
   "dependencies": {
     "@tailwindcss/node": "4.3.5",
@@ -46,6 +50,7 @@
     "./client": "./lib/client.js"
   },
   "workspaces": [
-    "packages/create-kiem"
+    "packages/create-kiem",
+    "site"
   ]
 }

@@ -1,48 +1,70 @@
-// Make a single offline file from the actual starter build, including the bundled counter.
+// Merge the built pages into one offline file, including the bundled counter.
 import { readFileSync, writeFileSync } from 'node:fs'
 import { JSDOM } from 'jsdom'
 
-const dist = new URL('../starter/dist/', import.meta.url)
-const read = (file, encoding = 'utf8') =>
-  readFileSync(new URL('client/' + file.replace(/^\//, ''), dist), encoding)
-const home = new JSDOM(read('index.html'))
-const { document } = home.window
-const guide = new JSDOM(read('guide/index.html')).window.document.querySelector('main')
-guide.id = 'guide'
-guide.querySelector('p').textContent =
-  'Kiem renders this command list at build time. The standalone /guide page ships zero JavaScript.'
-const main = document.querySelector('main')
-const asPanel = (page) => {
-  const panel = document.createElement('div')
-  panel.className = page.className
-  panel.id = page.id
-  panel.append(...page.childNodes)
-  return panel
-}
-const front = asPanel(main)
-main.removeAttribute('id')
-main.removeAttribute('class')
-main.append(asPanel(guide), front)
-for (const link of document.querySelectorAll('a[href]')) {
-  link.href = link.getAttribute('href') === '/guide/' ? '#guide' : '#main'
-  link.removeAttribute('aria-current')
-}
-const style = document.createElement('style')
-style.textContent =
-  read('style.css') +
-  `
-#guide:not(:target), #guide:target + #main { display: none }
-body:has(#guide:target) nav a[href="#guide"], body:not(:has(#guide:target)) nav a[href="#main"] { font-weight: 700 }
-main > div { scroll-margin-top: 6rem }
+export function renderPreview(dist) {
+  const read = (file, encoding = 'utf8') =>
+    readFileSync(new URL('client/' + file.replace(/^\//, ''), dist), encoding)
+  const origin = 'https://kiem.invalid'
+  const home = new JSDOM(read('index.html'), { url: origin + '/' })
+  const { document } = home.window
+  const guide = new JSDOM(read('guide/index.html'), { url: origin + '/guide/' }).window.document
+
+  // Resolve each fragment in its original page before moving the nodes.
+  for (const page of [document, guide]) {
+    for (const link of page.querySelectorAll('a[href]')) {
+      if (link.origin !== origin || !['/', '/guide/', '/guide'].includes(link.pathname)) continue
+      const top = link.pathname === '/' ? '#main' : '#guide'
+      link.href = !link.hash || link.hash === '#main' ? top : link.hash
+    }
+  }
+
+  // Keep the original aria-current, skip link and footer for the visible page.
+  for (const selector of ['.skip', '.masthead nav', '.footer']) {
+    const first = document.querySelector(selector)
+    const second = guide.querySelector(selector)
+    first.dataset.page = 'home'
+    second.dataset.page = 'guide'
+    first.after(second)
+  }
+  const main = document.querySelector('main')
+  const panel = (page, id) => {
+    const section = document.createElement('div')
+    section.className = page.className
+    section.id = id
+    section.dataset.page = id === 'main' ? 'home' : 'guide'
+    section.tabIndex = -1
+    section.append(...page.childNodes)
+    return section
+  }
+  const front = panel(main, 'main')
+  main.append(front, panel(guide.querySelector('main'), 'guide'))
+  main.removeAttribute('id')
+  main.removeAttribute('class')
+
+  const style = document.createElement('style')
+  style.textContent =
+    read('style.css') +
+    `
+body:has(#guide:target, #guide :target) [data-page="home"],
+body:not(:has(#guide:target, #guide :target)) [data-page="guide"] { display: none }
+#main, #guide { scroll-margin-top: 12rem }
 `
-document.querySelector('link[rel="stylesheet"]').replaceWith(style)
-for (const image of document.querySelectorAll('img,link[rel="icon"]')) {
-  const prop = image.tagName === 'IMG' ? 'src' : 'href'
-  image[prop] = 'data:image/svg+xml;base64,' + read(image.getAttribute(prop), 'base64')
+  document.querySelector('link[rel="stylesheet"]').replaceWith(style)
+  for (const image of document.querySelectorAll('img,link[rel="icon"]')) {
+    const prop = image.tagName === 'IMG' ? 'src' : 'href'
+    image[prop] = 'data:image/svg+xml;base64,' + read(image.getAttribute(prop), 'base64')
+  }
+  const runtime = document.querySelector('script[src]')
+  runtime.textContent = read(runtime.getAttribute('src'))
+  runtime.removeAttribute('src')
+  runtime.removeAttribute('type')
+  return home.serialize()
 }
-const runtime = document.querySelector('script[src]')
-runtime.textContent = read(runtime.getAttribute('src'))
-runtime.removeAttribute('src')
-runtime.removeAttribute('type')
-writeFileSync(new URL('preview.html', dist), home.serialize())
-console.log('Offline preview ready in starter/dist/preview.html')
+
+if (import.meta.main) {
+  const project = process.argv[2] === 'site' ? 'site' : 'starter'
+  const dist = new URL('../' + project + '/dist/', import.meta.url)
+  writeFileSync(new URL('preview.html', dist), renderPreview(dist))
+  console.log('Offline preview ready in ' + project + '/dist/preview.html')
+}

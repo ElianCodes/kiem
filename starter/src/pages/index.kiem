@@ -13,9 +13,10 @@
     <header class="frame masthead">
       <a class="brand" href="/"><img src="/kiem.svg" width="121" height="32" alt="Kiem"></a>
       <span class="version">0.0.1-alpha</span>
-      <nav aria-label="Main">
+      <nav class="primary" aria-label="Main">
         <a aria-current="page" href="/">Home</a>
         <a href="/guide/">Guide</a>
+        <a href="/guide/#commands">CLI</a>
       </nav>
     </header>
 
@@ -29,21 +30,11 @@
         <img class="sprout" src="/sprout.svg" alt="" width="420" height="300">
       </section>
 
-      <section class="demo" aria-label="A Kiem component in action">
-        <div class="source">
-          <h2><span aria-hidden="true">&lt;/&gt;</span> Counter.kiem</h2>
-          <pre tabindex="0" aria-label="Counter component source"><code>&lt;div <b>class</b>=<i>"counter"</i> <b>data-state</b>=<i>'{"count":0}'</i>&gt;
-  &lt;output <b>data-value</b>=<i>"count"</i> <b>aria-label</b>=<i>"Count"</i>&gt;0&lt;/output&gt;
-  &lt;button <b>data-on-click</b>=<i>"count++"</i>&gt;Add one&lt;/button&gt;
-  &lt;button <b>data-on-click</b>=<i>"count = 0"</i>&gt;Reset&lt;/button&gt;
-&lt;/div&gt;</code></pre>
-        </div>
-        <div class="preview">
-          <h2>Live preview</h2>
-          <Counter />
-        </div>
-      </section>
-      <p class="hint">Only the counter needs JavaScript. Run <code>kiem why / --js</code> to see what the browser loads.</p>
+      <CounterDemo />
+      <aside class="why-link">
+        <p><code>kiem why /</code> explains how this page renders and where its scripts and styles come from.</p>
+        <a href="/guide/#why">Explore kiem why <span aria-hidden="true">→</span></a>
+      </aside>
     </main>
 
     <SiteFooter />

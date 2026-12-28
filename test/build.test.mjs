@@ -44,7 +44,8 @@ test('create-kiem generates a buildable project and only the counter downloads a
   const dir = join(root, 'dist/client')
   const reports = await buildSite(root)
   assert.equal(reports.find((r) => r.path === '/guide').jsBytes, 0)
-  assert.doesNotMatch(text(join(dir, 'guide/index.html')), /<script|data-each|data-text/)
+  const guide = JSDOM.fragment(text(join(dir, 'guide/index.html')))
+  assert.equal(guide.querySelector('script, [data-each], [data-text], [data-state]'), null)
   const home = reports.find((r) => r.path === '/')
   assert.deepEqual(home.clientSources, ['src/components/Counter.kiem'])
   const ui = new JSDOM(text(join(dir, 'index.html')), { runScripts: 'outside-only' })
@@ -144,4 +145,12 @@ test('only emits the runtime when a conditional component actually rendered', as
   const [route] = await buildSite(root)
   assert.equal(route.jsBytes, 0)
   assert.ok(!existsSync(join(root, 'dist/client/_kiem')))
+
+  // A second active component must not bring the hidden Box back into the trace.
+  make(root, 'component', 'Active')
+  writeFileSync(join(root, 'src/components/Active.kiem'), '<div data-state=\'{"n":1}\'>1</div>')
+  page(root, 'index.kiem', '<Box data-if="visible" /><Active /><Active />')
+  const [mixed] = await analyze(root)
+  assert.deepEqual(mixed.clientSources, ['src/components/Active.kiem'])
+  assert.deepEqual(mixed.clientPaths, [['src/pages/index.kiem', 'src/components/Active.kiem']])
 })

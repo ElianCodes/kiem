@@ -1,0 +1,15 @@
+<section id="counter" class="demo" aria-label="A Kiem component in action">
+  <div class="source">
+    <h2><span aria-hidden="true">&lt;/&gt;</span> Counter.kiem</h2>
+    <pre tabindex="0" aria-label="Counter component source"><code>&lt;div <b>class</b>=<i>"counter"</i> <b>data-state</b>=<i>'{"count":0}'</i>&gt;
+  &lt;output <b>data-value</b>=<i>"count"</i> <b>aria-label</b>=<i>"Count"</i>&gt;0&lt;/output&gt;
+  &lt;button <b>data-on-click</b>=<i>"count++"</i>&gt;Add one&lt;/button&gt;
+  &lt;button <b>data-on-click</b>=<i>"count = 0"</i>&gt;Reset&lt;/button&gt;
+&lt;/div&gt;</code></pre>
+  </div>
+  <div class="preview">
+    <h2>Live preview</h2>
+    <Counter />
+  </div>
+</section>
+<p class="hint">Kiem builds this page as HTML. Only the counter needs JavaScript. <a href="/guide/#state">Build the counter →</a></p>

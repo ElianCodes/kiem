@@ -22,22 +22,22 @@ Run `npm run kiem -- doctor --json` for the installed Vite and Rolldown versions
 
 [discover()](../src/project.ts) walks `src/components` and `src/pages` in a stable order. It reads the file name `index.kiem` as `/`, parses templates and looks up a matching `index.page.ts`, `.js` or `.mjs`. The starter home has none. The guide has [guide.page.ts](../starter/src/pages/guide.page.ts). Vite loads that TypeScript module and its imports on the build side.
 
-A depth-first traversal resolves component names. For the homepage, it finds Counter and SiteFooter. Only Counter declares client bindings. Missing components and dependency cycles fail at this stage. Static parameterized pages expand `paths()` into concrete URLs. Duplicate patterns and colliding outputs fail the build.
+A depth-first traversal resolves component names. For the homepage, it finds CounterDemo, its nested Counter and SiteFooter. Only Counter declares client bindings. Missing components and dependency cycles fail at this stage. Static parameterized pages expand `paths()` into concrete URLs. Duplicate patterns and colliding outputs fail the build.
 
 ## 2. Turn markup into a render plan
 
 [compile()](../src/template.ts) reads parse5 tokens with source locations. Reading the original tag spelling preserves the capital C in `<Counter />` before the HTML parser would normalize it. A stack tracks open elements. Kiem keeps contiguous static subtrees as original text and stores operations only where needed.
 
-For example, the guide contains this loop.
+For example, the page passes its loader data to [Guide.kiem](../starter/src/components/Guide.kiem), which contains this loop.
 
 ```html
-<div data-each="entry of commands">
+<div data-each="entry of props.commands">
   <dt><code data-text="entry.command"></code></dt>
   <dd data-text="entry.description"></dd>
 </div>
 ```
 
-The render plan records a list lookup for `commands`, a local alias `entry` and two text lookups. The compiler accepts dotted property paths. A call such as `format(entry)` belongs in the loader. This small grammar keeps source edits predictable and leaves general-purpose code in ordinary TypeScript.
+The render plan records a list lookup for `props.commands`, a local alias `entry` and two text lookups. The compiler accepts dotted property paths. A call such as `format(entry)` belongs in the loader. This small grammar keeps source edits predictable and leaves general-purpose code in ordinary TypeScript.
 
 [renderPage()](../src/route.ts) calls the loader and passes the result to the renderer. The guide turns into a plain description list. At a component boundary, attributes become `props` and the slot retains the caller's scope. Interpolated text and attribute values are escaped. Static markup, authored scripts, Markdown and loader code are trusted project inputs.
 
@@ -80,15 +80,21 @@ From the repository root, run these after `npm ci`.
 npm run demo
 npm run --silent kiem -- doctor
 npm run --silent kiem -- inspect / --json
-npm run --silent kiem -- why / --js
+npm run --silent kiem -- why /
+npm run --silent kiem -- why / --js --css --root site
+npm run --silent kiem -- why /guide --server
 npm run --silent kiem -- why /hello --server --root examples/node
 npm run --silent kiem -- check /guide --max-js 0 --static
 npm run --silent kiem -- check / --max-js 0
 ```
 
-The last command deliberately exits with status 1. Remove `<Counter />` in the starter, run the two checks again and compare the results. Restore the component when finished.
+The last command deliberately exits with status 1. Remove `<Counter />` in `starter/src/components/CounterDemo.kiem`, run the two checks again and compare the results. Restore the component when finished.
 
 `check`, `routes`, `inspect` and `why` share the production analysis path. They import project modules and execute static loaders, so use them on trusted projects. `doctor` reads configuration without executing page modules. Request loaders are imported for metadata but their `load()` functions only run with an actual request. Keep side effects out of module scope.
+
+For a static build, the renderer records the first component path it expands for each template with client bindings. This lets `why / --js` show `index.kiem → CounterDemo.kiem → Counter.kiem` without counting repeated instances twice. The trace is at template granularity. For request pages Kiem reports possible sources from the reachable component graph.
+
+The asset report inspects direct references in emitted HTML. `why --css` measures stylesheet links, inline style blocks and the generated Tailwind sheet. External and missing files have an unknown size. The report skips nested CSS imports and style attributes. Request pages only report the generated stylesheet when enabled because the rest depends on the response. CSS stays outside the JS budget.
 
 The budget reports raw direct script bytes before compression. It covers the runtime, inline code and referenced local scripts. Unresolved script sizes fail a budget check. It cannot follow every dynamic import, third-party script or runtime injection. A request page reports possible Kiem JS conservatively. Dev pages include Vite's reload client, so measure published output from the build.
 

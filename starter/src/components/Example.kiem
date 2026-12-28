@@ -1,0 +1,4 @@
+<figure class="example">
+  <figcaption>{{ props.file }}</figcaption>
+  <pre tabindex="0" aria-label="{{ props.file }}"><code data-text="props.source"></code></pre>
+</figure>

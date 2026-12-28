@@ -4,6 +4,22 @@ import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build } from 'vite'
 import type { Route } from './project.js'
+import { readCloudflareDomain } from './scaffold.js'
+
+function customDomain(root: string) {
+  const domain = readCloudflareDomain(root)
+  if (domain === undefined) return
+  const label = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i
+  if (
+    typeof domain !== 'string' ||
+    domain.length > 253 ||
+    !/\.[a-z][^.]*$/i.test(domain) ||
+    !domain.split('.').every((part) => label.test(part))
+  ) {
+    throw new Error('kiem.config.json: "cloudflareDomain" must be a bare hostname such as kiem.build')
+  }
+  return domain.toLowerCase()
+}
 
 function workerName(root: string) {
   const pkg = join(root, 'package.json')
@@ -51,9 +67,11 @@ export async function cloudflare(
 ): Promise<Map<string, Buffer>> {
   const files = new Map<string, Buffer>()
   const requests = routes.filter((route) => route.mode === 'request')
+  const domain = customDomain(root)
   const config = {
     name: workerName(root),
     compatibility_date: '2026-10-01',
+    ...(domain ? { routes: [{ pattern: domain, custom_domain: true }] } : {}),
     ...(requests.length ? { main: './worker.mjs' } : {}),
     assets: { directory: './client', ...(requests.length ? { binding: 'ASSETS' } : {}) },
   }

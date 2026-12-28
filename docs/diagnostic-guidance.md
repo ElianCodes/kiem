@@ -4,7 +4,7 @@
 
 [Design principles](design-principles.md) · [Why this? interaction design](why-this.md) · [Diagnostic inventory work](https://github.com/Kiemlabs/kiem/issues/68)
 
-## What ships today
+## Template lint in alpha.4
 
 [Template lint](../src/lint.ts) has three built-in warnings. [Diagnostics v1](../diagnostics.schema.json) has two severities, `error` and `warning`. An optional `suggestion` string can already accompany a diagnostic. It can contain a replacement such as `post.title`. An `edit` also carries exact before and after text.
 
@@ -16,9 +16,19 @@
 
 In a generated project, run `npm run --silent kiem -- lint --json`. Warnings normally exit 0. `--deny-warnings` makes them fail lint. In a trusted project, `npm run --silent kiem -- check --json` can also evaluate loaders and rendered data. See the [diagnostic walkthrough](../site/src/content/docs/diagnostics.md).
 
-### Work in review
+### Changes since alpha.4
 
-[PR #76 at 6110a4f](https://github.com/Kiemlabs/kiem/pull/76) already develops the scope hint and a form-specific `UNSUPPORTED_EVENT_DIRECTIVE` warning for `data-on-submit`. It also describes direct JS measurement. Treat those as review work against the alpha.4 baseline. When that rule is available, reuse it and show the author's explanation once. Check its effect on strict lint with intentional third-party attributes. The proposals below do not change that PR.
+[PR #76](https://github.com/Kiemlabs/kiem/pull/76) merged the client scope hint, direct JS accounting and a fourth template warning, `UNSUPPORTED_EVENT_DIRECTIVE`. On a form, `data-on-submit` triggers that warning even if another library owns the attribute. Check intentional uses before enabling `--deny-warnings`. Reuse the existing explanation when inspecting the same form.
+
+### Rendered metadata in review
+
+[PR #80](https://github.com/Kiemlabs/kiem/pull/80) proposes an opt-in `kiem check --seo` pass. The catalog below uses its codes where the findings overlap. Keep the scope of each finding visible in the CLI, editor and agent output.
+
+- Two canonical tags on one page produce `SEO_MULTIPLE_CANONICAL`. Two pages sharing a preferred URL produce `SEO_DUPLICATE_CANONICAL`. An intentional alias can explain the latter. Show the related routes before suggesting an edit.
+- `SEO_MISSING_CANONICAL` describes the generated head. A deployment can supply a canonical through HTTP headers. Ask the author to verify the response before adding a second source.
+- `SEO_MISSING_TITLE` concerns one page. `SEO_DUPLICATE_TITLE` compares pages even when the author selects just one route. Keep those comparisons when a local UI dismisses a finding.
+
+These checks skip request routes, error documents and pages excluded by robots metadata. A skipped page contributes no evidence of a pass.
 
 ## One useful lesson
 
@@ -73,11 +83,11 @@ Each row names the earliest evidence worth using. When evidence is incomplete, r
 | --- | --- | --- | --- |
 | W `AMBIGUOUS_FLAG` | Source · a bare component flag or a literal `"false"` reaches a known boolean condition | “The bare value is an empty string. The text ‘false’ is truthy. Bind a real boolean and inspect both outcomes.” | Native HTML boolean attributes, text props or an unresolved receiver. |
 | S `CUSTOM_EVENT_OWNER` | Source · the author inspects an unrecognized action-like attribute such as `data-on-change` in a Kiem scope | “Kiem has no handler for this spelling. Use a module for custom events, or check which library reads this attribute.” | An existing warning already covers it, a known third party owns it or this release supports the binding. Never remove arbitrary `data-*`. |
-| W `INVALID_JSON_LD` | Page · an inline JSON-LD script has a nonempty invalid JSON body | “The published data cannot be parsed. Braces inside this script may have been emitted literally.” | External scripts, examples in code blocks or valid JSON containing braces as text. Include the braces hint only if observed. |
+| W `SEO_INVALID_JSON_LD` | Page · an inline JSON-LD script has a body that fails JSON parsing | “The published data cannot be parsed. Braces inside this script may have been emitted literally.” | External scripts, examples in code blocks or valid JSON containing braces as text. Include the braces hint only if observed. |
 | S `UNEXERCISED_LOOP` | Page · the inspected render produced zero iterations of the selected loop | “No item binding ran here. Check a fixture with one row before assuming the body works.” | Routine empty lists outside an explicit coverage inspection. |
 | S `UNDERSCORE_ROUTE` | Build · route review includes a concrete path under an underscore-prefixed directory | “This file is public. Move drafts outside published roots and rebuild.” | Explicitly intended public paths. Never silently exclude every underscore URL. |
 | S `SITEMAP_NOINDEX` | Build · a URL listed in the site's sitemap has rendered robots metadata excluding indexing | “Check whether this URL belongs in discovery. Removing it from the sitemap still leaves the file reachable.” | External pages, unresolved policy or a documented exception. |
-| W `DUPLICATE_CANONICAL` | Page · multiple HTML canonical links resolve to different absolute destinations | “The layout and page disagree on the preferred URL. Choose one owner.” | Equivalent resolved URLs or incomplete head fragments. |
+| W `SEO_MULTIPLE_CANONICAL` | Page · more than one canonical link in the generated head | “Check whether the layout and page both set the preferred URL. Choose one owner.” | A single link on each of several pages is a different check. Avoid claiming destinations disagree when the values match. |
 | S `CANONICAL_MISMATCH` | Build · a page in the configured sitemap explicitly prefers another URL | “Verify which URL should be listed. Keep intentional aliases accessible if required.” | No configured origin or an explicitly recorded alias policy. |
 | S `UNUSED_CLIENT_STATE` | Source · an inspected example uses only initial state for visibility with no updater | “This can render once. Use `data-if` if the element should be absent, or retain `data-show` for the initial DOM.” | A module, nested use or an unresolved control might update the state. Do not remove it. |
 
@@ -86,7 +96,7 @@ Each row names the earliest evidence worth using. When evidence is incomplete, r
 | Candidate | Show when | What to teach or try | Stay quiet when |
 | --- | --- | --- | --- |
 | W `DOCUMENT_LANGUAGE` | Page · a complete HTML document has no usable root `lang` | “Speech tools use the page language for pronunciation. Set the language of this page on `html`.” | Fragments, or the document is outside the check's HTML scope. Never guess a language from a URL. |
-| W `EMPTY_PAGE_TITLE` | Page · a standalone document has no nonblank title | “Give this page a title people can identify in their tabs and history.” | A fragment or an embedded document whose title is intentionally supplied elsewhere. |
+| W `SEO_MISSING_TITLE` | Page · a standalone document has no nonblank title | “Give this page a title people can identify in their tabs and history.” | A fragment or an embedded document whose title is intentionally supplied elsewhere. |
 | W `LABEL_TARGET` | Page · a literal `label[for]` points at no labelable control in a complete static form | “The label cannot focus this field. Match `for` to the control's unique `id`.” | Wrapped labels without `for`, unresolved custom elements or deferred content. |
 | W `DANGLING_ARIA_REFERENCE` | Page · a settled static tree has unresolved tokens in `aria-labelledby` or `aria-describedby` | “This reference cannot contribute its name or description. Check the missing ID.” | Dynamic insertion, unresolved tree boundaries or only a source fragment. Hidden referenced text can be valid. |
 | W `UNNAMED_CONTROL` | Browser · an exposed interactive control has no computed accessible name | “People hear a control with no purpose. Add a visible label or a suitable accessible name.” | A valid name comes from text, an image, a reference, a slot or the platform. Missing visible text alone proves nothing. |
@@ -163,7 +173,7 @@ These are contextual suggestions in an explicit review or a learning example. So
 Include [platform availability](https://web.dev/baseline), a fallback and a link to the relevant [disclosure](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/details), [popover](https://developer.mozilla.org/en-US/docs/Web/API/Popover_API) or [dialog](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/dialog) documentation. Avoid blanket “use newer HTML” messages.
 ## First implementation slice
 
-1. **Improve a known error.** Start with [the client scope mix-up](https://github.com/Kiemlabs/kiem/issues/59). Exercise the [review implementation](https://github.com/Kiemlabs/kiem/pull/76) of the `UNKNOWN_PROPERTY` explanation. Show it only when the closest client scope actually contains that name. Keep the existing spelling hint for an unrelated typo.
+1. **Improve a known error.** Start with [the client scope mix-up](https://github.com/Kiemlabs/kiem/issues/59). Exercise the [merged implementation](https://github.com/Kiemlabs/kiem/pull/76) of the `UNKNOWN_PROPERTY` explanation. Show it only when the closest client scope actually contains that name. Keep the existing spelling hint for an unrelated typo.
 2. **Catch a silent mistake.** Pilot [`AMBIGUOUS_FLAG`](https://github.com/Kiemlabs/kiem/issues/57) and `INVALID_JSON_LD`. Exercise a literal, a bound value, both boolean outcomes and an inert data block that parses successfully. No automatic changes to publication intent or data.
 3. **Teach without interrupting.** Try `FIELD_WITHOUT_NAME`, `CUSTOM_EVENT_OWNER` and `IMAGE_SPACE` as requested explanations. Ask reviewers which suggestions changed a decision and which were noise.
 4. **Prove one browser case.** Use `DISCLOSURE_STATE` in [Why this?](why-this.md). Require both an opening and a closing observation. Only then consider image selection and network comparisons.

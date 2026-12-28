@@ -42,7 +42,7 @@ const tasks: Record<string, string> = {
   'diagnostics#scope': 'unknown_property',
   'diagnostics#json': '--json diagnostics',
   'deployment#site': 'sitemap site map robots exclude omit remove hide page url',
-  'routing#collection': 'content collection collections markdown tag archive archives blog posts frontmatter static local notes draft',
+  'routing#collection': 'content collection collections markdown tag archive archives blog posts frontmatter static local notes draft social cards generate og:image',
   'routing#rss': 'rss feed blog.xml syndication guid pubdate',
   'styling#images': 'image images optimization srcset sizes responsive picture variants lazy loading webp',
   'guide#data': 'meetup schedule',

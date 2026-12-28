@@ -1,4 +1,4 @@
-<Journal title="Garden notes">
+<Journal data-bind-image="image" title="Garden notes">
   <main>
     <h1>Garden notes</h1>
     <p data-if="empty">No notes yet.</p>

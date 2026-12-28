@@ -78,3 +78,37 @@ Customize the channel title and description in [feed.mjs](feed.mjs).
 Use an ISO `publishedAt` with a timezone for exact ordering, or expect midnight UTC
 on the display date. Optional author values should use the RSS email format.
 Run `node --test test/feed.test.mjs` for preview and rebuild checks.
+
+## Optional social cards
+
+From the repository root run `npm ci --prefix examples/images`. Set `enabled`
+to true in `examples/blog/src/cards.json`. Set your public origin in
+kiem.config.json. Use the runner so preparation happens before each operation.
+
+```sh
+node examples/run.mjs blog check --static --links --max-js 0
+node examples/run.mjs blog build
+node --test examples/images/cards.test.mjs
+```
+
+The example writes a 1200×630 PNG to `public/v1/generate/og/default.png`
+and a sibling PNG for each published slug. Reserve the slug `default`.
+The URL stays stable when a title changes. Purge stale CDN entries or use
+appropriate cache lifetimes. A host or social network can still cache an older
+image at the same URL. Open the built page and request its absolute og:image
+locally using the preview origin to verify that the response is a PNG.
+
+[The writer](../images/cards.mjs) accepts a local renderer and a revision.
+It hashes the card data, helper source, library versions and revision.
+The sample uses the local Sans font. Pin fonts in CI and change fontRevision
+when the installed fonts change. For a custom renderer, include its code,
+fonts and referenced assets in your revision. Keep keys deterministic.
+The default install and browser bundle do not load Sharp.
+
+The manifest in .kiem/cards.json identifies files the writer can replace.
+It preserves edited or unrelated files. Run one writer at a time. If the
+manifest is lost, inspect existing PNGs and move only known generated files
+aside before rebuilding. To disable, set enabled to false and prepare once
+with the image dependencies still installed. Review public files before
+deploying and replace removed paths on the host. A manual copy of a previous
+site's public files will not regenerate cards for future posts.

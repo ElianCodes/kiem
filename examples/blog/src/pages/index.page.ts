@@ -1,5 +1,5 @@
-import { posts, tags } from '../posts'
+import { posts, tags, card } from '../posts'
 
 export function load() {
-  return { posts, tags, empty: posts.length === 0 }
+  return { image: card(), posts, tags, empty: posts.length === 0 }
 }

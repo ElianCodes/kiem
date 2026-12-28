@@ -45,6 +45,7 @@ export const queries = [
   ['--max-jss', null],
   ['draft content collections', 'routing#collection', /Project recipe/],
   ['static blog local notes draft archive', 'routing#collection'],
+  ['generate social cards', 'routing#collection'],
   ['draft archive', 'routing#collection'],
   ['rss', 'routing#rss', /Project script/],
   ['blog feed', 'routing#rss'],

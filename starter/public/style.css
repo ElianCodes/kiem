@@ -83,8 +83,10 @@ code { font: .88em/1.55 var(--mono); overflow-wrap: anywhere }
   background: #143d3014;
   border-radius: .28em;
   padding: .12em .3em;
-  -webkit-box-decoration-break: clone;
-  box-decoration-break: clone;
+  display: inline-block;
+  max-width: 100%;
+  line-height: 1.35;
+  vertical-align: middle;
 }
 .action, .counter button {
   font: inherit;
@@ -124,6 +126,7 @@ pre code { font-size: clamp(.78rem, 1.18vw, .93rem); line-height: 1.85 }
 pre .tok-comment { color: #a3bdb2; font-style: italic }
 pre .tok-keyword, pre .tok-tag { color: #ffa78f }
 pre .tok-attr, pre .tok-type, pre .tok-flag { color: #98daf7 }
+pre .tok-flag { display: inline-block; max-width: 100% }
 pre .tok-string, pre .tok-command { color: var(--lime) }
 pre .tok-function, pre .tok-binding { color: #ffda84 }
 pre .tok-number { color: #d7bcff }

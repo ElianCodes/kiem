@@ -44,7 +44,7 @@ The render plan records a list lookup for `props.tutorial.further`, a local alia
 
 Layouts supply the document shell. The compiler requires one layout at the page root when a layout is used, plus exactly one default `<slot />` in its body. A direct `<template slot="head">` child fills the matching `<slot name="head" />`. Kiem renders any fallback content only when the caller leaves the slot empty. Duplicate or unknown slot names produce diagnostics. The [docs index](../site/src/pages/docs/index.kiem) fills the [layout's head slot](../site/src/layouts/DocsShell.kiem) with a search script. Individual reference pages leave it empty, so that script stays off those pages.
 
-The assembled document passes through [validate()](../src/template.ts). This catches parser errors, duplicate IDs, selected invalid nested controls and inconsistent state bindings. A full standards validator and accessibility audit remain separate tasks.
+The assembled document passes through [validate()](../src/template.ts). This catches parser errors, duplicate IDs, selected invalid nested controls and inconsistent state bindings. Use the HTML it returns. For `data-show`, Kiem resolves the closest state scope after composing slots and components and sets the initial `hidden` attribute. The playground uses the same output as the static and request renderers. A full standards validator and accessibility audit remain separate tasks.
 
 ### Reading compiler errors
 
@@ -82,7 +82,9 @@ If a reachable template declares client bindings, Vite builds [client.ts](../src
 
 In the browser the module visits `[data-state]` elements, parses the initial JSON, binds controls to their closest scope and updates that scope's text, visibility and form values. A click on `count++` runs a pre-parsed numeric increment. Sibling counters keep separate values. No virtual DOM or component tree is sent over the wire. All interactive pages currently share the same small runtime, including any binding types that particular page does not use.
 
-The compiler and browser share `assertModel()` in [client.ts](../src/client.ts). A text input, textarea, single select or radio button uses a string key. A radio requires an explicit value. A checkbox uses a boolean key. Number and range inputs use a numeric key. When an input temporarily lacks a finite number, the state retains the last valid value. A change event restores it if the field is still invalid. The [workshop pass](../site/src/components/GuestPass.kiem) exercises several models together.
+The compiler and browser share `parseShow()` in [client.ts](../src/client.ts). The browser parses a condition such as `drops < 0` once when mounting the scope. Its predicate reads the current value on each update. This also covers markup inserted later and bound with `mount()`.
+
+The shared `assertModel()` checks form control types. A text input, textarea, single select or radio button uses a string key. A radio requires an explicit value. A checkbox uses a boolean key. Number and range inputs use a numeric key. When an input temporarily lacks a finite number, the state retains the last valid value. A change event restores it if the field is still invalid. The [workshop pass](../site/src/components/GuestPass.kiem) exercises several models together.
 
 ## 4. Choose the output
 

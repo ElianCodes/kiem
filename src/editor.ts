@@ -50,13 +50,17 @@ export function componentFiles(root: string, openFiles: ReadonlyMap<string, stri
 // During editing there is no loader data or enclosing slot scope. Restrict
 // validation to literal bindings whose exact source the compiler can identify.
 function stateError(text: string, template: Template, page: boolean) {
-  if (!template.interactive || template.components.length || /<slot\b|\{\{|\bdata-(?:bind-|each\b|if\b|text\b)/i.test(text))
-    return
+  if (!template.interactive || template.components.length || /<slot\b|\bdata-bind-data-state\b/i.test(text)) return
+  // Other bindings can depend on a loader. A literal data-show still has a
+  // known scope when, for example, the paragraph also shows {{ item.title }}.
+  const mixed = /\{\{|\bdata-(?:bind-|each\b|if\b|text\b)/i.test(text)
+  if (mixed && (!/\bdata-show\s*=/i.test(text) || /\bdata-state\s*=\s*(?:"[^"]*|'[^']*|[^\s"'>]*)\{\{/i.test(text))) return
   try {
     validate(text, template.file, { template, components: {} })
   } catch (error) {
     if (!(error instanceof DiagnosticError)) throw error
     const d = error.diagnostic
+    if (mixed && d.code !== 'INVALID_SHOW' && d.code !== 'UNKNOWN_STATE_KEY') return
     if (d.origin !== 'generated' && (page || d.code !== 'MISSING_STATE')) return d
   }
 }

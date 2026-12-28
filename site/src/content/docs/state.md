@@ -30,6 +30,8 @@ Use a string for text, search, email, tel, url, textarea, a single-select dropdo
   </label>
   <p><span data-value="room">Hall</span> ·
     <output data-value="seats">2</output> seats</p>
+  <p data-show='room === "Garden"'>Bring a jacket.</p>
+  <p data-show="seats >= 6">We’ll reserve a large table.</p>
   <button type="reset">Reset estimate</button>
 </form>
 ```
@@ -38,14 +40,39 @@ Use a string for text, search, email, tel, url, textarea, a single-select dropdo
 
 ## [Toggle a section](#visibility)
 
-`data-show` toggles the hidden attribute in the browser. `data-if` decides at render time whether the element appears in the HTML. Use native details for simple disclosures that need no shared state.
+`data-show` keeps an element in the DOM. Kiem sets `hidden` in the initial HTML when the condition is false, so the visitor sees the right message before JavaScript loads. The browser updates visibility whenever the local state changes. Use `data-if` when the renderer should leave the element out of the HTML entirely.
 
 ```kiem A checkbox and a conditional field
 <div data-state='{"extra":false}'>
   <label><input type="checkbox" data-model="extra"> Add a guest</label>
-  <p hidden data-show="extra">Bring one extra chair.</p>
+  <p data-show="extra">Bring one extra chair.</p>
+  <p data-show="!extra">One seat is reserved.</p>
 </div>
 ```
+
+Open [Water a seedling in the playground](https://play.kiem.build/). Choose **Drain** to go below zero. Choose **Add water** twice to reach one, then **Reset** to return to zero. The **HTML** tab shows the initial state. The **Preview** tab responds to clicks.
+
+```kiem Water a seedling
+<main data-state='{"drops":0}'>
+  <p>Water balance · <output data-value="drops">0</output></p>
+  <div role="status">
+    <p data-show="drops < 0">Too dry. Add water.</p>
+    <p data-show="drops === 0">Just enough water.</p>
+    <p data-show="drops > 0">Too wet. Drain a drop.</p>
+  </div>
+  <button data-on-click="drops++">Add water</button>
+  <button data-on-click="drops--">Drain</button>
+  <button data-on-click="drops = 0">Reset</button>
+</main>
+```
+
+| Condition | Rule |
+| --- | --- |
+| `extra` or `!extra` | Test a key or invert its truth value. An empty string, zero and `false` are falsy. |
+| `drops < 0` or `seats >= 6` | Use `<`, `<=`, `>` or `>=` with a number on each side. |
+| `room === "Garden"` or `drops !== 0` | Compare a key to a JSON string, number or boolean of the same type. Use single quotes around the HTML attribute for a string comparison. |
+
+Each condition reads one key from the closest `data-state`. Put a literal on the right. Kiem rejects a second key, calls, arithmetic and chained comparisons. It never evaluates the attribute as JavaScript.
 
 ## [Choose an action](#actions)
 

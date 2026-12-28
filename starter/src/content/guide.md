@@ -258,6 +258,14 @@ Put the counter inside the loop, alongside the time. Each copy gets its own stat
 
 Run the previous check again. The zero-byte budget now fails, even though the page is still static. Run `npm run kiem -- why /meetup --js` to trace the change to `Counter.kiem`.
 
+To show a reminder when several people raise their hands, put this line inside the counter’s `<div>`. Click **Add one** three times, then **Reset**. The reminder appears at three and disappears at zero.
+
+```kiem Inside Counter.kiem
+<p data-show="count >= 3">Leave time for questions.</p>
+```
+
+Kiem sets `hidden` in the initial HTML and updates it in the browser. Try a negative number in [Water a seedling](https://play.kiem.build/). Click **Drain** once to see `data-show="drops < 0"` take effect.
+
 <details>
 <summary>Bind an input and toggle a badge</summary>
 
@@ -269,13 +277,14 @@ Try this fragment inside the page’s `<main>`. Type your name and press **Toggl
   <button type="button" data-on-click="open = !open">
     Toggle badge
   </button>
-  <p data-show="open" hidden>
+  <p data-show="!open">Your badge is hidden.</p>
+  <p data-show="open">
     Hello, <span data-value="name"></span>!
   </p>
 </div>
 ```
 
-`data-model` binds the name field to a string. `data-show` toggles the hidden attribute and keeps the element in the DOM. Kiem resolves `data-if` when it renders the HTML. All client bindings use the closest `data-state` scope.
+`data-model` binds the name field to a string. `open` and `!open` show opposite messages. Both elements stay in the DOM. Use `data-if` to omit an element when Kiem renders the HTML. All client bindings use the closest `data-state` scope.
 
 Match the initial value to the control. Use a string for a text field, single select or radio button with a value, a number for number or range inputs and a boolean for checkboxes.
 

@@ -1,7 +1,7 @@
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { analyzeDocument, componentFiles } from './editor.js'
-import { bindingReference, completions, definition, hover } from './editor-features.js'
+import { bindingReference, completions, definition, hover, stateReference } from './editor-features.js'
 import { loaderDefinition } from './loader-navigation.js'
 import { formatDocument } from './format.js'
 import { receive, send } from './rpc.js'
@@ -93,6 +93,13 @@ function navigation(doc: Document, at: number, components: Map<string, string>) 
     return { origin: span(text, start, end), links: [link], title: '**Kiem ' +
       (component.startsWith('src/layouts/') ? 'layout' : 'component') + ' `<' + text.slice(start, end) + '>`**' }
   }
+  const state = stateReference(text, at)
+  if (state?.declaration) {
+    const { declaration, key, title } = state
+    const target = span(text, declaration.start, declaration.end)
+    return { origin: span(text, state.start, state.end), title,
+      links: [{ uri: doc.uri, range: target, label: 'data-state · ' + key }] }
+  }
   const ref = bindingReference(text, at)
   if (!ref) return
   const { declaration: loop } = ref
@@ -162,7 +169,7 @@ export function runLanguageServer(fallback = process.cwd()) {
         capabilities: {
           positionEncoding: 'utf-16',
           textDocumentSync: { openClose: true, change: 1, save: { includeText: false } },
-          completionProvider: { triggerCharacters: ['<', '/', '-', '{', '.', '"', "'"] },
+          completionProvider: { triggerCharacters: ['<', '/', '-', '{', '.', '"', "'", '!', '>', '=', ' '] },
           definitionProvider: true, hoverProvider: true, documentFormattingProvider: true,
           codeActionProvider: { codeActionKinds: ['quickfix'] },
         },
@@ -245,9 +252,12 @@ export function runLanguageServer(fallback = process.cwd()) {
       const items = completions(doc.text, at, components)
       if (!items.length) return []
       const pos: Position = params.position
+      // All items in an operator list replace only the operator, including
+      // when the caret is in the middle of a compact expression like count>=2.
+      const token = items[0].kind === 24 ? /[<>=!]/ : /[\w$-]/
       let first = at, last = at
-      while (first > 0 && /[\w$-]/.test(doc.text[first - 1])) first--
-      while (last < doc.text.length && /[\w$-]/.test(doc.text[last])) last++
+      while (first > 0 && token.test(doc.text[first - 1])) first--
+      while (last < doc.text.length && token.test(doc.text[last])) last++
       const start = { ...pos, character: pos.character - (at - first) }
       const end = { ...pos, character: pos.character + (last - at) }
       return items.map(item => ({

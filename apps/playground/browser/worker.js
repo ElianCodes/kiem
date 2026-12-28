@@ -35,6 +35,10 @@ function limit(plan, data) {
   visit(plan.body, data, 0)
 }
 
+function checkSize(html) {
+  if (html.length > 1000000) problem('PREVIEW_LIMIT', 'Output exceeds the preview limit.', 'Reduce this example.')
+}
+
 function previewPolicy(html) {
   function check(node) {
     const name = node.tagName
@@ -60,11 +64,12 @@ self.onmessage = ({ data: { template, data, revision } }) => {
       problem('INVALID_DATA', 'Data must be a JSON object.', 'Try { "title": "Welcome" }.', 'data.json')
     ast = compile(template, 'index.kiem', { kind: 'page' })
     limit(ast, values)
-    const html = render(ast, values)
-    if (html.length > 1000000) problem('PREVIEW_LIMIT', 'Output exceeds the preview limit.', 'Reduce this example.')
-    validate(html, 'index.kiem', { template: ast, components: {} })
+    let html = render(ast, values)
+    checkSize(html)
+    html = validate(html, 'index.kiem', { template: ast, components: {} })
+    checkSize(html)
     previewPolicy(html)
-    self.postMessage({ revision, html, ast, interactive: ast.interactive && /\sdata-state\s*=/.test(html), diagnostics: [] })
+    self.postMessage({ revision, html, ast, interactive: ast.interactive && /\sdata-state\s*=/i.test(html), diagnostics: [] })
   } catch (error) {
     const d = error.diagnostic ?? {
       code: 'PREVIEW_ERROR', message: error.message, phase: 'render', severity: 'error',

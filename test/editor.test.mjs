@@ -121,3 +121,22 @@ test('loader navigation rejects ambiguous files, out-of-project paths and symbol
   writeFileSync(join(root, 'src/pages/index.page.js'), load)
   assert.equal(follow(page), undefined)
 })
+
+test('data-show diagnostics preserve the compiler’s key-only edits and avoid dynamic scopes', t => {
+  const root = workspace(t)
+  const state = '<div data-state=\'{"drops":0,"open":false}\'>\r\n'
+  const analyze = source => analyzeDocument(root, page, state + source + '</div>')
+  for (const [condition, key, correct] of [['drpos < 0', 'drpos', 'drops'], [' !opne', 'opne', 'open'], ['drpos &gt;= 2', 'drpos', 'drops']]) {
+    const source = '🌿<p data-show="' + condition + '">{{ item.title }}</p>'
+    const [error] = analyze(source)
+    const at = source.indexOf(key)
+    assert.equal(error.code, 'UNKNOWN_STATE_KEY')
+    assert.deepEqual([error.line, error.column, error.endColumn], [2, at + 1, at + key.length + 1])
+    assert.deepEqual(error.edit, { before: key, after: correct })
+    assert.deepEqual(analyze(source.replace(key, correct)), [])
+  }
+  assert.equal(analyze('<p data-show="drops > open"></p>')[0].code, 'INVALID_SHOW')
+  assert.equal(analyze('<p data-show="open > 1"></p>')[0].code, 'INVALID_SHOW')
+  assert.deepEqual(analyze('<p data-bind-data-state="item" data-show="unknown > 1"></p>'), [])
+  assert.deepEqual(analyze('<p data-show="drpos > 0"></p><p data-show="drpos > 0"></p>'), [])
+})

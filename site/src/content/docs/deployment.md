@@ -14,6 +14,24 @@ kiem preview
 
 > Preview runs a local server. No command here changes a deployment or DNS.
 
+## [Generator metadata](#generator)
+
+Kiem adds a generator tag to the document head on static and request pages, including pages that use the default shell. View the page source after a build. For example, a build with Kiem 0.0.1-alpha.6 would show:
+
+```html Page source
+<meta name="generator" content="Kiem v0.0.1-alpha.6">
+```
+
+The default, `true`, makes the installed framework version public. Set `generator` to `"name"` to show only `Kiem`, or to `false` to skip automatic insertion. An existing generator tag from your page or layout always wins. To remove an authored tag, edit the template too.
+
+```json kiem.config.json
+{
+  "generator": "name"
+}
+```
+
+This adds HTML only. It sends no browser JavaScript or telemetry. API endpoints and responses returned directly by a loader keep their original bodies.
+
 ## [Sitemaps and robots](#site)
 
 Set a production origin to generate `sitemap.xml` and `robots.txt` at build time. Kiem lists concrete static URLs and excludes request routes and the 404 and 500 error documents. Existing files in `public` take priority.

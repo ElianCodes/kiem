@@ -6,6 +6,16 @@ import { render, validate, type ClientTrace, type Template } from './template.js
 export type { Diagnostic, Phase as DiagnosticPhase } from './diagnostic.js'
 export type { DiagnosticReport } from './reporter.js'
 
+export interface ProjectConfig {
+  generator?: boolean | 'name'
+  node?: boolean
+  cloudflare?: boolean
+  cloudflareDomain?: string
+  markdown?: boolean
+  tailwind?: boolean
+  site?: string
+}
+
 export type Params = Record<string, string>
 export type Data = Record<string, unknown>
 export type MarkdownRenderer = typeof import('./markdown.js').markdown
@@ -42,6 +52,7 @@ export interface Page {
   loader?: string
   clientSources: string[]
   clientScript?: string
+  generator?: string
   tailwind?: boolean
   markdown?: MarkdownRenderer
 }

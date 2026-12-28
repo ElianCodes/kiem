@@ -99,7 +99,7 @@ test('scaffolds local projects and diagnoses them without executing their code',
   local(0, 'make', 'page', 'index')
   writeFileSync(join(root, 'src/pages/index.page.ts'), 'throw new Error("do not run")')
   const info = local(0, 'doctor')
-  assert.deepEqual(info.config, { node: true, markdown: false, cloudflare: false, tailwind: false })
+  assert.deepEqual(info.config, { generator: true, node: true, markdown: false, cloudflare: false, tailwind: false })
   assert.deepEqual(info.pages, ['index.kiem'])
   assert.match(info.vite, /^\d+/)
   assert.match(info.rolldown, /^\d+/)

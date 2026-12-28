@@ -10,6 +10,8 @@ import { files, isEndpointFile, isPageFile, requireEndpointAdapter, requireMarkd
 
 export { files }
 
+const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+
 export type Route = (Page | ApiRoute) & {
   mod: Loader
   mode: 'static' | 'request'
@@ -258,6 +260,7 @@ export async function discover(root: string, loadModule: (file: string) => Promi
       outputs.set(key, where.file)
     }
     routes.push({ ...page, methods, tailwind: config.tailwind, mod, mode, paths,
+      generator: config.generator === true ? `Kiem v${version}` : config.generator === 'name' ? 'Kiem' : undefined,
       ...(mode === 'static' && config.markdown ? { markdown } : {}) })
   }
   return routes.sort((a, b) => a.pattern.split('[').length - b.pattern.split('[').length)
@@ -275,7 +278,7 @@ export function serverRoutes(root: string, routes: Route[]) {
     const data = action ? { pattern, loader, methods, actionPaths: route.paths } :
       'template' in route ? {
         loader, pattern, methods, template: route.template, components: route.components,
-        clientSources: route.clientSources, clientScript: route.clientScript, tailwind: route.tailwind,
+        clientSources: route.clientSources, clientScript: route.clientScript, tailwind: route.tailwind, generator: route.generator,
       } : { pattern, loader, methods }
     return `[${JSON.stringify(data)}, ${action ? '{ POST: m' + i + ' }' : 'm' + i}]`
   })

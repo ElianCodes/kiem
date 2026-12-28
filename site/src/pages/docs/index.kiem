@@ -18,9 +18,7 @@
     <section class="doc-group" data-each="group of groups">
       <h2>{{ group.title }}</h2>
       <ul>
-        <li data-each="topic of group.topics">
-          <a data-bind-href="topic.href"><strong>{{ topic.title }}</strong><span>{{ topic.description }}</span><b aria-hidden="true">↗</b></a>
-        </li>
+        <li data-each="topic of group.topics"><a data-bind-href="topic.href"><strong>{{ topic.title }}</strong><span>{{ topic.description }}</span><b aria-hidden="true">↗</b></a></li>
       </ul>
     </section>
   </div>

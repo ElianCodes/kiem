@@ -1,3 +1,4 @@
+import type { ProjectConfig } from './route.js'
 import { randomUUID } from 'node:crypto'
 import {
   existsSync,
@@ -90,23 +91,29 @@ function config(root: string): Record<string, unknown> {
       file: configFile, ...configLocation(text, text.search(/\S/)), hint: 'Start with {} for the default settings.',
     })
   }
-  for (const name of featuresList) {
-    if (Object.hasOwn(value, name) && typeof value[name] !== 'boolean') {
-      // Avoid pointing at a nested key if a plugin uses the same name.
-      const keys = [...text.matchAll(new RegExp(`"${name}"\\s*:`, 'g'))]
-      const location = keys.length === 1 ? configLocation(text, keys[0].index!) : undefined
-      throw issue('INVALID_FEATURE_FLAG', 'config', `"${name}" must be a boolean.`, {
-        file: configFile, ...location, endColumn: location && location.column + name.length + 2,
-        hint: `Use "${name}": true or "${name}": false.`,
+  for (const name of [...featuresList, 'generator']) {
+    if (!Object.hasOwn(value, name) || typeof value[name] === 'boolean') continue
+    if (name === 'generator' && value[name] === 'name') continue
+    // Avoid pointing at a nested key if a plugin uses the same name.
+    const keys = [...text.matchAll(new RegExp(`"${name}"\\s*:`, 'g'))]
+    const location = keys.length === 1 ? configLocation(text, keys[0].index!) : undefined
+    const where = { file: configFile, ...location, endColumn: location && location.column + name.length + 2 }
+    if (name === 'generator')
+      throw issue('INVALID_GENERATOR', 'config', 'Invalid "generator" setting.', {
+        ...where, hint: 'Use true for Kiem and its version, "name" for Kiem alone, or false to skip automatic metadata.',
       })
-    }
+    throw issue('INVALID_FEATURE_FLAG', 'config', `"${name}" must be a boolean.`, {
+      ...where, hint: `Use "${name}": true or "${name}": false.`,
+    })
   }
   return value
 }
 
 export function readConfig(root: string) {
   const current = config(root)
+  const generator: NonNullable<ProjectConfig['generator']> = current.generator === 'name' ? 'name' : current.generator !== false
   return {
+    generator,
     node: current.node === true,
     markdown: current.markdown === true,
     cloudflare: current.cloudflare === true,

@@ -15,7 +15,10 @@ async function exercise(server, mode) {
   assert.ok(address && typeof address === 'object' && address.port > 0, mode + ' did not bind a port')
   const origin = 'http://127.0.0.1:' + address.port
   async function send(path, method = 'GET') {
-    const response = await fetch(origin + path, { method, redirect: 'manual', signal: AbortSignal.timeout(10000) })
+    // Deno can keep the preview socket pooled while server.close() waits for it.
+    const response = await fetch(origin + path, {
+      method, headers: { connection: 'close' }, redirect: 'manual', signal: AbortSignal.timeout(10000),
+    })
     const body = await response.text()
     assert.equal(response.status, 200, `${mode} ${method} ${path} returned ${response.status} · ${body.slice(0, 200)}`)
     return { body, headers: response.headers }

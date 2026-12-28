@@ -65,6 +65,7 @@ jobs:
       - run: ${{ matrix.suite }} test/*.test.mjs
       - run: ${{ matrix.run }} scripts/runtime-smoke.mjs ${{ matrix.runtime }}
       - run: ${{ matrix.run }} scripts/live-smoke.mjs
+        timeout-minutes: 2
       - run: ${{ matrix.task }} site:check
       - run: ${{ matrix.task }} site:build
       - name: Test the browser playground and package the editor extension

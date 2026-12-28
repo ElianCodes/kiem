@@ -42,6 +42,23 @@ jobs:
           test "$GITHUB_REPOSITORY" = ElianCodes/kiem
           test "$CONFIRM" = "$VERSION"
 
+      - name: Check the published installation guide from the runner
+        continue-on-error: true
+        env:
+          CHANNEL: ${{ steps.plan.outputs.tag }}
+        run: |
+          curl -fsSL --retry 2 --max-time 20 https://kiem.build/docs/getting-started/ -o "$RUNNER_TEMP/guide.html"
+          python3 - "$RUNNER_TEMP/guide.html" "$CHANNEL" <<'PY'
+          from html import unescape
+          from pathlib import Path
+          import re, sys
+          text = unescape(re.sub(r'<[^>]+>', '', Path(sys.argv[1]).read_text()))
+          command = 'npm create kiem@' + sys.argv[2] + ' my-site'
+          if command not in text:
+              sys.exit('Check the live guide for ' + command)
+          print('Verified live guide with ' + command)
+          PY
+
   verify:
     needs: plan
     uses: ./.github/workflows/ci.yml
@@ -138,3 +155,27 @@ jobs:
           fi
           gh release create "$TAG" --target "$GITHUB_SHA" --title "Kiem $TAG" \
             --generate-notes "${flags[@]}" ./*.tgz ./*.vsix SHA512SUMS
+
+  install:
+    name: Verify the public npm installation
+    needs: [plan, github]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install as a new user outside the repository
+        working-directory: ${{ runner.temp }}
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          CHANNEL: ${{ needs.plan.outputs.tag }}
+          npm_config_yes: 'true'
+        run: |
+          npm create "kiem@$CHANNEL" my-site
+          cd my-site
+          npm install
+          test "$(node -p "require('./node_modules/kiem/package.json').version")" = "$VERSION"
+          npm run check
+          npm run build

@@ -1,0 +1,52 @@
+# Kiem design principles
+
+**After six months with Kiem, a developer should be better at building websites, including the ones they build without Kiem.**
+
+Use these principles when reviewing a language change, a default, a diagnostic or an example. They describe the direction of the project. The [reference](https://kiem.build/docs/) describes what ships.
+
+## Teach the web at the point of use
+
+When someone leaves `name` off a form field, explain that the browser uses `name` as the key in the submitted data. Show how to check the result with `FormData`. That lesson works in any framework.
+
+Give the shortest useful answer first. Offer a reason, a small example and a way to verify it on demand. A developer who already understands the trade-off should be able to keep working quietly. See the [diagnostic proposals](diagnostic-guidance.md) and [Why this?](why-this.md) for a way to ask the same question from the browser, editor or an agent.
+
+## Start with the HTML a visitor needs
+
+A page can be one HTML file. A disclosure can be this small.
+
+```html
+<details>
+  <summary>How do I get there?</summary>
+  <p>Take the train to Gent-Sint-Pieters.</p>
+</details>
+```
+
+Reach for a component when reuse helps. Keep the resulting document easy to inspect, navigate by keyboard and read with assistive technology. Make the accessible example the one people copy.
+
+## Make each addition independent
+
+A static page can load data at build time. Add a request handler when something has to happen for each request. A [signup form](../examples/forms) can serve prebuilt HTML on GET and validate a POST on the server with zero browser JavaScript. It still needs a host that runs the action.
+
+Test both questions. Does this route need a server? Does this page send browser code?
+
+## Keep behavior visible in the markup
+
+```html
+<div data-state='{"drops":0}'>
+  <button type="button" data-on-click="drops--">Drain</button>
+  <output data-value="drops" aria-label="Water balance">0</output>
+  <p data-show="drops < 0">Add water.</p>
+</div>
+```
+
+You can see the initial value, the action and the condition together. A reader can predict the first click. The compiler can check the comparison. Use a regular module for behavior that needs browser APIs.
+
+## Show the cost of a choice
+
+Keep static reading pages free of framework JavaScript. Use `kiem why / --js` to trace direct script bytes to a route. Check the browser to see which image it selected and what actually crossed the network. Explain the limits of each measurement.
+
+## Give people and tools the same evidence
+
+A CLI user, editor and coding agent should agree on the source, rule and reason. A proposed edit needs a matching source range and a fresh check. When intent matters, leave the decision with the author. A tool can spot a missing `alt`. Only the author knows what the image contributes here.
+
+**Review question** — What will someone learn from this feature that they can use on their next website?

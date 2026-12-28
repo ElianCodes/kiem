@@ -9,7 +9,7 @@
 
 Kiem builds static HTML by default. Share a layout across pages, add state to a single component or render one route per request. Use `kiem why` to see which choices send JavaScript to the browser.
 
-[Start a project](packages/create-kiem/README.md) · [Meetup tutorial](https://kiem.build/guide/) · [CLI](https://kiem.build/docs/cli/) · [Website](site/README.md) · [Compiler internals](docs/internals.md) · [Forms and APIs](examples/forms) · [Node](examples/node) · [Cloudflare + Tailwind](examples/cloudflare)
+[Start a project](packages/create-kiem/README.md) · [Meetup tutorial](https://kiem.build/guide/) · [CLI](https://kiem.build/docs/cli/) · [Website](site/README.md) · [Design principles](docs/design-principles.md) · [Compiler internals](docs/internals.md) · [Forms and APIs](examples/forms) · [Node](examples/node) · [Cloudflare + Tailwind](examples/cloudflare)
 
 ## Create a site
 

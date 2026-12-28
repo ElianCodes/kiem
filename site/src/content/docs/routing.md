@@ -14,6 +14,14 @@ src/pages/404.kiem           /404.html
 src/pages/500.kiem           /500.html
 ```
 
+## [Keep drafts out of public routes](#drafts)
+
+An underscore is part of a URL. For example, `src/pages/_blog/index.kiem` publishes `/_blog/`. An API such as `src/pages/api/_preview.ts` also registers a route with a server adapter. Discovery skips dot-prefixed entries. Static pages can also come from Markdown when enabled. Files in `public/` are copied as assets.
+
+Keep unpublished work in a separate directory such as `drafts/` at the project root. If you use `paths()`, filter draft records before returning the list and before rendering links. A sitemap omission or a robots tag cannot prevent direct access.
+
+Before deploying a migrated site, run `kiem routes`. Review each `UNDERSCORE_ROUTE` warning. The command shows one example per source file and leaves intentional URLs alone. Move draft templates, matching loaders, API handlers and private assets out of the published directories. Run `kiem routes` again, rebuild, restart preview and request the old URLs. Confirm they return 404. Remove stale files on the host as part of deployment.
+
 ## [Enumerate dynamic paths](#generate)
 
 Run `kiem make page 'notes/[slug]'`. For a static route, `paths()` returns one object per URL. Values are non-empty strings made of letters, digits, underscores or hyphens. Kiem calls `load()` for each entry.

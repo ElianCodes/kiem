@@ -414,6 +414,21 @@ export async function main(args: string[], wizard?: CreateWizard): Promise<void>
     }
     const seo = audit?.report(routes)
     const warnings = seo?.warnings ?? []
+    // A route review is an explicit request to inspect publication. Keep the
+    // normal build quiet and report a generated family once per source file.
+    if (command === 'routes') {
+      const seen = new Set<string>()
+      for (const route of routes) {
+        if (seen.has(route.file) || !route.path.includes('/_')) continue
+        seen.add(route.file)
+        warnings.push({
+          phase: 'project', severity: 'warning', code: 'UNDERSCORE_ROUTE',
+          file: route.file, route: route.path,
+          message: `${route.path} is routable. An underscore does not hide a page or API.`,
+          hint: 'If this is a draft, move its source and loader outside src/pages and public, then rebuild. Keep intentional URLs as they are.',
+        })
+      }
+    }
     const details = { root, routes, jsMeasurement, ...(seo && { seo: { checked: seo.checked, skipped: seo.skipped } }) }
     if (failures.length) {
       const violations = failures.map(d => d.origin === 'generated'

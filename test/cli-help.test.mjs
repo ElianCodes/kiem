@@ -43,5 +43,6 @@ test('help identifies write-free previews, loader execution and budget rules', (
   assert.match(check, /static loaders across/)
   assert.match(check, /kiem check \/ --static --max-js 0/)
   assert.match(check, /--links/)
+  assert.match(check, /--seo --deny-warnings/)
   assert.match(check, /Unknown script sizes fail/)
 })

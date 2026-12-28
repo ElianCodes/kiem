@@ -157,6 +157,22 @@ kiem inspect / --links --json
 
 > External URLs are never fetched. Links to request routes are matched by path. The whole-project check skips request bodies and cannot validate anchors in them.
 
+## [Check SEO and sharing metadata](#seo)
+
+Run `kiem check --seo` to review the HTML after layouts and loaders have supplied their values. If two articles inherit the same title, `SEO_DUPLICATE_TITLE` names both routes. Pass a page-specific title to the [layout](/docs/layouts/#fill) and run the check again. Selecting one route still compares it with the rest of the site.
+
+```shell Terminal
+kiem check --seo
+kiem check / --seo
+kiem check --links --seo --deny-warnings --json
+```
+
+- Check for one nonempty title, a meta description and one absolute HTTP(S) canonical link in the head. A shared canonical can be intentional for duplicate content. Review the routes before changing it.
+- `SEO_MISSING_OG` lists the missing Open Graph properties together. Include `og:title`, `og:type`, `og:url` and `og:image`. Make the two URLs absolute and keep `og:url` consistent with the canonical. Pages can share a preview image.
+- Kiem parses inline JSON-LD as JSON. It does not validate the vocabulary or require structured data.
+
+Warnings pass by default. Add `--deny-warnings` to fail on them in CI. With `--json`, read `diagnostics` for routes, generated HTML lines and hints. The `seo` field counts checked and skipped routes. Kiem skips request routes, error documents and pages with a robots meta tag specifying `noindex` or `none`. The check cannot see deployment headers or confirm indexing.
+
 ## [Run CI checks locally](#ci)
 
 Run these commands from your generated project before pushing. The first two check source files without writing. The last two execute trusted project code to inspect links and the homepage’s production output.

@@ -8,6 +8,7 @@ import { build, createServer, type InlineConfig } from './vite.js'
 import { contextualize, issue } from './diagnostic.js'
 import { fixLoaderStack } from './reporter.js'
 import { traceLinks, type LocalLink } from './links.js'
+import type { SeoAudit } from './seo.js'
 import { discover, files, serverRoutes, type Route } from './project.js'
 import { match, needsClient, renderPage } from './route.js'
 import { clientFeatures, type ClientFeature } from './client.js'
@@ -148,7 +149,7 @@ function jsonDataType(el: DOM.Element) {
 }
 
 // Only account for direct references in the emitted HTML. Never fetch remote assets.
-function resources(html: string, target: string, assets: Assets) {
+function resources(html: string, target: string, assets: Assets, doc: DOM.Document) {
   const scripts: Resource[] = []
   const dataBlocks: NonNullable<Report['dataBlocks']> = []
   const stylesheets: Resource[] = []
@@ -217,9 +218,7 @@ function resources(html: string, target: string, assets: Assets) {
       visit(el)
     }
   }
-  // The parser normalizes CRLF to LF. Only pay for source positions when
-  // needed to count the original bytes of inline code and data.
-  visit(parse(html, { sourceCodeLocationInfo: html.includes('\r\n') }))
+  visit(doc)
   return {
     scripts,
     ...(dataBlocks.length && { dataBlocks }),
@@ -229,7 +228,9 @@ function resources(html: string, target: string, assets: Assets) {
   }
 }
 
-async function prepare(root: string, links = false) {
+interface AnalysisOptions { links?: boolean; seo?: SeoAudit }
+
+async function prepare(root: string, { links, seo }: AnalysisOptions = {}) {
   const pub = join(root, 'public')
   if (lstatSync(pub, { throwIfNoEntry: false })?.isSymbolicLink())
     throw issue('PUBLIC_SYMLINK', 'build', 'public cannot be a symlink', { hint: 'Use a regular public directory inside your project.' })
@@ -329,6 +330,10 @@ async function prepare(root: string, links = false) {
           hint: 'Rename either the page or the public file so they have different output paths.',
         })
         assets.set(target, Buffer.from(html))
+        // Locations let checks point into the generated HTML and preserve
+        // original byte counts when the parser normalizes CRLF to LF.
+        const doc = parse(html, { sourceCodeLocationInfo: !!seo || html.includes('\r\n') })
+        if (!errorStatus) seo?.add(meta, doc)
         // A trusted Markdown fragment can supply all bindings from its loader.
         if (selected && !trace.size && route.loader) trace.set(route.loader, [meta.file, route.loader])
         reports.push({
@@ -337,7 +342,7 @@ async function prepare(root: string, links = false) {
           ...(selected && { clientFeatures: selected }),
           clientSources: selected ? [...trace.keys()] : [],
           clientPaths: selected ? [...trace.values()] : [],
-          ...resources(html, target, assets),
+          ...resources(html, target, assets, doc),
         })
       }
     }
@@ -367,8 +372,8 @@ async function prepare(root: string, links = false) {
   }
 }
 
-export async function analyze(root: string, options: { links?: boolean } = {}): Promise<Report[]> {
-  return (await prepare(root, options.links)).reports
+export async function analyze(root: string, options: AnalysisOptions = {}): Promise<Report[]> {
+  return (await prepare(root, options)).reports
 }
 
 export async function buildSite(root: string): Promise<Report[]> {

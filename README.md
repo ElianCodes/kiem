@@ -221,6 +221,8 @@ Run `kiem add tailwind` in a project. Write full utility classes in markup. Kiem
 | `kiem why / --server` | Explain which page or loader determines the render mode |
 | `kiem why / --links` | List local destinations from generated HTML with line numbers |
 | `kiem check --links` | Fail on broken local links, anchors or referenced files in static pages |
+| `kiem check --seo` | Warn about missing or repeated titles and canonicals, empty descriptions, incomplete Open Graph previews and invalid JSON in JSON-LD scripts |
+| `kiem check / --seo --deny-warnings` | Fail on warnings for one route while comparing it with the other static pages |
 | `kiem check / --static --max-js 0` | Require a static homepage with zero direct JS, as in the minimal template |
 | `kiem fmt --check` | Report unformatted templates without writing files |
 | `kiem lint --deny-warnings` | Fail on template warnings as well as errors |

@@ -36,7 +36,7 @@ const help = `Kiem ${pkg.version}   ·   Static HTML with opt-in interactivity
   kiem inspect [route]               Show source files, components and browser JS
   kiem why [route]                   Explain rendering, scripts and stylesheets
                                      Try kiem why --help for filters and examples
-  kiem check [route] [--static] [--links] [--max-js bytes]
+  kiem check [route] [--static] [--links] [--seo] [--deny-warnings] [--max-js bytes]
                                      Validate the site and enforce route budgets
   kiem fmt [paths...] [--check]      Format .kiem files or check without writing
   kiem lint [paths...] [--fix]       Diagnose templates or apply safe fixes
@@ -63,7 +63,7 @@ const commands: Record<string, { min?: number; max?: number; options?: string[] 
   doctor: {},
   inspect: { max: 1, options: ['js', 'css', 'server', 'links'] },
   why: { max: 1, options: ['js', 'css', 'server', 'links'] },
-  check: { max: 1, options: ['static', 'max-js', 'links'] },
+  check: { max: 1, options: ['static', 'max-js', 'links', 'seo', 'deny-warnings'] },
 }
 
 const options = {
@@ -91,6 +91,7 @@ const options = {
   css: { type: 'boolean' },
   server: { type: 'boolean' },
   links: { type: 'boolean' },
+  seo: { type: 'boolean' },
 } as const
 
 function isServer(command: string) {
@@ -210,8 +211,8 @@ export async function main(args: string[], wizard?: CreateWizard): Promise<void>
     })
     json = !!values.json
     command = values.version ? 'version' : positionals.shift() ?? 'help'
-    function output(fields: object, text: string) {
-      print(json ? JSON.stringify({ ...report(command), ...fields }) : text)
+    function output(fields: object, text: string, diagnostics: Diagnostic[] = []) {
+      print(json ? JSON.stringify({ ...report(command, diagnostics), ...fields }) : text)
     }
     if (values.version || (command === 'version' && !values.help)) return output({ version: pkg.version }, pkg.version)
     const topic = command === 'help' ? positionals[0] : values.help ? command : undefined
@@ -351,9 +352,12 @@ export async function main(args: string[], wizard?: CreateWizard): Promise<void>
       return
     }
 
+    if (command === 'check' && values['deny-warnings'] && !values.seo)
+      throw new CliError('USAGE', 'Use kiem check --seo --deny-warnings to fail on SEO warnings.')
     const limit = values['max-js'] === undefined ? undefined : parseBytes(values['max-js'])
     const { analyze, buildSite, jsMeasurement } = await import('./build.js')
-    const reports = command === 'build' ? await buildSite(root) : await analyze(root, { links: values.links })
+    const audit = values.seo ? new (await import('./seo.js')).SeoAudit() : undefined
+    const reports = command === 'build' ? await buildSite(root) : await analyze(root, { links: values.links, seo: audit })
     const path = first === undefined ? undefined : routePath(first)
     const routes = selectRoutes(reports, path)
     if (command === 'why' && !json) {
@@ -408,6 +412,9 @@ export async function main(args: string[], wizard?: CreateWizard): Promise<void>
         lines.push(...reasons[r.path].map((reason) => '  ' + reason))
       }
     }
+    const seo = audit?.report(routes)
+    const warnings = seo?.warnings ?? []
+    const details = { root, routes, jsMeasurement, ...(seo && { seo: { checked: seo.checked, skipped: seo.skipped } }) }
     if (failures.length) {
       const violations = failures.map(d => d.origin === 'generated'
         ? `${d.route} · HTML line ${d.line} · ${d.message}`
@@ -417,18 +424,22 @@ export async function main(args: string[], wizard?: CreateWizard): Promise<void>
       const project = values.root ? ' --root ' + JSON.stringify(values.root) : ''
       const hint = `kiem why${target} ${filters}${project}`
       throw new CliError('CONSTRAINT', [...violations, 'Trace with ' + hint].join('\n'), {
-        root, routes, jsMeasurement, violations, hint,
-      }, failures)
+        ...details, violations, hint,
+      }, [...failures, ...warnings])
     }
+    if (warnings.length && values['deny-warnings'])
+      throw new CliError('SEO_WARNINGS', 'SEO warnings are disallowed by --deny-warnings.', details, warnings)
+    if (!json && warnings.length) console.error(formatDiagnostics(warnings, root))
     const summary = routes.length === 1 ? '1 route' : `${routes.length} routes`
     if (routes.length) lines.push('Direct JS uses uncompressed bytes. Kiem skips imports and scripts added at runtime.')
     if (command === 'check' && values.links) {
       const total = routes.reduce((n, r) => n + (r.links?.length ?? 0), 0)
       lines.push(`Checked ${total} local references in static HTML. Request bodies skipped.`)
     }
+    if (seo) lines.push(`SEO: ${seo.checked} checked, ${seo.skipped} skipped (request, error or noindex), ${warnings.length} warning${warnings.length === 1 ? '' : 's'}.`)
     if (command === 'check') lines.push(`Checked ${summary}.`)
     if (command === 'build') lines.push(`Built ${summary} in ${join(root, 'dist')}.`)
-    output({ root, routes, jsMeasurement, ...(Object.keys(reasons).length ? { reasons } : {}) }, lines.join('\n'))
+    output({ ...details, ...(Object.keys(reasons).length ? { reasons } : {}) }, lines.join('\n'), warnings)
   } catch (error) {
     process.exitCode = 1
     // On a parse failure, recover the command and option names only. Never

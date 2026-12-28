@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { bindingReference, completions, definition, hover } from '../lib/editor-features.js'
+import { bindingReference, completions, definition, hover, stateReference } from '../lib/editor-features.js'
 
 const components = new Map([
   ['Card', 'src/components/Card.kiem'],
@@ -37,6 +37,10 @@ test('attribute completions respect targets and already supplied attributes on e
   const anchor = labels('<a title="a > b" DATA-IF="post" data-| data-text="post.title">')
   assert.ok(anchor.includes('data-bind-href') && anchor.includes('data-each'))
   assert.ok(!anchor.includes('data-if') && !anchor.includes('data-text'))
+  assert.ok(!anchor.includes('data-markdown'))
+  assert.ok(labels('<article data-m|>').includes('data-markdown'))
+  assert.ok(!labels('<article data-markdown="body" |>').includes('data-text'))
+  assert.match(hover(...at('<article data-mark|down="body">')), /static loader/)
   assert.ok(labels('<input |>').includes('data-model'))
   assert.ok(!labels('<input |>').includes('data-text'))
   assert.ok(labels('<Card data-bind-|').includes('data-bind-item'))
@@ -107,4 +111,56 @@ test('references respect the innermost loop and the outer scope on its right han
   assert.equal(ref(outer + '<a href="po|st.title">'), undefined)
   assert.equal(ref(outer + '<!-- {{ po|st.title }} -->'), undefined)
   assert.equal(ref(outer + '<script>{{ po|st.title }}</script>'), undefined)
+})
+
+test('data-show completes typed operators, negated keys and JSON literals even in unfinished quotes', () => {
+  const parent = '<div data-state=\'{"name":"Ada","count":1,"open":true}\'>'
+  const choices = expression => labels(parent + '<p data-show="' + expression)
+  const equality = ['===', '!==']
+  assert.deepEqual(choices('!|'), ['name', 'count', 'open'])
+  assert.deepEqual(choices('  ! co|">'), ['count'])
+  assert.deepEqual(choices('count |'), [...equality, '<', '<=', '>', '>='])
+  assert.deepEqual(choices('count >|'), ['>', '>='])
+  assert.deepEqual(choices('count<|=3">'), ['<', '<='])
+  assert.deepEqual(choices('count >= |'), ['0'])
+  assert.deepEqual(choices('open |'), equality)
+  assert.deepEqual(choices('open !|'), ['!=='])
+  assert.deepEqual(choices('open === |'), ['true', 'false'])
+  assert.deepEqual(choices('open !== f|'), ['false'])
+  assert.deepEqual(choices('name |'), equality)
+  assert.deepEqual(labels(parent + '<p data-show=\'name === |\'>'), ['""'])
+  const [string] = completions(...at(parent + '<p data-show="name === |">'))
+  assert.equal(string.label, '""')
+  assert.equal(string.insertText, '&quot;&quot;')
+  for (const expression of ['open <|', 'name >|', 'count +|', '!count |', 'unknown |', 'count > name|', 'count > 0 && |'])
+    assert.deepEqual(choices(expression), [], expression)
+  assert.deepEqual(labels(parent + '<p data-show="!|" data-state=\'{"child":1}\'>'), ['child'])
+  assert.deepEqual(labels(parent + '<p data-show="|" data-bind-data-state="dynamic">'), [])
+  assert.deepEqual(labels(parent + '<p data-state=\'{"x":"{{ dynamic }}"}\' data-show="|">'), [])
+  assert.deepEqual(labels(parent + '<p data-show="count > 0"><i data-show="!op|">'), ['open'])
+})
+
+test('state navigation uses the nearest JSON key, with source offsets for CRLF, emoji and entities', () => {
+  const parent = '🌱\r\n<div data-state=\'{"count":3,"name":"Ada"}\'>'
+  const child = '<div data-state=\'{"name":"count","count":1}\'>'
+  const source = parent + child + '<p data-show="!co|unt">'
+  const ref = stateReference(...at(source))
+  const start = parent.length + child.lastIndexOf('count')
+  assert.deepEqual(ref.declaration, { start, end: start + 'count'.length })
+  assert.equal(ref.start, source.lastIndexOf('co|'))
+  assert.equal(ref.end, ref.start + 'count'.length)
+  assert.match(hover(...at(source)), /data-state.*number.*>=/)
+  assert.match(hover(...at(parent + '<i data-show="count >|= 1">')), /compares .*count.*number/)
+  assert.match(hover(...at(parent + '<i data-show="count|<2">')), /compares .*count.*number/)
+  assert.match(hover(...at(parent + '<i data-show="|!count">')), /falsy/)
+  assert.doesNotMatch(hover(...at(parent + '<i data-show="na|me">')), />=/)
+  assert.match(hover(...at(parent + '<i data-sh|ow="count">')), /JSON literal/)
+  assert.equal(stateReference(...at(parent + '<p data-show=\'name === "cou|nt"\'>')), undefined)
+  assert.equal(stateReference(...at(parent + '<p data-show="count > cou|nt">')), undefined)
+  assert.equal(stateReference(...at(parent + '<p data-state="{" data-show="co|unt">')), undefined)
+  const encoded = '<p data-show="co|unt < 1" data-state="{&quot;t&quot;:3,&#34;count&#34;:0}">'
+  const target = stateReference(...at(encoded)).declaration
+  assert.equal(encoded.replace('|', '').slice(target.start, target.end), 'count')
+  const duplicate = '<p data-state=\'{"name":"count", "count":2, "count":3}\' data-value="co|unt">'
+  assert.equal(stateReference(...at(duplicate)).declaration.start, duplicate.lastIndexOf('count'))
 })

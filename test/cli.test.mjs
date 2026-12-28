@@ -167,6 +167,8 @@ test('why traces emitted styles and mixed scripts without counting CSS against t
   assert.match(reasons, /\/missing\.css \(unknown size\)/)
   assert.match(reasons, /Script · \/app\.js/)
   assert.match(reasons, /Kiem runtime/)
+  assert.match(reasons, /Runtime features · data-value/)
+  assert.deepEqual(route.clientFeatures, ['value'])
   assert.doesNotMatch(JSON.stringify(why), /redacted/)
   const runtime = route.scripts.find((s) => s.source.startsWith('/_kiem/client-'))
   assert.equal(route.jsBytes, runtime.bytes + Buffer.byteLength(js) + 1)

@@ -1,0 +1,100 @@
+# Local state & form fields
+
+Add browser behavior to one part of a page. Each instance has its own state and shares one runtime with the other instances.
+
+## [Start a scope](#scope)
+
+`data-state` holds a flat JSON object of strings, booleans and finite numbers. `data-value` updates text content. Each directive reads the closest scope. Write an initial value in the HTML for the first paint.
+
+```kiem src/components/Counter.kiem
+<div data-state='{"count":0}'>
+  <output data-value="count">0</output>
+  <button type="button" data-on-click="count++">Add one</button>
+  <button type="button" data-on-click="count = 0">Reset</button>
+</div>
+```
+
+## [Bind a form field](#model)
+
+Use a string for text, search, email, tel, url, textarea, a single-select dropdown or radio buttons with explicit values. Use a boolean for a checkbox and a number for number or range inputs.
+
+```kiem A live estimate
+<form data-state='{"seats":2,"room":"Hall"}'>
+  <label>Seats
+    <input type="range" min="1" max="8" value="2" data-model="seats">
+  </label>
+  <label>Room
+    <select data-model="room">
+      <option>Hall</option><option>Garden</option>
+    </select>
+  </label>
+  <p><span data-value="room">Hall</span> ·
+    <output data-value="seats">2</output> seats</p>
+  <p data-show='room === "Garden"'>Bring a jacket.</p>
+  <p data-show="seats >= 6">We’ll reserve a large table.</p>
+  <button type="reset">Reset estimate</button>
+</form>
+```
+
+> Controls bound to one key stay in sync. Reset restores the initial `data-state` values of this form’s bound controls. Clearing a number field keeps its last valid value until a new number is entered.
+
+## [Toggle a section](#visibility)
+
+`data-show` keeps an element in the DOM. Kiem sets `hidden` in the initial HTML when the condition is false, so the visitor sees the right message before JavaScript loads. The browser updates visibility whenever the local state changes. Use `data-if` when the renderer should leave the element out of the HTML entirely.
+
+```kiem A checkbox and a conditional field
+<div data-state='{"extra":false}'>
+  <label><input type="checkbox" data-model="extra"> Add a guest</label>
+  <p data-show="extra">Bring one extra chair.</p>
+  <p data-show="!extra">One seat is reserved.</p>
+</div>
+```
+
+Open [Water a seedling in the playground](https://play.kiem.build/). Choose **Drain** to go below zero. Choose **Add water** twice to reach one, then **Reset** to return to zero. The **HTML** tab shows the initial state. The **Preview** tab responds to clicks.
+
+```kiem Water a seedling
+<main data-state='{"drops":0}'>
+  <p>Water balance · <output data-value="drops">0</output></p>
+  <div role="status">
+    <p data-show="drops < 0">Too dry. Add water.</p>
+    <p data-show="drops === 0">Just enough water.</p>
+    <p data-show="drops > 0">Too wet. Drain a drop.</p>
+  </div>
+  <button data-on-click="drops++">Add water</button>
+  <button data-on-click="drops--">Drain</button>
+  <button data-on-click="drops = 0">Reset</button>
+</main>
+```
+
+| Condition | Rule |
+| --- | --- |
+| `extra` or `!extra` | Test a key or invert its truth value. An empty string, zero and `false` are falsy. |
+| `drops < 0` or `seats >= 6` | Use `<`, `<=`, `>` or `>=` with a number on each side. |
+| `room === "Garden"` or `drops !== 0` | Compare a key to a JSON string, number or boolean of the same type. Use single quotes around the HTML attribute for a string comparison. |
+
+Each condition reads one key from the closest `data-state`. Put a literal on the right. Kiem rejects a second key, calls, arithmetic and chained comparisons. It never evaluates the attribute as JavaScript.
+
+## [Choose an action](#actions)
+
+Clicks accept a numeric increment or decrement, a boolean inversion or a JSON literal of the same type. Arbitrary JavaScript expressions are rejected. Use a normal module script for custom logic.
+
+```js Examples · one action per data-on-click
+count++
+count--
+open = !open
+name = "Guest"
+count = 0
+```
+
+## [See what ships](#bundle)
+
+Run these commands in the demo starter. Add `<p data-show="count >= 3">Three or more</p>` inside the counter, then run them again.
+
+```shell Terminal
+npm run kiem -- why / --js
+npm run --silent kiem -- inspect / --json
+```
+
+Look for `show` and `compare` in `clientFeatures`. The new condition adds visibility and comparison code. The counter still ships no form bindings. Remove the counter entirely and the page needs 0 B of Kiem JavaScript. A page with just `data-state` and `data-show` also needs 0 B because Kiem writes the initial visibility into the HTML.
+
+Static pages include only the bindings that rendered. Two pages with the same features share one cached module. On a request route, Kiem prepares a module for all the branches that the route could render. A response without any active bindings skips that module. Development and the playground keep all bindings available while you edit.

@@ -84,6 +84,48 @@ function page(t, hash = '', base = 'https://play.kiem.build/') {
   return { window, document, el, until, change, choose, copied: () => copied }
 }
 
+function assertWaterBalance(root, drops) {
+  assert.equal(root.querySelector('output').textContent, String(drops))
+  const messages = [...root.querySelectorAll('[role="status"] [data-show]')]
+  assert.equal(messages.length, 3)
+  const visible = messages.filter(node => !node.hidden)
+  assert.deepEqual(visible.map(node => node.getAttribute('data-show')), [
+    drops < 0 ? 'drops < 0' : drops > 0 ? 'drops > 0' : 'drops === 0',
+  ])
+}
+
+test('the initial HTML shows one seedling message before the preview runtime starts', async t => {
+  const { el, change, until } = page(t)
+  el('tab-html').click()
+  for (const drops of [0, -1, 1]) {
+    const state = JSON.stringify({ drops })
+    change(examples[0].template.replace('{"drops":0}', state).replace('>0</output>', `>${drops}</output>`))
+    await until(() => JSDOM.fragment(el('result').textContent).querySelector('main')?.dataset.state === state)
+    assertWaterBalance(JSDOM.fragment(el('result').textContent), drops)
+    assertWaterBalance(JSDOM.fragment(el('frame').srcdoc), drops)
+  }
+})
+
+test('a condition error explains the syntax and the suggested key repair preserves the comparison', async t => {
+  const { el, document, change, until } = page(t)
+  el('tab-diagnostics').click()
+  change(examples[0].template.replace('drops < 0', 'drops < other'))
+  await until(() => el('status').textContent.includes('INVALID_SHOW'))
+  const invalid = JSON.parse(el('result').textContent).diagnostics[0]
+  assert.ok(invalid.hint)
+  assert.ok(JSDOM.fragment(el('frame').srcdoc).textContent.includes(invalid.hint))
+  change(examples[0].template.replace('drops < 0', 'drpos < 0'))
+  await until(() => el('status').textContent.includes('UNKNOWN_STATE_KEY'))
+  const typo = JSON.parse(el('result').textContent).diagnostics[0]
+  assert.deepEqual(typo.edit, { before: 'drpos', after: 'drops' })
+  const fix = document.querySelector('.play-fix')
+  assert.equal(fix.hidden, false)
+  fix.click()
+  await until(() => el('status').textContent.includes('Compiled'))
+  assert.equal(el('input').value, examples[0].template)
+  assertWaterBalance(JSDOM.fragment(el('frame').srcdoc), 0)
+})
+
 test('live editing, real counter, compiler diagnostics, repair, inspector, sharing and reset', async t => {
   const { el, document, until, change, choose, copied } = page(t)
   const frame = el('frame')
@@ -97,8 +139,17 @@ test('live editing, real counter, compiler diagnostics, repair, inspector, shari
   const preview = new JSDOM(frame.srcdoc, { runScripts: 'dangerously' })
   await new Promise(resolve => preview.window.addEventListener('load', resolve, { once: true }))
   const counter = preview.window.document
-  counter.querySelector('button').click()
-  assert.equal(counter.querySelector('output').textContent, '1')
+  function click(action, expected) {
+    counter.querySelector(`[data-on-click="${action}"]`).click()
+    assertWaterBalance(counter, expected)
+  }
+  assertWaterBalance(counter, 0)
+  click('drops--', -1)
+  click('drops++', 0)
+  click('drops++', 1)
+  click('drops = 0', 0)
+  click('drops--', -1)
+  click('drops = 0', 0)
   preview.window.close()
   el('tab-data').click()
   change('{"title":"Gent 🌱"}')

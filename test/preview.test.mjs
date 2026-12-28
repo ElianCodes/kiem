@@ -11,13 +11,13 @@ import { renderPreview } from '../scripts/preview.mjs'
 test('offline preview keeps both pages, anchors, current navigation and a working counter', async (t) => {
   const root = mkdtempSync(join(tmpdir(), 'kiem-preview-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
-  for (const dir of ['src', 'public']) {
+  for (const dir of ['src', 'public', 'kiem.config.json']) {
     cpSync(new URL('../starter/' + dir, import.meta.url), join(root, dir), { recursive: true })
   }
   await buildSite(root)
   const dist = pathToFileURL(join(root, 'dist') + '/')
   const guide = new JSDOM(readFileSync(new URL('client/guide/index.html', dist))).window.document
-  const { window } = new JSDOM(renderPreview(dist), {
+  const { window } = new JSDOM(await renderPreview(dist), {
     url: new URL('preview.html', dist).href,
     runScripts: 'outside-only',
   })

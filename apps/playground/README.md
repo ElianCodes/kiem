@@ -9,7 +9,9 @@ npm ci
 npm run play:dev
 ```
 
-Open the URL printed by the dev server (port 5174 by default). Edit a template, its JSON data and CSS. Change the data in **Water a seedling**, click **Add water**, then inspect the HTML. Select **Fix a binding** and use the suggested edit to see a compiler error clear. The AST tab shows the Kiem render plan.
+Open the URL printed by the dev server (port 5174 by default). In **Water a seedling**, click **Drain** to take the balance below zero, **Add water** twice to reach one and **Reset** to return to zero. The preview updates as you click. The HTML tab shows the initial output, including `hidden` on the two inactive messages.
+
+Edit a template, its JSON data and CSS. Select **Fix a binding** and use the suggested edit to see a compiler error clear. The AST tab shows the Kiem render plan.
 
 Run `npm run play:test` to build and test the app. Open `apps/playground/dist/playground.html` for the self-contained version. The production assets live in `apps/playground/dist/client/` and the generated Cloudflare configuration lives in `apps/playground/dist/wrangler.jsonc`. Building leaves the live host and DNS untouched.
 

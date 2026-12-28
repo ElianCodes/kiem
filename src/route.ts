@@ -1,3 +1,4 @@
+import type { ClientFeature } from './client.js'
 import { isRead, methodNotAllowed, runEndpoint, type Handlers } from './endpoint.js'
 import { contextualize, DiagnosticError, issue } from './diagnostic.js'
 import { render, validate, type ClientTrace, type Template } from './template.js'
@@ -7,7 +8,10 @@ export type { DiagnosticReport } from './reporter.js'
 
 export type Params = Record<string, string>
 export type Data = Record<string, unknown>
+export type MarkdownRenderer = typeof import('./markdown.js').markdown
 export interface LoadContext<Env = Record<string, unknown>> {
+  /** Available in static loaders when Markdown is enabled. Use trusted author content only. */
+  markdown?: MarkdownRenderer
   params: Params
   request?: Request
   headers?: Headers
@@ -37,7 +41,9 @@ export interface Page {
   components: Record<string, Template>
   loader?: string
   clientSources: string[]
+  clientScript?: string
   tailwind?: boolean
+  markdown?: MarkdownRenderer
 }
 
 export function match(pattern: string, pathname: string): Params | undefined {
@@ -63,7 +69,15 @@ export function pathnameFor(pattern: string, params: Params) {
   })
 }
 
-export function documentFor(page: Page, data: Data, script: string, trace?: ClientTrace): string {
+type ClientScript = string | ((features: Set<ClientFeature>) => Promise<string>)
+
+// data-state alone is inert. validate() already sets initial visibility,
+// so a page with only data-show has nothing left to do in the browser.
+export function needsClient(features: Set<ClientFeature>) {
+  return [...features].some(feature => feature !== 'show' && feature !== 'compare')
+}
+
+export async function documentFor(page: Page, data: Data, script: ClientScript, trace?: ClientTrace) {
   let html = render(page.template, data, page.components, trace)
   if (!/^\s*(?:<!--[\s\S]*?-->\s*)*(?:<!doctype\b|<html\b)/i.test(html)) {
     const title = page.pattern.replace(/^\//, '') || 'Home'
@@ -75,12 +89,14 @@ export function documentFor(page: Page, data: Data, script: string, trace?: Clie
     if (head.test(html)) html = html.replace(head, (tag) => tag + link)
     else html = html.replace(/<html(?:\s[^>]*)?>/i, (tag) => tag + '<head>' + link + '</head>')
   }
-  if (page.clientSources.length && /\sdata-state\s*=/i.test(html)) {
-    const tag = `<script type="module" src="${script}"></script>`
+  const features = new Set<ClientFeature>()
+  html = validate(html, page.template.file, page, features)
+  if (needsClient(features)) {
+    const src = typeof script === 'string' ? script : await script(features)
+    const tag = `<script type="module" src="${src}"></script>`
     const end = html.toLowerCase().lastIndexOf('</body>')
     html = end < 0 ? html + tag : html.slice(0, end) + tag + html.slice(end)
   }
-  validate(html, page.template.file, page)
   return html
 }
 
@@ -88,7 +104,7 @@ export async function renderPage(
   page: Page,
   mod: Loader,
   params: Params,
-  script: string,
+  script: ClientScript,
   request?: Request,
   trace?: ClientTrace,
   headers?: Headers,
@@ -97,6 +113,7 @@ export async function renderPage(
   let data
   try {
     const context: LoadContext = { params, request, headers }
+    if (page.markdown) context.markdown = page.markdown
     if (request) context.env = env ?? {}
     data = mod.load ? await mod.load(context) : {}
   } catch (error) {
@@ -116,7 +133,7 @@ export async function renderPage(
       })
   }
   try {
-    return documentFor(page, data, script, trace)
+    return await documentFor(page, data, script, trace)
   } catch (error) {
     const context = { file: page.template.file, route: pathnameFor(page.pattern, params) }
     const failure = contextualize(error, 'RENDER_FAILED', 'render', context)
@@ -129,7 +146,7 @@ export async function renderPage(
 }
 
 export function requestHandler(
-  routes: [Page | ApiRoute, Loader][], staticPaths: string[], script: string, site?: string,
+  routes: [Page | ApiRoute, Loader][], staticPaths: string[], site?: string,
 ) {
   const files = new Set(staticPaths)
   const handle = async (request: Request, env?: Record<string, unknown>): Promise<Response | undefined> => {
@@ -146,7 +163,7 @@ export function requestHandler(
         return runEndpoint(page, mod, params, request, site, env)
       }
       const headers = new Headers({ 'content-type': 'text/html; charset=utf-8', 'cache-control': 'private, no-store' })
-      const result = await renderPage(page, mod, params, script, request, undefined, headers, env)
+      const result = await renderPage(page, mod, params, page.clientScript ?? '', request, undefined, headers, env)
       return result instanceof Response ? result : new Response(result, { headers })
     }
     if (!isRead(request.method)) return methodNotAllowed()

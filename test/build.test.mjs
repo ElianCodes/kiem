@@ -171,9 +171,44 @@ test('only emits the runtime when a conditional component actually rendered', as
 
   // A second active component must not bring the hidden Box back into the trace.
   make(root, 'component', 'Active')
-  writeFileSync(join(root, 'src/components/Active.kiem'), '<div data-state=\'{"n":1}\'>1</div>')
+  writeFileSync(join(root, 'src/components/Active.kiem'), '<div data-state=\'{"n":1}\'><span data-value="n">1</span></div>')
   page(root, 'index.kiem', '<Box data-if="visible" /><Active /><Active />')
   const [mixed] = await analyze(root)
   assert.deepEqual(mixed.clientSources, ['src/components/Active.kiem'])
   assert.deepEqual(mixed.clientPaths, [['src/pages/index.kiem', 'src/components/Active.kiem']])
+})
+
+test('static and request HTML start with the correct data-show visibility before JavaScript runs', async t => {
+  const root = directory(t)
+  add(root, ['node'])
+  const body = `<main data-state='{"drops":0}'>
+  <h2 data-show="drops < 0">Negative</h2>
+  <h2 hidden data-show="drops === 0">Empty</h2>
+  <button data-on-click="drops--">Remove</button>
+</main>`
+  page(root, 'index.kiem', body)
+  page(root, 'live.kiem', body)
+  page(root, 'live.page.ts', "export const render = 'request'")
+  page(root, 'plain.kiem', '<p>No state</p>')
+  const routes = await buildSite(root)
+  assert.equal(routes.find(r => r.path === '/plain').jsBytes, 0)
+  const client = join(root, 'dist/client')
+  const { createApp, handler } = await import(pathToFileURL(join(root, 'dist/server/entry.mjs')).href)
+  const app = createApp(client, handler)
+  for (const path of ['/', '/live/']) {
+    const response = await app(request(path))
+    assert.equal(response.status, 200)
+    const ui = new JSDOM(await response.text(), { runScripts: 'outside-only' })
+    t.after(() => ui.window.close())
+    const doc = ui.window.document
+    const visible = () => [...doc.querySelectorAll('h2')].filter(node => !node.hidden).map(node => node.textContent)
+    assert.deepEqual(visible(), ['Empty'])
+    const js = text(join(client, doc.querySelector('script').src))
+    assert.doesNotMatch(js, /\beval\(|new Function\(/)
+    ui.window.eval(js)
+    doc.dispatchEvent(new ui.window.Event('DOMContentLoaded'))
+    assert.deepEqual(visible(), ['Empty'])
+    doc.querySelector('button').click()
+    assert.deepEqual(visible(), ['Negative'])
+  }
 })

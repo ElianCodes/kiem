@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { pathToFileURL } from 'node:url'
@@ -18,7 +18,7 @@ test('kiem.build uses the local Kiem compiler, route budgets and Cloudflare adap
   const read = (file) => readFileSync(join(root, 'dist', file), 'utf8')
   const routes = await buildSite(root)
   const topics = routes.filter((r) => r.path.startsWith('/docs/'))
-  assert.ok(topics.length >= 11)
+  assert.ok(topics.length >= 13)
   assert.ok(topics.every((r) => r.jsBytes === 0 && r.components.includes('DocsShell')))
   assert.ok(routes.some((r) => r.path === '/examples' && r.clientSources.includes('src/components/GuestPass.kiem')))
   assert.ok(routes.some((r) => r.path === '/docs' && r.jsBytes > 0 && r.jsBytes <= 3000))
@@ -26,11 +26,11 @@ test('kiem.build uses the local Kiem compiler, route budgets and Cloudflare adap
   assert.ok(routes.every((r) => r.mode === 'static' && !r.unmeasuredScripts))
   const home = routes.find((r) => r.path === '/')
   const guide = routes.find((r) => r.path === '/guide')
-  assert.ok(home.jsBytes > 0 && home.jsBytes <= 5000)
+  assert.ok(home.jsBytes > 0 && home.jsBytes <= 3000)
   assert.deepEqual(home.clientSources, ['src/components/Counter.kiem'])
   assert.equal(guide.jsBytes, 0)
   assert.ok(guide.components.includes('Guide'))
-  assert.ok(guide.components.includes('Example'))
+  assert.deepEqual(guide.clientSources, [])
   const config = JSON.parse(read('wrangler.jsonc'))
   assert.equal(config.name, 'kiem-build')
   assert.deepEqual(config.routes, [{ pattern: 'kiem.build', custom_domain: true }])
@@ -60,7 +60,7 @@ test('kiem.build uses the local Kiem compiler, route budgets and Cloudflare adap
     if (path.startsWith('/docs/') && path !== '/docs/')
       assert.equal(doc.querySelector('.doc-nav [aria-current=page]').href, url)
     assert.equal(doc.querySelectorAll('h1').length, 1)
-    assert.equal(doc.querySelector('[data-each],[data-text],[data-if]'), null)
+    assert.equal(doc.querySelector('[data-each],[data-text],[data-if],[data-markdown]'), null)
     for (const asset of doc.querySelectorAll('link[rel=stylesheet],link[rel=icon],img,script[src]')) {
       const file = asset.href || asset.src
       assert.equal((await app(new Request(file))).status, 200, file)
@@ -125,7 +125,7 @@ test('kiem.build uses the local Kiem compiler, route budgets and Cloudflare adap
   assert.equal(diagnostics.querySelector('#loader .tok-keyword').textContent, 'export')
   assert.equal(JSON.parse(diagnostics.querySelector('#edit pre code').textContent).edit.after, 'post.title')
   assert.ok(pages.get('/examples/').querySelector('.example .tok-tag'))
-  const preview = renderPreview(pathToFileURL(join(root, 'dist') + '/'))
+  const preview = await renderPreview(pathToFileURL(join(root, 'dist') + '/'))
   const { window } = new JSDOM(preview, { url: 'https://kiem.build/preview.html', runScripts: 'outside-only' })
   t.after(() => window.close())
   const doc = window.document
@@ -133,8 +133,15 @@ test('kiem.build uses the local Kiem compiler, route budgets and Cloudflare adap
   assert.equal(new Set(ids).size, ids.length)
   for (const link of doc.querySelectorAll('a[href^="#"]'))
     assert.ok(doc.getElementById(link.hash.slice(1)), link.hash)
+  // The counter and guest pass have different clients in production, but
+  // share one document in the tour. Keep one mount plus the docs search.
+  assert.notEqual(pages.get('/').querySelector('script[src^="/_kiem/client-"]').src,
+    pages.get('/examples/').querySelector('script[src^="/_kiem/client-"]').src)
+  assert.equal(doc.scripts.length, 2)
   for (const tag of doc.scripts) window.eval(tag.textContent)
   doc.dispatchEvent(new window.Event('DOMContentLoaded'))
+  doc.querySelector('#counter [data-on-click="count++"]').click()
+  assert.equal(doc.querySelector('#counter output').textContent, '1')
   const search = doc.querySelector('#find-doc')
   assert.equal(doc.querySelector('.doc-search').hidden, false)
   search.value = 'data-model'
@@ -164,4 +171,26 @@ test('kiem.build uses the local Kiem compiler, route budgets and Cloudflare adap
   for (const file of ['play.js', 'play.css', 'play/index.html', 'preview.html', 'wrangler.jsonc', 'kiem-manifest.json', 'src/pages/guide.page.ts']) {
     assert.equal((await app(new Request('https://kiem.build/' + file))).status, 404)
   }
+})
+
+test('edits to Markdown update article content, metadata, anchors, navigation and search', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'kiem-articles-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  for (const file of ['src', 'public', 'kiem.config.json', 'package.json'])
+    cpSync(new URL('../site/' + file, import.meta.url), join(root, file), { recursive: true })
+  const file = join(root, 'src/content/docs/layouts.md')
+  const description = 'Add a microgreen layout.'
+  writeFileSync(file, readFileSync(file, 'utf8')
+    .replace(/^# .+\n\n.+/, '# Fresh layouts\n\n' + description)
+    .replace('Create a layout](#shell)', 'Make a shell](#shell)') + '\n## [Try another shell](#seed)\n\n**Fresh** content.\n')
+  await buildSite(root)
+  const doc = path => JSDOM.fragment(readFileSync(join(root, 'dist/client/docs', path, 'index.html'), 'utf8'))
+  const article = doc('layouts')
+  assert.equal(article.querySelector('h1').textContent, 'Fresh layouts')
+  assert.equal(article.querySelector('meta[name=description]').content, description)
+  assert.equal(article.querySelector('.doc-toc a[href="#shell"]').textContent, 'Make a shell')
+  assert.equal(article.querySelector('#seed strong').textContent, 'Fresh')
+  assert.equal(article.querySelector('.doc-nav [aria-current=page]').textContent, 'Fresh layouts')
+  assert.ok(doc('').querySelector('li[data-terms*="microgreen"] a[href="/docs/layouts/"]'))
+  assert.match(doc('templates').querySelector('.doc-pager a:last-child').textContent, /Fresh layouts/)
 })

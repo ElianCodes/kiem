@@ -1,9 +1,10 @@
 // Build a standalone tour from Kiem's generated HTML. Use real links and
 // CSS targets so every section stays navigable even without scripting.
 import { readFileSync, writeFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { JSDOM } from 'jsdom'
 
-export function renderPreview(dist) {
+export async function renderPreview(dist) {
   const read = (file, encoding = 'utf8') =>
     readFileSync(new URL('client/' + file.replace(/^\//, ''), dist), encoding)
   const origin = 'https://kiem.invalid'
@@ -12,8 +13,8 @@ export function renderPreview(dist) {
   const styles = new Set()
   const scripts = new Set()
   const rules = []
-  for (const { path, mode } of routes) {
-    if (mode !== 'static' || path === '/404') continue
+  const included = routes.filter(r => r.mode === 'static' && r.path !== '/404')
+  for (const { path } of included) {
     const url = path === '/' ? '/' : path + '/'
     const id = path === '/' ? 'main' : path.slice(1).replaceAll('/', '-')
     const page = new JSDOM(read(url + 'index.html'), { url: origin + url }).window.document
@@ -70,10 +71,19 @@ export function renderPreview(dist) {
     const prop = image.tagName === 'IMG' ? 'src' : 'href'
     image[prop] = 'data:image/svg+xml;base64,' + read(image.getAttribute(prop), 'base64')
   }
-  // Keep the shared runtime once, after all panels, including interactive examples.
+  // Every runtime mounts the whole document. When combining different page
+  // runtimes, inline one client for all panels and keep author scripts in order.
+  const clients = [...scripts].filter(src => /^\/_kiem\/client-[a-f0-9]+\.js$/.test(src))
+  let combined
+  if (clients.length > 1) {
+    const { bundleClient } = await import('../lib/build.js')
+    const features = new Set(included.flatMap(r => r.clientFeatures ?? []))
+    combined = await bundleClient(fileURLToPath(new URL('../', dist)), features.size ? features : undefined)
+    for (const src of clients.slice(1)) scripts.delete(src)
+  }
   for (const src of scripts) {
     const tag = document.createElement('script')
-    tag.textContent = read(src)
+    tag.textContent = combined && src === clients[0] ? combined.bytes.toString() : read(src)
     document.body.append(tag)
   }
   return '<!DOCTYPE html>\n' + document.documentElement.outerHTML
@@ -82,6 +92,6 @@ export function renderPreview(dist) {
 if (import.meta.main) {
   const project = process.argv[2] === 'site' ? 'site' : 'starter'
   const dist = new URL('../' + project + '/dist/', import.meta.url)
-  writeFileSync(new URL('preview.html', dist), renderPreview(dist))
+  writeFileSync(new URL('preview.html', dist), await renderPreview(dist))
   console.log('Offline preview ready in ' + project + '/dist/preview.html')
 }

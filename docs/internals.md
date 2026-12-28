@@ -14,7 +14,7 @@ What happens to `<Counter />` between saving a file and clicking **Add one**? Fo
 | Oxc via Vite | Transform TypeScript loaders to JavaScript and minify the browser module | [bundleClient](../src/build.ts) explicitly selects `minify: 'oxc'` |
 | Rolldown 1.3 | Resolve and bundle the graphs Vite receives, including virtual server entries | [Node build](../src/build.ts) and [Worker build](../src/cloudflare.ts) |
 | Tailwind 4.3 + Oxide | Discover utility classes in source and produce CSS when enabled | [tailwind.ts](../src/tailwind.ts) |
-| Marked 18 | Convert trusted Markdown into a page when enabled | [project.ts](../src/project.ts) |
+| Marked 18 | Render trusted pages, static loader fragments and code fences | [markdown.ts](../src/markdown.ts) |
 
 Run `npm run --silent kiem -- doctor --json` for runtime identity, installed Vite and Rolldown versions and enabled features. Read `runtime.name` and `runtime.version` for the executable running Kiem. The older `node` field exposes the Node compatibility version on Bun and Deno. Vite supplies Oxc transitively. Kiem's template traversal, loader orchestration and HTML validation run in JavaScript. Oxc and Tailwind's Oxide are separate tools.
 
@@ -35,25 +35,22 @@ Under `src/pages/api/`, a `.ts`, `.js` or `.mjs` file defines a standalone endpo
 For example, the page passes its loader data to [Guide.kiem](../starter/src/components/Guide.kiem), which contains this loop.
 
 ```html
-<div data-each="entry of props.commands">
-  <dt><code data-text="entry.command"></code></dt>
-  <dd data-text="entry.description"></dd>
-</div>
+<section data-each="part of props.tutorial.further" data-bind-id="part.id" data-markdown="part.body"></section>
 ```
 
-The render plan records a list lookup for `props.commands`, a local alias `entry` and two text lookups. The compiler accepts dotted property paths. A call such as `format(entry)` belongs in the loader. This small grammar keeps source edits predictable and leaves general-purpose code in ordinary TypeScript.
+The render plan records a list lookup for `props.tutorial.further`, a local alias `part`, an ID binding and a Markdown target. The compiler accepts dotted property paths. A call such as `format(part)` belongs in the loader. This small grammar keeps source edits predictable and leaves general-purpose code in ordinary TypeScript.
 
-[renderPage()](../src/route.ts) calls the loader and passes its data to the renderer. The guide turns into a plain description list. At a component boundary, attributes become `props`. A slot keeps the caller's scope, including the current loop item. Interpolated text and attribute values are escaped. Static markup, authored scripts, Markdown and loader code are trusted project inputs.
+[renderPage()](../src/route.ts) calls the loader and passes its data to the renderer. When the Markdown adapter is enabled, static loaders receive `markdown`. The [article helper](../starter/src/shared/article.ts) reads top-level blocks with `markdown.blocks(source)` and renders each section with `markdown(source, snippets)`. Only these rendered values can fill a `data-markdown` target. The fragments bypass the template parser, so braces stay literal. Request loaders do not receive the adapter. At a component boundary, attributes become `props`. A slot keeps the caller's scope, including the current loop item. Interpolated text and attribute values are escaped. Static markup, authored scripts, Markdown and loader code are trusted project inputs.
 
 Layouts supply the document shell. The compiler requires one layout at the page root when a layout is used, plus exactly one default `<slot />` in its body. A direct `<template slot="head">` child fills the matching `<slot name="head" />`. Kiem renders any fallback content only when the caller leaves the slot empty. Duplicate or unknown slot names produce diagnostics. The [docs index](../site/src/pages/docs/index.kiem) fills the [layout's head slot](../site/src/layouts/DocsShell.kiem) with a search script. Individual reference pages leave it empty, so that script stays off those pages.
 
-The assembled document passes through [validate()](../src/template.ts). This catches parser errors, duplicate IDs, selected invalid nested controls and inconsistent state bindings. A full standards validator and accessibility audit remain separate tasks.
+The assembled document passes through [validate()](../src/template.ts). This catches parser errors, duplicate IDs, selected invalid nested controls and inconsistent state bindings. Use the HTML it returns. For `data-show`, Kiem resolves the closest state scope after composing slots and components and sets the initial `hidden` attribute. The playground uses the same output as the static and request renderers. A full standards validator and accessibility audit remain separate tasks.
 
 ### Reading compiler errors
 
 The [diagnostic types](../src/diagnostic.ts) travel with errors from tokenization through rendering. A failed parse carries the original source range. A composed HTML error carries a generated position unless Kiem can trace the binding back to a single source. The [reporter](../src/reporter.ts) maps loader stacks while Vite still holds the module graph, then renders a terminal frame or a [versioned JSON report](../diagnostics.schema.json). Development pages use that report too. Production handlers keep error details out of HTTP responses.
 
-The guide uses `<code data-syntax="kiem" data-text="props.source"></code>`. The [display tokenizer](../src/highlight.ts) preserves the input as text, and the renderer escapes every token. This is independent of parsing or type checking. For a static route only HTML spans and the site's CSS reach the browser.
+The guide’s Markdown fences and `<code data-syntax="kiem" data-text="props.source"></code>` use the same highlighter. The [display tokenizer](../src/highlight.ts) preserves the input as text, and the renderer escapes every token. This is independent of parsing or type checking. For a static route only HTML spans and the site's CSS reach the browser.
 
 ### Checking source before rendering
 
@@ -76,16 +73,24 @@ The rendering mode answers **when does HTML appear?** Client state answers **wha
 | Route | HTML generation | Browser work |
 | --- | --- | --- |
 | Starter `/guide` | Run `load()` at build time | 0 B JS |
-| Starter `/` | Expand `<Counter />` at build time | One shared module. Measure the current build with `kiem why / --js` |
+| Starter `/` | Expand `<Counter />` at build time | One counter module. Measure the current build with `kiem why / --js` |
 | Forms `/signup` | Generate HTML at build time and handle POST on the server | Native form submission, 0 B JS |
 | Node `/hello` | Read the name from each incoming request | 0 B JS |
 | Cloudflare `/plant` | Run the Worker handler for the request | Tailwind CSS and 0 B JS |
 
-If a reachable template declares client bindings, Vite builds [client.ts](../src/client.ts) once into a minified ES module with a content hash. The renderer inserts a module script into pages with a state scope. A static site whose final pages have no active scopes drops the unused bundle. A request route must keep the module available if a branch could need it.
+For static output, [validation](../src/template.ts) records the bindings in the rendered HTML of each path. This happens after expanding components, layouts, slots, loops and conditionals. An example in escaped code, a comment or a skipped branch adds no features. The compiler stays on the build side. A bare `data-state` or a scope whose only binding is `data-show` needs no runtime because validation already sets the initial visibility.
 
-In the browser the module visits `[data-state]` elements, parses the initial JSON, binds controls to their closest scope and updates that scope's text, visibility and form values. A click on `count++` runs a pre-parsed numeric increment. Sibling counters keep separate values. No virtual DOM or component tree is sent over the wire. All interactive pages currently share the same small runtime, including any binding types that particular page does not use.
+[The build](../src/build.ts) gives Vite one set of compile-time flags per distinct combination of features. Rolldown and Oxc remove unused branches and helpers from [client.ts](../src/client.ts). A counter with `count++` and `data-value` omits assignments, comparisons and form controls. Adding a reset button with `count = 0` brings in literal assignment. Each document references at most one Kiem runtime. The build reuses the same content-hashed file across pages with the same features, regardless of component names, state keys or initial values.
 
-The compiler and browser share `assertModel()` in [client.ts](../src/client.ts). A text input, textarea, single select or radio button uses a string key. A radio requires an explicit value. A checkbox uses a boolean key. Number and range inputs use a numeric key. When an input temporarily lacks a finite number, the state retains the last valid value. A change event restores it if the field is still invalid. The [workshop pass](../site/src/components/GuestPass.kiem) exercises several models together.
+Node and Workers get one module per combination of **possible** features in a request route's templates. The build reads the bindings from the page and its reachable components without calling the request loader. A dynamic input type can require every kind of model, while a dynamic click action only adds click operations. If the response needs no bindings, Kiem omits the script. Otherwise the route's module also covers any conditional branches that the current request skipped.
+
+The dev server, the playground and direct imports of `mount()` support new markup at runtime and keep the full set of bindings. The offline tour combines several pages in one document and mounts their combined features once. Use `kiem why / --js` to measure an individual production page.
+
+In the browser the module visits `[data-state]` elements, parses the initial JSON, binds controls to their closest scope and updates that scope's text, visibility and form values. A click on `count++` runs a pre-parsed numeric increment. Sibling counters keep separate values. No virtual DOM or component tree is sent over the wire.
+
+The compiler and browser share `parseShow()` in [client.ts](../src/client.ts). The browser parses a condition such as `drops < 0` once when mounting the scope. Its predicate reads the current value on each update. This also covers markup inserted later and bound with `mount()`.
+
+The shared `assertModel()` checks form control types. A text input, textarea, single select or radio button uses a string key. A radio requires an explicit value. A checkbox uses a boolean key. Number and range inputs use a numeric key. When an input temporarily lacks a finite number, the state retains the last valid value. A change event restores it if the field is still invalid. The [workshop pass](../site/src/components/GuestPass.kiem) exercises several models together.
 
 ## 4. Choose the output
 

@@ -6,9 +6,10 @@ import {
   type DefaultTreeAdapterTypes as DOM,
   type Token,
 } from 'parse5'
+import { escape, Markdown } from './markup.js'
 import { tokenize } from './highlight.js'
 import { DiagnosticError, issue, suggest } from './diagnostic.js'
-import { parseAction, parseState, assertKey, assertModel, StateError, type State } from './client.js'
+import { parseAction, parseShow, readCondition, parseState, assertKey, assertModel, StateError, type State, type ClientFeature } from './client.js'
 
 type Data = Record<string, unknown>
 type Point = { line: number; column: number }
@@ -27,6 +28,7 @@ type Element = Point & {
   each?: Expression & { alias: string }
   when?: Expression
   text?: Expression
+  markdown?: Expression
 }
 type Part = string | Expression | Element
 
@@ -35,6 +37,7 @@ export interface Template {
   file: string
   components: string[]
   interactive: boolean
+  markdown?: Point
   body: Part[]
   slots?: string[]
 }
@@ -117,8 +120,60 @@ export function unknownComponent(template: Template, name: string, files: Readon
 
 // Keep author locations available during builds and development without
 // embedding source text or binding maps in a serialized Worker render plan.
-type StateBinding = { tag: string; key: string; value?: string; location: ReturnType<typeof span> }
+type StateBinding = {
+  tag: string
+  key: string
+  value?: string
+  location: ReturnType<typeof span>
+  showKey?: ReturnType<typeof span>
+  inputType?: string
+}
 const stateBindings = new WeakMap<Template, StateBinding[]>()
+
+// Only the kind of operation matters. Keys, literals and initial values
+// never enter the bundle or its cache key.
+function collectFeature(features: Set<ClientFeature>, key: string, value?: string, inputType?: string) {
+  if (key === 'data-value') features.add('value')
+  if (key === 'data-show') {
+    features.add('show')
+    if (value === undefined || /[=<>]/.test(value)) features.add('compare')
+  }
+  if (key === 'data-on-click') {
+    if (value === undefined) {
+      features.add('step')
+      features.add('toggle')
+      features.add('assign')
+    } else {
+      const equal = value.indexOf('=')
+      if (equal < 0) features.add('step')
+      else if (value.slice(equal + 1).trimStart().startsWith('!')) features.add('toggle')
+      else features.add('assign')
+    }
+  }
+  if (key === 'data-model') {
+    const type = inputType?.toLowerCase()
+    if (type === undefined || type === 'checkbox') features.add('modelCheckbox')
+    if (type === undefined || type === 'radio') features.add('modelRadio')
+    if (type === undefined || type === 'number' || type === 'range') features.add('modelNumber')
+    if (type === undefined || !['checkbox', 'radio', 'number', 'range'].includes(type)) features.add('modelText')
+  }
+}
+
+// Request loaders cannot run at build time. Cover every reachable binding,
+// including dynamic actions, conditions and input types.
+export function possibleFeatures(templates: Template[]) {
+  const features = new Set<ClientFeature>()
+  for (const template of templates) {
+    for (const { key, value, inputType } of stateBindings.get(template) ?? []) {
+      collectFeature(features, key, value, inputType)
+      // A component may sit inside a form provided by its caller.
+      if (key === 'data-model') features.add('modelReset')
+    }
+  }
+  return features
+}
+
+const showHint = 'Use one local key, !open, or a comparison such as drops < 0 or status === "ready".'
 
 function htmlError(file: string, input: string, error: { startOffset: number; code: string }, generated = false) {
   const { startOffset, code } = error
@@ -220,12 +275,13 @@ export function compile(source: string, file: string, { kind, layouts }: Compile
     part++
   }
   let interactive = false
+  let markdown: Point | undefined
   let offset = 0
   const children = () => stack.at(-1)?.node.children ?? body
   // Keep contiguous static subtrees as original HTML. The renderer can copy
   // them without traversing each tag or allocating an attributes object.
   const close = (node: Element, start: number) => {
-    if (node.component || node.tag === 'slot' || node.each || node.when || node.text) return
+    if (node.component || node.tag === 'slot' || node.each || node.when || node.text || node.markdown) return
     if (node.tag === 'code' && node.attrs.some(a => a.name === 'data-syntax')) return
     if (!node.children.every((c) => typeof c === 'string')) return
     if (node.attrs.some((a) => a.value.some((v) => typeof v !== 'string'))) return
@@ -342,7 +398,15 @@ export function compile(source: string, file: string, { kind, layouts }: Compile
             const index = source.slice(startOfValue, end).lastIndexOf(match[2])
             element.each = { alias: match[1], ...expression(match[2], startOfValue + Math.max(0, index)) }
           } else if (key === 'data-if') element.when = expression(value, startOfValue)
-          else if (key === 'data-text') {
+          else if (key === 'data-markdown') {
+            if (rawTags.has(name) || voidTags.has(name) || component || ['title', 'textarea', 'slot'].includes(name)
+              || token.attrs.some(attr => attr.name === 'data-text'))
+              throw issue('INVALID_MARKDOWN_TARGET', 'compile', 'Use data-markdown on a container without data-text.', {
+                ...span(file, point(start), key.length), hint: 'Use an article, section or div for Markdown content.',
+              })
+            markdown ??= point(start)
+            element.markdown = expression(value, startOfValue)
+          } else if (key === 'data-text') {
             if (rawTags.has(name) || voidTags.has(name) || component)
               throw issue('INVALID_TEXT_TARGET', 'compile', `data-text is not supported on <${tag}>`, {
                 ...span(file, point(start), key.length), hint: 'Use data-text on a regular element such as <span>.',
@@ -358,10 +422,34 @@ export function compile(source: string, file: string, { kind, layouts }: Compile
               })
             if (clientAttrs.has(target.toLowerCase())) {
               interactive = true
-              bindings.push({
-                tag: name, key: target.toLowerCase(), value: bind || value.includes('{{') ? undefined : value,
+              const literal = !bind && !value.includes('{{')
+              const binding: StateBinding = {
+                tag: name, key: target.toLowerCase(), value: literal ? value : undefined,
                 location: span(file, point(startOfValue), value.length || key.length),
-              })
+              }
+              if (binding.key === 'data-model') {
+                const type = token.attrs.find(a => a.name === 'type')?.value ?? ''
+                if (name !== 'input') binding.inputType = ''
+                else if (!type.includes('{{') && !token.attrs.some(a => a.name === 'data-bind-type'))
+                  binding.inputType = type
+              }
+              if (binding.key === 'data-show' && literal) {
+                // parse5 decodes entities. Only offer edits for keys that
+                // occur verbatim in the original UTF-16 source.
+                const quoted = /["']/.test(source[startOfValue - 1])
+                const raw = source.slice(startOfValue, quoted ? end - 1 : end)
+                binding.location = span(file, point(startOfValue), raw.split(/\r?\n/)[0].length)
+                try {
+                  const { key } = readCondition(value)
+                  const prefix = raw.match(/^\s*!?\s*/)![0].length
+                  if (raw.startsWith(key, prefix))
+                    binding.showKey = span(file, point(startOfValue + prefix), key.length)
+                } catch (error) {
+                  if (!(error instanceof StateError)) throw error
+                  throw issue('INVALID_SHOW', 'compile', error.message, { ...binding.location, hint: showHint })
+                }
+              }
+              bindings.push(binding)
             }
             element.attrs.push({
               name: target, bind,
@@ -437,7 +525,7 @@ export function compile(source: string, file: string, { kind, layouts }: Compile
       })
     }
   }
-  const template = { file, body, components: [...components], interactive, ...(slots.size && { slots: [...slots] }) }
+  const template = { file, body, components: [...components], interactive, ...(markdown && { markdown }), ...(slots.size && { slots: [...slots] }) }
   if (bindings.length) stateBindings.set(template, bindings)
   return template
 }
@@ -476,14 +564,6 @@ function lookup(data: Data, expr: Expression, file: string, optional = false): u
     obj = (obj as Data)[key]
   }
   return obj
-}
-
-function escape(value: unknown): string {
-  return String(value ?? '')
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
 }
 
 // Highlight plain, escaped text only. Keep authored markup intact.
@@ -617,6 +697,16 @@ export function render(
           throw error
         }
       }
+      if (node.markdown) {
+        const value = lookup(locals, node.markdown, t.file)
+        if (!(value instanceof Markdown))
+          throw issue('INVALID_MARKDOWN_CONTENT', 'render', 'data-markdown requires rendered Markdown from a static loader.', {
+            ...span(t.file, node.markdown, node.markdown.path.length),
+            hint: 'Run "kiem add markdown" and return markdown(source) from load({ markdown }). Use data-text for plain text.',
+          })
+        // Markdown fills a container even when the template uses <article ... />.
+        return `<${node.tag}${attrString(props)}>${value.html}</${node.tag}>`
+      }
       const syntax = node.tag === 'code' && props['data-syntax']
       if (typeof syntax === 'string' && syntax) {
         const language = syntax.split('.').at(-1)!.toLowerCase()
@@ -636,8 +726,11 @@ export function render(
   return expand(template, data, [])
 }
 
-/** Check the composed document, including nested components, after rendering. */
-export function validate(html: string, file: string, page?: { template: Template; components: Record<string, Template> }): void {
+/** Check the composed document and return HTML with initial data-show visibility. */
+export function validate(
+  html: string, file: string, page?: { template: Template; components: Record<string, Template> },
+  features?: Set<ClientFeature>,
+): string {
   const doc = /^\s*(?:<!--[\s\S]*?-->\s*)*(?:<!doctype\b|<html\b)/i.test(html)
   const root = (doc ? parse : parseFragment)(html, {
     sourceCodeLocationInfo: true,
@@ -646,7 +739,8 @@ export function validate(html: string, file: string, page?: { template: Template
     },
   })
   const ids = new Set<string>()
-  function visit(parent: DOM.ParentNode, interactive?: string, state?: State) {
+  const visibility: { start: number; end: number; text: string }[] = []
+  function visit(parent: DOM.ParentNode, interactive?: string, state?: State, inForm = false) {
     for (const child of parent.childNodes) {
       if (!('tagName' in child)) continue
       const tag = child.tagName
@@ -692,10 +786,21 @@ export function validate(html: string, file: string, page?: { template: Template
           if (!clientAttrs.has(name) || name === 'data-state') continue
           attribute = name
           if (!local) throw new Error(`${name} requires data-state`)
+          if (features) collectFeature(features, name, value, tag === 'input' ? attrs.get('type') ?? '' : '')
           if (name === 'data-on-click') parseAction(local, value)
-          else if (name === 'data-model')
+          else if (name === 'data-show') {
+            const visible = parseShow(local, value)()
+            const locations = child.sourceCodeLocation?.attrs
+            const hidden = locations?.hidden
+            const show = locations?.[name]
+            if (!visible && !hidden && show)
+              visibility.push({ start: show.startOffset, end: show.startOffset, text: 'hidden ' })
+            if (visible && hidden)
+              visibility.push({ start: hidden.startOffset, end: hidden.endOffset, text: '' })
+          } else if (name === 'data-model') {
             assertModel(local, value, tag, attrs.get('type') ?? '', attrs.has('multiple'), attrs.has('value'))
-          else {
+            if (inForm || attrs.has('form')) features?.add('modelReset')
+          } else {
             assertKey(local, value)
             if (
               name === 'data-value' &&
@@ -711,8 +816,8 @@ export function validate(html: string, file: string, page?: { template: Template
         const matches = page ? [page.template, ...Object.values(page.components)]
           .flatMap((t) => stateBindings.get(t) ?? [])
           .filter((b) => b.tag === tag && b.key === attribute && (b.value === value || b.value === undefined)) : []
-        const where = matches.length === 1 && matches[0].value !== undefined
-          ? matches[0].location : generated(attribute)
+        const binding = matches.length === 1 && matches[0].value !== undefined ? matches[0] : undefined
+        const where = binding?.location ?? generated(attribute)
         const message = (error as Error).message
         if (attribute === 'data-state') throw issue('INVALID_STATE', 'validate', message, {
           ...where, hint: 'Use a JSON object with string, boolean or number values, for example data-state=\'{"count":0}\'.',
@@ -720,15 +825,21 @@ export function validate(html: string, file: string, page?: { template: Template
         if (!local) throw issue('MISSING_STATE', 'validate', message, {
           ...where, hint: `Define data-state on this element or its parent before using ${attribute}.`,
         })
-        const key = attribute === 'data-on-click' ? value.trim().match(/^[\w$]+/)?.[0] : value
-        if (key && !Object.hasOwn(local, key) && error instanceof StateError && error.diagnostic.code === 'UNKNOWN_STATE_KEY') {
+        if (error instanceof StateError && error.diagnostic.code === 'UNKNOWN_STATE_KEY') {
+          const key = attribute === 'data-on-click' ? value.trim().match(/^[\w$]+/)![0]
+            : attribute === 'data-show' ? readCondition(value).key : value
           const candidate = suggest(key, Object.keys(local))
-          const suggestion = candidate && value.replace(key, () => candidate)
+          const suggestion = attribute === 'data-on-click' && candidate ? value.replace(key, () => candidate) : candidate
+          const target = binding?.showKey
           throw issue('UNKNOWN_STATE_KEY', 'validate', message, {
-            ...where, suggestion,
+            ...(target ?? where), suggestion,
+            edit: target && !target.origin && candidate ? { before: key, after: candidate } : undefined,
             hint: suggestion ? `Did you mean "${suggestion}"?` : 'Declare this key in the nearest data-state object.',
           })
         }
+        if (attribute === 'data-show') throw issue('INVALID_SHOW', 'validate', message, {
+          ...where, hint: showHint,
+        })
         if (attribute === 'data-on-click') throw issue('INVALID_ACTION', 'validate', message, {
           ...where, hint: 'Use a supported state update such as count++, count = 0 or open = !open.',
         })
@@ -739,8 +850,18 @@ export function validate(html: string, file: string, page?: { template: Template
           ...where, hint: `Use a state key in ${attribute} on a text-only element such as <span>.`,
         })
       }
-      visit(child, link || tag === 'button' ? tag : interactive, local)
+      visit(child, link || tag === 'button' ? tag : interactive, local, inForm || tag === 'form')
     }
   }
   visit(root)
+  // Patch only the relevant attributes. Serializing the parsed tree would
+  // rewrite author HTML, and tree repair can change the order of nodes.
+  if (!visibility.length) return html
+  let start = 0
+  let result = ''
+  for (const edit of visibility.sort((a, b) => a.start - b.start)) {
+    result += html.slice(start, edit.start) + edit.text
+    start = edit.end
+  }
+  return result + html.slice(start)
 }

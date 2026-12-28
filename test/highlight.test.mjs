@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { tokenize } from '../lib/highlight.js'
+import { highlight } from '../lib/template.js'
 
 function example(language, source) {
   const tokens = tokenize(source, language)
@@ -59,4 +60,46 @@ test('partial examples round-trip, and unknown languages stay plain', () => {
   }
   assert.deepEqual(tokenize(source, 'text'), [{ kind: '', text: source }])
   assert.deepEqual(tokenize('', 'text'), [])
+})
+
+test('data-show preserves the keys, operators, numbers and booleans in Kiem examples', () => {
+  const conditions = [
+    'open', '!   $enabled', 'a>0', 'b >= -2.5e+4', 'c < 1E-2', 'd<=4',
+    'e &lt;= 0.1', 'f &#62; 10', 'g &#x3c; 3', 'h === true', 'i!==false',
+  ]
+  const parts = example('kiem', conditions.map(expression => `<p data-show = " ${expression} " />`).join('\r\n'))
+  assert.deepEqual(parts('binding'), ['open', '$enabled', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'])
+  const operators = ['!', '>', '>=', '<', '<=', '&lt;=', '&#62;', '&#x3c;', '===', '!==']
+  assert.deepEqual(parts('operator'), ['<', '=', '/>', ...operators.flatMap(op => ['<', '=', op, '/>'])])
+  assert.deepEqual(parts('number'), ['0', '-2.5e+4', '1E-2', '4', '0.1', '10', '3'])
+  assert.deepEqual(parts('keyword'), ['true', 'false'])
+})
+
+test('JSON strings in data-show stay opaque and never consume the next HTML attribute', () => {
+  const raw = String.raw`"x > <tag> \"true\" !== {{ skip }}"`
+  const escaped = '&quot;one &lt; 2 &amp; three&quot;'
+  const source = `<Card data-show='label === ${raw}' title="Hi {{ name }}" />
+    <p data-show="status !== ${escaped}" data-show-more="count <= 4"></p>`
+  const parts = example('kiem', source)
+  assert.deepEqual(parts('tag'), ['Card', 'p', 'p'])
+  assert.deepEqual(parts('binding'), ['label', '{{ name }}', 'status'])
+  assert.deepEqual(parts('string'), ["'", raw, "'", '"Hi ', '"', '"', escaped, '"', '"count <= 4"'])
+  assert.deepEqual(parts('number'), [])
+  assert.deepEqual(parts('keyword'), [])
+  for (let i = 0; i < source.length; i++) example('kiem', source.slice(0, i))
+})
+
+test('documentation escapes code tokens without decoding attribute entities twice', () => {
+  const html = highlight(`<p data-show="n &lt;= 0"><b data-show='message === "<i> & </i>"'>`, 'kiem')
+  assert.match(html, /class="tok-operator">&amp;lt;=<\/span>/)
+  assert.ok(html.includes('class="tok-string">&quot;&lt;i&gt; &amp; &lt;/i&gt;&quot;</span>'))
+  assert.doesNotMatch(html, /<i>|<p |<b /)
+})
+
+test('data-show does not mark a second variable or arithmetic as valid bindings', () => {
+  for (const rhs of ['limit', 'limit + 1', 'count()', '1 < 3']) {
+    const parts = example('kiem', `<p data-show="count > ${rhs}">`)
+    assert.deepEqual(parts('binding'), ['count'])
+    assert.deepEqual(parts('number'), [])
+  }
 })

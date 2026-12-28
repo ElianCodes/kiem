@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { marked } from 'marked'
+import { markdown, markdownPage } from './markdown.js'
 import { compile, componentLocation, unknownComponent, type Template } from './template.js'
 import { contextualize, DiagnosticError, DiagnosticGroup, issue } from './diagnostic.js'
 import { readConfig } from './scaffold.js'
@@ -155,8 +155,7 @@ export async function discover(root: string, loadModule: (file: string) => Promi
         if (!config.markdown) throw issue('MARKDOWN_DISABLED', 'config', 'Markdown is disabled. Run "kiem add markdown" first.', {
           file: path, hint: 'Enable Markdown for this project or convert the page to .kiem.',
         })
-        // Markdown is trusted author content. Code fences must not become expressions.
-        input = '<main>' + marked.parse(input, { async: false }).replaceAll('{{', '&#123;&#123;') + '</main>'
+        input = markdownPage(input)
       }
       const template = compile(input, path, { kind: 'page', layouts })
       const modules = ['ts', 'js', 'mjs']
@@ -212,6 +211,16 @@ export async function discover(root: string, loadModule: (file: string) => Promi
       throw issue('INVALID_RENDER_MODE', 'loader', 'render must be "static" or "request"', {
         ...where, hint: 'Remove the render export to use static rendering.',
       })
+    const target = [template, ...Object.values(page.components)].find(t => t.markdown)
+    if (target && (!config.markdown || mode !== 'static')) {
+      const location = { file: target.file, route: pattern, ...target.markdown }
+      if (!config.markdown) throw issue('MARKDOWN_DISABLED', 'config', 'Markdown is disabled. Run "kiem add markdown" first.', {
+        ...location, hint: 'Enable Markdown or use data-text for plain text.',
+      })
+      throw issue('STATIC_MARKDOWN', 'compile', 'data-markdown requires a static page.', {
+        ...location, hint: 'Remove request rendering or use data-text for dynamic text.',
+      })
+    }
     if (mod.load !== undefined && typeof mod.load !== 'function')
       throw issue('INVALID_LOAD', 'loader', 'load must be a function', {
         ...where, hint: 'Export a function such as export function load() { return {} }.',
@@ -260,7 +269,8 @@ export async function discover(root: string, loadModule: (file: string) => Promi
       })
       outputs.set(key, where.file)
     }
-    routes.push({ ...page, methods, tailwind: config.tailwind, mod, mode, paths })
+    routes.push({ ...page, methods, tailwind: config.tailwind, mod, mode, paths,
+      ...(mode === 'static' && config.markdown ? { markdown } : {}) })
   }
   return routes.sort((a, b) => a.pattern.split('[').length - b.pattern.split('[').length)
 }
@@ -277,7 +287,7 @@ export function serverRoutes(root: string, routes: Route[]) {
     const data = action ? { pattern, loader, methods, actionPaths: route.paths } :
       'template' in route ? {
         loader, pattern, methods, template: route.template, components: route.components,
-        clientSources: route.clientSources, tailwind: route.tailwind,
+        clientSources: route.clientSources, clientScript: route.clientScript, tailwind: route.tailwind,
       } : { pattern, loader, methods }
     return `[${JSON.stringify(data)}, ${action ? '{ POST: m' + i + ' }' : 'm' + i}]`
   })

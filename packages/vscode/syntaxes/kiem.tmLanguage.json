@@ -13,7 +13,20 @@
     "L:text.html.kiem meta.attribute string.quoted - meta.binding": {
       "include": "#binding"
     },
-    "L:text.html.kiem meta.attribute.directive string.quoted - (meta.attribute.directive.state, meta.attribute.directive.syntax, meta.binding)": {
+    "L:text.html.kiem meta.attribute.directive.show string.quoted.single.html - meta.binding": {
+      "patterns": [
+        { "match": "\"(?:\\\\[^']|[^'\"\\\\])*\"", "name": "string.quoted.double.kiem" },
+        { "match": "&(?:quot|QUOT|#0*34|#[xX]0*22);[^']*&(?:quot|QUOT|#0*34|#[xX]0*22);", "name": "string.quoted.double.kiem" },
+        { "include": "#condition" }
+      ]
+    },
+    "L:text.html.kiem meta.attribute.directive.show string.quoted.double.html - meta.binding": {
+      "patterns": [
+        { "match": "&(?:quot|QUOT|#0*34|#[xX]0*22);[^\"]*&(?:quot|QUOT|#0*34|#[xX]0*22);", "name": "string.quoted.double.kiem" },
+        { "include": "#condition" }
+      ]
+    },
+    "L:text.html.kiem meta.attribute.directive string.quoted - (meta.attribute.directive.state, meta.attribute.directive.show, meta.attribute.directive.syntax, meta.binding)": {
       "patterns": [
         { "match": "(?<=\\s)of(?=\\s)", "name": "keyword.control.loop.kiem" },
         { "match": "\\+\\+|--|=|!", "name": "keyword.operator.kiem" },
@@ -49,13 +62,27 @@
     },
     "directive": {
       "name": "meta.attribute.directive.$1.kiem",
-      "begin": "data-(each|if|text|bind-[a-zA-Z_][\\w:.-]*|state|value|show|model|on-click|syntax)(?=\\s|=|/?>|$)",
+      "begin": "data-(each|if|text|markdown|bind-[a-zA-Z_][\\w:.-]*|state|value|show|model|on-click|syntax)(?=\\s|=|/?>|$)",
       "beginCaptures": {
         "0": { "name": "entity.other.attribute-name.directive.kiem" }
       },
       "end": "(?=\\s*[^=\\s])",
       "patterns": [
         { "include": "text.html.basic#attribute-interior" }
+      ]
+    },
+    "condition": {
+      "patterns": [
+        {
+          "match": "(?:(?<=[\"'])|^)\\s*(?:(!)\\s*)?([a-zA-Z_$][a-zA-Z0-9_$]*)",
+          "captures": {
+            "1": { "name": "keyword.operator.kiem" },
+            "2": { "name": "variable.other.readwrite.kiem" }
+          }
+        },
+        { "match": "===|!==|(?:[<>]|&(?:[lg]t|[LG]T|#0*6[02]|#[xX]0*3[cCeE]);)=?", "name": "keyword.operator.kiem" },
+        { "match": "\\b(?:true|false)\\b", "name": "constant.language.boolean.kiem" },
+        { "match": "-?\\b(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?(?:[eE][+-]?[0-9]+)?\\b", "name": "constant.numeric.kiem" }
       ]
     },
     "binding": {

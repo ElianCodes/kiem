@@ -195,7 +195,7 @@ export function activate(context) {
           return result
         })
       },
-    }, '<', '/', '-', '{', '.', '"', "'"),
+    }, '<', '/', '-', '{', '.', '"', "'", '!', '>', '=', ' '),
     languages.registerCodeActionsProvider(selector, {
       async provideCodeActions(doc, selection, context, token) {
         const actions = await server.query(doc, 'codeAction', {

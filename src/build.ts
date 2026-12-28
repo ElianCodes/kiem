@@ -9,7 +9,9 @@ import { contextualize, issue } from './diagnostic.js'
 import { fixLoaderStack } from './reporter.js'
 import { traceLinks, type LocalLink } from './links.js'
 import { discover, files, serverRoutes, type Route } from './project.js'
-import { match, renderPage } from './route.js'
+import { match, needsClient, renderPage } from './route.js'
+import { clientFeatures, type ClientFeature } from './client.js'
+import { possibleFeatures } from './template.js'
 import { readConfig, readSite } from './scaffold.js'
 import { createApp, serve, type Handler } from './http.js'
 
@@ -24,6 +26,7 @@ export interface Report {
   components: string[]
   clientSources: string[]
   clientPaths?: string[][]
+  clientFeatures?: ClientFeature[]
   scripts: Resource[]
   stylesheets: Resource[]
   jsBytes: number
@@ -43,10 +46,11 @@ const viteOptions = (root: string): InlineConfig => ({
   logLevel: 'silent',
 })
 
-// Bundle the framework once per build. No client entry is created for a static-only site.
-async function bundleClient(root: string) {
+// Let Rolldown and Oxc remove disabled branches, their helpers and selectors.
+export async function bundleClient(root: string, features: Set<ClientFeature> = new Set(clientFeatures)) {
   const result = await build({
     ...viteOptions(root),
+    define: Object.fromEntries(clientFeatures.map(name => ['import.meta.kiem_' + name, String(features.has(name))])),
     build: {
       write: false,
       minify: 'oxc',
@@ -69,14 +73,14 @@ async function bundleClient(root: string) {
 }
 
 // Include only request loaders in the Node artifact. Build-time data never crosses the boundary.
-async function bundleServer(root: string, routes: Route[], files: string[], script: string) {
+async function bundleServer(root: string, routes: Route[], files: string[]) {
   const entry = 'virtual:kiem-server'
   const { imports, entries } = serverRoutes(root, routes)
   const source = `
     import { requestHandler } from ${JSON.stringify(here('route.js'))}
     export { createApp, serve } from ${JSON.stringify(here('http.js'))}
     ${imports}
-    export const handler = requestHandler([${entries}], ${JSON.stringify(files)}, ${JSON.stringify(script)}, ${JSON.stringify(readSite(root))})
+    export const handler = requestHandler([${entries}], ${JSON.stringify(files)}, ${JSON.stringify(readSite(root))})
   `
   const result = await build({
     ...viteOptions(root),
@@ -229,12 +233,20 @@ async function prepare(root: string, links = false) {
         })
       }
     }
-    const client = routes.some((route) => 'template' in route && route.clientSources.length) ? await bundleClient(root) : undefined
-    const script = client?.path ?? ''
-    if (client) assets.set(script, client.bytes)
+    // Cache per build. Paths with the same capabilities share one immutable
+    // asset, independent of template identity or the order of the bindings.
+    const clients = new Map<string, string>()
+    async function clientFor(features: Set<ClientFeature>) {
+      const key = [...features].sort().join(',')
+      const cached = clients.get(key)
+      if (cached) return cached
+      const { path, bytes } = await bundleClient(root, features)
+      assets.set(path, bytes)
+      clients.set(key, path)
+      return path
+    }
     const reports: Report[] = []
     const requests: Route[] = []
-    let needsClient = false
     for (const route of routes) {
       if (route.mode === 'request' || route.methods) requests.push(route)
       if (!('template' in route)) {
@@ -256,16 +268,18 @@ async function prepare(root: string, links = false) {
         }
         if (route.mode === 'request') {
           // No fake request at build time. Report the possible client code for this template.
-          const active = route.clientSources.length > 0
-          needsClient ||= active
+          const features = possibleFeatures([route.template, ...Object.values(route.components)])
+          const script = needsClient(features) ? await clientFor(features) : undefined
+          route.clientScript = script
           const custom = [route.template, ...Object.values(route.components)].some((t) =>
             /<script\b|\son[a-z]+\s*=|javascript:/i.test(readFileSync(join(root, t.file), 'utf8')),
           )
-          const jsBytes = active ? client!.bytes.length : 0
+          const jsBytes = script ? assets.get(script)!.byteLength : 0
           const sheet = assets.get(tailwindPath)
           reports.push({
             ...meta,
-            scripts: active ? [{ source: script, bytes: jsBytes }] : [],
+            ...(script && { clientFeatures: [...features].sort() }),
+            scripts: script ? [{ source: script, bytes: jsBytes }] : [],
             stylesheets: sheet ? [{ source: tailwindPath, bytes: sheet.byteLength }] : [],
             jsBytes,
             unmeasuredScripts: custom,
@@ -273,7 +287,11 @@ async function prepare(root: string, links = false) {
           continue
         }
         const trace = new Map<string, string[]>()
-        const html = await renderPage(route, route.mod, match(route.pattern, path)!, script, undefined, trace)
+        let selected: ClientFeature[] | undefined
+        const html = await renderPage(route, route.mod, match(route.pattern, path)!, features => {
+          selected = [...features].sort()
+          return clientFor(features)
+        }, undefined, trace)
         if (typeof html !== 'string') throw new Error(`${route.loader}: static pages must render HTML`)
         const target = path === '/' ? '/index.html' : path === '/404' ? '/404.html' : path + '/index.html'
         if (assets.has(target)) throw issue('ASSET_CONFLICT', 'build', `Public file conflicts with route: ${target}`, {
@@ -281,12 +299,13 @@ async function prepare(root: string, links = false) {
           hint: 'Rename either the page or the public file so they have different output paths.',
         })
         assets.set(target, Buffer.from(html))
-        const active = !!script && html.includes(script)
-        needsClient ||= active
+        // A trusted Markdown fragment can supply all bindings from its loader.
+        if (selected && !trace.size && route.loader) trace.set(route.loader, [meta.file, route.loader])
         reports.push({
           ...meta,
-          clientSources: active ? [...trace.keys()] : [],
-          clientPaths: active ? [...trace.values()] : [],
+          ...(selected && { clientFeatures: selected }),
+          clientSources: selected ? [...trace.keys()] : [],
+          clientPaths: selected ? [...trace.values()] : [],
           ...resources(html, path, assets),
         })
       }
@@ -307,9 +326,8 @@ async function prepare(root: string, links = false) {
       if (!assets.has('/robots.txt') && assets.has('/sitemap.xml'))
         assets.set('/robots.txt', Buffer.from(`User-agent: *\nAllow: /\nSitemap: ${site}/sitemap.xml\n`))
     }
-    if (!needsClient) assets.delete(script)
     if (links) traceLinks(reports, assets, site)
-    return { reports, assets, requests, script, config }
+    return { reports, assets, requests, config }
   } catch (error) {
     fixLoaderStack(error, vite)
     throw error
@@ -323,7 +341,7 @@ export async function analyze(root: string, options: { links?: boolean } = {}): 
 }
 
 export async function buildSite(root: string): Promise<Report[]> {
-  const { reports, assets, requests, script, config } = await prepare(root)
+  const { reports, assets, requests, config } = await prepare(root)
   const output = join(root, 'dist')
   const marker = 'kiem-manifest.json'
   const existing = lstatSync(output, { throwIfNoEntry: false })
@@ -336,10 +354,10 @@ export async function buildSite(root: string): Promise<Report[]> {
     })
   const paths = reports.filter((r) => r.mode === 'static').map((r) => r.path)
   const server: Assets =
-    requests.length && config.node ? await bundleServer(root, requests, paths, script) : new Map()
+    requests.length && config.node ? await bundleServer(root, requests, paths) : new Map()
   if (config.cloudflare) {
     const { cloudflare } = await import('./cloudflare.js')
-    for (const [file, bytes] of await cloudflare(root, requests, paths, script)) server.set(file, bytes)
+    for (const [file, bytes] of await cloudflare(root, requests, paths)) server.set(file, bytes)
   }
   const temp = await mkdtemp(join(root, '.kiem-build-'))
   const next = join(temp, 'new')

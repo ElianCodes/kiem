@@ -24,18 +24,19 @@ function fixture(t) {
   const dir = mkdtempSync(join(tmpdir(), 'kiem-version-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const badges = ['starter/src/pages/index.kiem', 'starter/src/pages/guide.kiem', 'site/src/components/SiteHeader.kiem']
-  const guides = ['README.md', 'packages/create-kiem/README.md', 'starter/src/components/Guide.kiem',
-    'site/src/pages/index.kiem', 'site/src/shared/reference.ts']
-  for (const file of ['package.json', 'packages/create-kiem/package.json', 'package-lock.json', ...badges, ...guides]) {
+  const guides = ['README.md', 'packages/create-kiem/README.md', 'starter/src/content/guide.md',
+    'site/src/pages/index.kiem', 'site/src/content/docs/getting-started.md', 'site/src/content/docs/cli.md']
+  const lookups = ['site/src/content/docs/runtimes.md', 'site/src/content/docs/troubleshooting.md']
+  for (const file of ['package.json', 'packages/create-kiem/package.json', 'package-lock.json', ...badges, ...guides, ...lookups]) {
     mkdirSync(dirname(join(dir, file)), { recursive: true })
     copyFileSync(new URL('../' + file, import.meta.url), join(dir, file))
   }
   const read = path => readFileSync(join(dir, path), 'utf8')
-  return { dir, read, json: path => JSON.parse(read(path)), badges, guides }
+  return { dir, read, json: path => JSON.parse(read(path)), badges, guides, lookups }
 }
 
 test('the release PR updates both manifests, the lock, badges and all installation examples together', t => {
-  const { dir, read, json, badges, guides } = fixture(t)
+  const { dir, read, json, badges, guides, lookups } = fixture(t)
   let previous = json('package.json').version
   for (const bump of ['alpha', 'stable', 'alpha']) {
     const { version, tag } = versionFiles(dir, bump)
@@ -52,6 +53,10 @@ test('the release PR updates both manifests, the lock, badges and all installati
     for (const path of badges) assert.ok(read(path).includes('>' + version + '</span>'))
     for (const path of guides) {
       assert.ok(read(path).includes('npm create kiem my-site'), path)
+      assert.ok(!read(path).includes('kiem@' + (tag === 'latest' ? 'alpha' : 'latest')))
+    }
+    for (const path of lookups) {
+      assert.ok(read(path).includes('create-kiem@' + tag), path)
       assert.ok(!read(path).includes('kiem@' + (tag === 'latest' ? 'alpha' : 'latest')))
     }
     for (const path of ['README.md', 'packages/create-kiem/README.md'])

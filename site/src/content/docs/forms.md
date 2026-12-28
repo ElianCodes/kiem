@@ -104,11 +104,16 @@ This example sends six strings. The HTML names `first-name` and `last-name` map 
 </form>
 <script type="module">
   const form = document.getElementById('contact')
-  const fields = form.querySelector('fieldset')
+  const send = form.querySelector('button')
+  const fields = form.querySelectorAll('input, textarea')
+  function pending(busy) {
+    send.setAttribute('aria-disabled', String(busy))
+    for (const field of fields) field.readOnly = busy
+  }
   const status = form.querySelector('[role=status]')
   form.addEventListener('submit', async event => {
     event.preventDefault()
-    if (fields.disabled) return
+    if (send.getAttribute('aria-disabled') === 'true') return
     const data = new FormData(form)
     const body = {
       firstName: data.get('first-name'),
@@ -118,7 +123,7 @@ This example sends six strings. The HTML names `first-name` and `last-name` map 
       subject: data.get('subject'),
       message: data.get('message')
     }
-    fields.disabled = true
+    pending(true)
     status.textContent = 'Sending…'
     try {
       const response = await fetch('/api/contact/', {
@@ -132,11 +137,11 @@ This example sends six strings. The HTML names `first-name` and `last-name` map 
     } catch {
       status.textContent = 'Could not confirm delivery. Check your details or contact us by email.'
     } finally {
-      fields.disabled = false
+      pending(false)
     }
   })
   form.hidden = false
 </script>
 ```
 
-Test against a local mock. Inspect the JSON and its content type. Return HTTP 422 and check that all fields stay filled and editable. Retry with 204 and check that the form clears. This service treats any 2xx response as success. Adjust that check if your API signals errors in the response body.
+Test against a local mock. Inspect the JSON and its content type. Submit with the keyboard. Return HTTP 422 and check that focus stays on the submitter and all fields stay filled and editable. Read-only text fields preserve focus during submission. The event handler must block duplicate submissions because aria-disabled alone does not. Retry with 204 and check that the form clears. This service treats any 2xx response as success. Adjust that check if your API signals errors in the response body.

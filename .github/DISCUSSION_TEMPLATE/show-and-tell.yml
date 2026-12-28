@@ -1,0 +1,18 @@
+body:
+  - type: textarea
+    id: project
+    attributes:
+      label: What did you build with Kiem?
+      description: Tell us who it helps and how you used Kiem. A screenshot or a short clip is welcome.
+    validations:
+      required: true
+  - type: input
+    id: demo
+    attributes:
+      label: Where can people try it?
+      description: Share a public demo, repository or playground link if you have one. Anyone with a playground link can read its contents.
+  - type: textarea
+    id: takeaway
+    attributes:
+      label: What did you learn?
+      description: Share a trick, a surprise or something you would like feedback on.

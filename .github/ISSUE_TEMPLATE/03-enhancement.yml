@@ -1,0 +1,28 @@
+name: Feature request
+description: Propose a specific improvement with a concrete example and a way to test it.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Still weighing different approaches? [Start in Ideas](https://github.com/Kiemlabs/kiem/discussions/new?category=ideas).
+        For a focused change, [check existing requests](https://github.com/Kiemlabs/kiem/issues?q=is%3Aissue+label%3Aenhancement) and link any earlier discussion below.
+  - type: textarea
+    id: use-case
+    attributes:
+      label: What are you trying to do?
+      description: Describe a real Kiem project or workflow and where it gets difficult.
+    validations:
+      required: true
+  - type: textarea
+    id: change
+    attributes:
+      label: What should change?
+      description: Show a small template, a CLI command or an example of the desired output. How would you check that it works?
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Alternatives and related discussions
+      description: Share a workaround, a trade-off or a link. Mention any impact on existing projects or browser JavaScript.

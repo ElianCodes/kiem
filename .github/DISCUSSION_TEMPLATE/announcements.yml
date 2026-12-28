@@ -1,0 +1,18 @@
+body:
+  - type: textarea
+    id: news
+    attributes:
+      label: What changed?
+      description: Lead with the change and who it affects. For a release, include the version and release notes.
+    validations:
+      required: true
+  - type: textarea
+    id: next
+    attributes:
+      label: What should Kiem users do?
+      description: Include an upgrade command, migration example or compatibility note if needed.
+  - type: textarea
+    id: feedback
+    attributes:
+      label: Where can people learn more or leave feedback?
+      description: Link the relevant docs, example or discussion.

@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Ask a question
+    url: https://github.com/Kiemlabs/kiem/discussions/new?category=q-a
+    about: Get help with your Kiem project and mark the answer that worked.
+  - name: Discuss an idea
+    url: https://github.com/Kiemlabs/kiem/discussions/new?category=ideas
+    about: Explore a new feature or compare approaches with the community.
+  - name: Show what you built
+    url: https://github.com/Kiemlabs/kiem/discussions/new?category=show-and-tell
+    about: Share a Kiem project, component or experiment and invite feedback.

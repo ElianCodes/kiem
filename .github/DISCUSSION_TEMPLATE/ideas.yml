@@ -1,0 +1,23 @@
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this space to compare approaches. A small example is a good starting point.
+        Already have a specific, testable improvement? [Open a feature request](https://github.com/Kiemlabs/kiem/issues/new?template=03-enhancement.yml).
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would you like to make easier in Kiem?
+      description: Walk us through a moment where the current workflow gets in the way.
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: What could that look like?
+      description: Sketch the HTML, command or output you have in mind. Rough examples are welcome.
+  - type: textarea
+    id: tradeoffs
+    attributes:
+      label: What should we consider?
+      description: Share alternatives, open questions or likely effects on existing templates and JavaScript size.

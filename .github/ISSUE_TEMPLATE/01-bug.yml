@@ -1,0 +1,61 @@
+name: Bug report
+description: Report a reproducible problem in Kiem, its tools or the playground.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        [Search existing reports](https://github.com/Kiemlabs/kiem/issues?q=is%3Aissue) first. If you need help using Kiem, [ask in Q&A](https://github.com/Kiemlabs/kiem/discussions/new?category=q-a).
+        This report is public. Remove secrets and private data from logs and links. Keep suspected vulnerabilities out of public issues.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where did you see the problem?
+      options:
+        - Templates and compiler
+        - Browser runtime and local state
+        - Routes, rendering and builds
+        - CLI and create-kiem
+        - Node, Cloudflare and deployment
+        - Markdown and Tailwind
+        - VS Code and language server
+        - Website and playground
+        - Other or unsure
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Kiem version or commit
+      description: 'Run `npm run --silent kiem -- --version` in a generated project. For the hosted playground, enter “play.kiem.build”.'
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How can we reproduce it?
+      description: 'Include the smallest example and exact steps. A [playground](https://play.kiem.build/) link, an inline snippet or a small public repo all work.'
+      placeholder: |
+        1. Start with the demo template.
+        2. Change this line in Counter.kiem …
+        3. Run this command or click this button …
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened instead?
+      description: Include the exact error code, unexpected output or a screenshot if useful.
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment and diagnostics
+      description: 'Include the relevant OS, runtime, browser or editor version. For build issues, paste a redacted excerpt from `npm run --silent kiem -- check --json`. For unexpected JavaScript, include `npm run kiem -- why / --js` for the affected route.'

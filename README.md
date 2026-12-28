@@ -256,6 +256,12 @@ TypeScript integrations can import `Diagnostic` and `DiagnosticReport` from `kie
 
 Source positions use one-based lines and UTF-16 columns with an exclusive end. If `origin` is `source` and an `edit` is present, verify the current range matches `edit.before` before replacing it with `edit.after`. Recheck after each change. For `generated` output, fix the source and rebuild. In development, request `Accept: application/json` to inspect a failing route. See [Diagnostics](https://kiem.build/docs/diagnostics/) for a worked example.
 
+## Community
+
+- [Ask a question](https://github.com/Kiemlabs/kiem/discussions/new?category=q-a) about a project or share a small [playground](https://play.kiem.build/) example.
+- [Discuss an idea](https://github.com/Kiemlabs/kiem/discussions/new?category=ideas) or [show what you built](https://github.com/Kiemlabs/kiem/discussions/new?category=show-and-tell).
+- [Search issues](https://github.com/Kiemlabs/kiem/issues?q=is%3Aissue) or [open a report](https://github.com/Kiemlabs/kiem/issues/new/choose) for a bug, a documentation problem or a specific feature request.
+
 ## Run from a source checkout
 
 To try the latest generator before its npm release, start at the repository root. The [local generator](packages/create-kiem/README.md) links your project to that checkout with a relative `file:` dependency. Keep the two directories together.

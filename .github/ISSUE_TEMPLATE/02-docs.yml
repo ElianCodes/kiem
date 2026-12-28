@@ -1,0 +1,24 @@
+name: Documentation issue
+description: Flag an unclear step, a broken link, a missing topic or an example that fails.
+labels: [documentation]
+body:
+  - type: input
+    id: source
+    attributes:
+      label: Where did you get stuck?
+      description: Paste a URL, a heading, a file path or the topic you searched for.
+      placeholder: https://kiem.build/docs/state/#visibility
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is missing or confusing?
+      description: If an example failed, share the command, Kiem version and actual result. Remove private details.
+    validations:
+      required: true
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: What would have helped?
+      description: A sentence, a small example or a link to a related page is enough.

@@ -1,0 +1,26 @@
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Try the [guide](https://kiem.build/guide/) or [troubleshooting](https://kiem.build/docs/troubleshooting/) first. Found a reproducible bug? [Report it here](https://github.com/Kiemlabs/kiem/issues/new?template=01-bug.yml).
+        This discussion is public. Remove secrets and private information from snippets, logs and playground links.
+  - type: textarea
+    id: question
+    attributes:
+      label: What are you trying to do?
+      description: Explain what you expected and where you got stuck.
+    validations:
+      required: true
+  - type: textarea
+    id: attempt
+    attributes:
+      label: What have you tried?
+      description: 'A few lines of code, a command or a [playground link](https://play.kiem.build/) can help someone reproduce your setup.'
+  - type: input
+    id: setup
+    attributes:
+      label: Which version and environment are you using?
+      description: 'For a generated project, run `npm run --silent kiem -- --version`. Include the browser, runtime or deployment target if relevant.'
+  - type: markdown
+    attributes:
+      value: When a reply solves the problem, mark it as the answer so the next person can find it.

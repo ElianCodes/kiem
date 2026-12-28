@@ -84,8 +84,7 @@ export function documentFor(page: Page, data: Data, script: string, trace?: Clie
     const end = html.toLowerCase().lastIndexOf('</body>')
     html = end < 0 ? html + tag : html.slice(0, end) + tag + html.slice(end)
   }
-  validate(html, page.template.file, page)
-  return html
+  return validate(html, page.template.file, page)
 }
 
 export async function renderPage(

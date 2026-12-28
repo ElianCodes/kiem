@@ -24,6 +24,8 @@ Check spelling and scope. Loaders return objects. Loops introduce a local item. 
 
 > A missing intermediate object still fails. Check it on a parent element first.
 
+For [visibility conditions](/docs/state/#visibility), `UNKNOWN_STATE_KEY` means the name on the left is missing from the closest `data-state`. Check spelling and nested scopes. For `INVALID_SHOW`, use one comparison with a literal of the same type. If `drops` is a number, write `data-show="drops < 0"`. Comparing it to the string `"0"` or a second key fails.
+
 ## [Missing route or duplicate output](#paths)
 
 Match each bracketed filename with a paths() key. Values must be strings. Check for another file that maps to the same URL, such as /notes.kiem and /notes/index.kiem.

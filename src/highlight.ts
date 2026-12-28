@@ -5,6 +5,39 @@ type Kind = '' | 'comment' | 'keyword' | 'tag' | 'attr' | 'string' | 'number' | 
 type Token = { kind: Kind; text: string }
 type Emit = (kind: Kind, text: string) => void
 
+// Keep the HTML spelling of operators such as &lt;=. A string on the right
+// is one opaque JSON literal, even if it contains markup or {{ braces }}.
+const showPattern = /^(\s*)(?:(!)(\s*))?([a-zA-Z_$][\w$]*)(\s*)(?:(===|!==|(?:[<>]|&(?:[lg]t|[LG]T|#0*6[02]|#[xX]0*3[cCeE]);)=?)(\s*)([\s\S]*))?$/
+const numberLiteral = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/
+
+function condition(text: string, emit: Emit) {
+  const quote = /^['"]/.test(text) ? text[0] : ''
+  const end = quote && text.length > 1 && text.endsWith(quote) ? quote : ''
+  const match = showPattern.exec(text.slice(quote.length, text.length - end.length))
+  if (!match) return false
+  const [, leading, negate, space, key, before, op, after, rhs] = match
+  emit('string', quote)
+  emit('', leading)
+  if (negate) {
+    emit('operator', negate)
+    emit('', space)
+  }
+  emit('binding', key)
+  emit('', before)
+  if (op) {
+    emit('operator', op)
+    emit('', after)
+    const value = rhs.trimEnd()
+    const kind = numberLiteral.test(value) ? 'number'
+      : /^(true|false)$/.test(value) ? 'keyword'
+      : /^["&]/.test(value) ? 'string' : ''
+    emit(kind, value)
+    emit('', rhs.slice(value.length))
+  }
+  emit('string', end)
+  return true
+}
+
 function markup(source: string, emit: Emit) {
   // Sticky expressions allow a different grammar inside tags. Both include a
   // fallback so partial examples (even a lone '<') can never stall the scanner.
@@ -12,6 +45,7 @@ function markup(source: string, emit: Emit) {
   const tag = /\s+|\/?>|=|"[^"]*"?|'[^']*'?|\{\{[^{}]*\}\}|[^\s"'=<>/]+|./y
   let inside = false
   let value = false
+  let attribute = ''
   for (let i = 0; i < source.length;) {
     const pattern = inside ? tag : content
     pattern.lastIndex = i
@@ -29,15 +63,22 @@ function markup(source: string, emit: Emit) {
     } else if (text === '>' || text === '/>') {
       emit('operator', text)
       inside = value = false
+      attribute = ''
     } else if (text === '=') {
       emit('operator', text)
       value = true
     } else if (/^\s/.test(text)) emit('', text)
     else if (value) {
-      for (const part of text.split(/(\{\{[^{}]*\}\})/))
-        emit(part.startsWith('{{') && part.endsWith('}}') ? 'binding' : 'string', part)
+      if (attribute !== 'data-show' || !condition(text, emit)) {
+        for (const part of text.split(/(\{\{[^{}]*\}\})/))
+          emit(part.startsWith('{{') && part.endsWith('}}') ? 'binding' : 'string', part)
+      }
       value = false
-    } else emit('attr', text)
+      attribute = ''
+    } else {
+      attribute = text
+      emit('attr', text)
+    }
   }
 }
 

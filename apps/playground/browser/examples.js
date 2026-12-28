@@ -30,9 +30,17 @@ const counter = {
   <div class="sprout" aria-hidden="true"></div>
   <small>KIEM / 01</small>
   <h1>{{ title }}</h1>
-  <p>Water drops · <output data-value="drops">0</output></p>
-  <button data-on-click="drops++">Add water</button>
-  <button data-on-click="drops = 0">Reset</button>
+  <p>Water balance · <output data-value="drops">0</output></p>
+  <div role="status">
+    <p data-show="drops < 0">Too dry. Add water.</p>
+    <p data-show="drops === 0">Just enough water.</p>
+    <p data-show="drops > 0">Too wet. Drain a drop.</p>
+  </div>
+  <div class="controls">
+    <button data-on-click="drops++">Add water</button>
+    <button data-on-click="drops--">Drain</button>
+    <button data-on-click="drops = 0">Reset</button>
+  </div>
 </main>`,
   data: '{\n  "title": "Grow a little basil."\n}',
   css: sheet + `
@@ -63,6 +71,10 @@ main {
 }
 h1 { margin-top: 8px }
 output { color: #143d30; font-weight: bold }
+main > p { margin-bottom: 0 }
+[role="status"] p { margin-top: 4px; color: #285d3a }
+.controls { display: flex; flex-wrap: wrap; gap: 8px }
+button { padding: 10px 12px }
 button + button { color: #143d30; background: #e9f1e4 }
 button + button:hover { background: #daeace }`,
 }

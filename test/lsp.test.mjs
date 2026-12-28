@@ -180,6 +180,48 @@ export function load() {
   assert.equal(warning.code, 'MISSING_ALT')
   assert.equal(warning.severity, 2)
   assert.equal(warning.data.severity, 'warning')
+  for (const trigger of ['!', '>', '=', ' '])
+    assert.ok(init.capabilities.completionProvider.triggerCharacters.includes(trigger))
+  const outer = '<div data-state=\'{"drops":0,"open":true}\'>'
+  const inner = '  🌿<section data-state=\'{"drops":2,"local":false}\'>'
+  const paragraph = '    <p data-show="drpos>=2">{{ message }}</p>'
+  const template = body => [outer, inner, body, '  </section>', '</div>'].join('\r\n')
+  const point = character => ({ line: 2, character })
+  const feature = (method, at) => call('textDocument/' + method, { textDocument, position: point(at) })
+  change(8, template(paragraph))
+  const [typo] = await diagnostics()
+  const key = paragraph.indexOf('drpos')
+  const keyRange = { start: point(key), end: point(key + 5) }
+  assert.equal(typo.code, 'UNKNOWN_STATE_KEY')
+  assert.deepEqual(typo.range, keyRange)
+  const actions = { textDocument, range: typo.range, context: { diagnostics: [typo] } }
+  const [correction] = await call('textDocument/codeAction', actions)
+  assert.deepEqual(correction.edit.changes[uri], [{ range: keyRange, newText: 'drops' }])
+  change(9, template(paragraph.replace('drpos', 'drops')))
+  assert.deepEqual(await diagnostics(), [])
+  assert.deepEqual(await call('textDocument/codeAction', actions), [])
+  const local = await feature('definition', key + 2)
+  const at = inner.indexOf('drops')
+  assert.equal(local.uri, uri)
+  assert.deepEqual(local.range, { start: { line: 1, character: at }, end: { line: 1, character: at + 5 } })
+  const stateTip = await feature('hover', key + 2)
+  assert.deepEqual(stateTip.range, keyRange)
+  assert.match(stateTip.contents.value, /data-state.*number.*>=/)
+  assert.ok(stateTip.contents.value.includes(uri + '#L2,' + (at + 1)))
+  assert.equal(await feature('definition', key + 7), null)
+  const comparison = await feature('completion', key + 6)
+  assert.deepEqual(comparison.map(item => item.label), ['>', '>='])
+  assert.deepEqual(comparison[0].textEdit, {
+    range: { start: point(key + 5), end: point(key + 7) }, newText: '>',
+  })
+  const negative = '    <p data-show="!local">Local</p>'
+  change(10, template(negative))
+  assert.deepEqual(await diagnostics(), [])
+  const before = negative.indexOf('local')
+  const keys = await feature('completion', before)
+  assert.deepEqual(keys.map(item => item.label), ['drops', 'local'])
+  assert.deepEqual(keys[0].textEdit.range, { start: point(before), end: point(before + 5) })
+  assert.equal((await feature('definition', before + 1)).range.start.character, inner.indexOf('local'))
   notify('textDocument/didClose', { textDocument })
   assert.deepEqual(await diagnostics(), [])
   assert.equal(existsSync(sentinel), false)

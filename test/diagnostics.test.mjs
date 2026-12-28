@@ -123,3 +123,27 @@ test('constraint failures preserve the command summary and identify generated HT
   assert.ok(link.line > 0)
   assert.doesNotMatch(JSON.stringify(report), /private-value/)
 })
+
+test('show diagnostics isolate the state key, preserve entities and guard generated edits', t => {
+  const { write, json, check } = project(t)
+  const source = `<main data-state='{"drops":0}'>\r\n🌱 <p data-show=" drpos &lt; 0">Empty</p></main>`
+  write(page, source)
+  const [d] = json(1).diagnostics
+  assert.equal(d.code, 'UNKNOWN_STATE_KEY')
+  assert.equal(d.origin, 'source')
+  assert.equal(d.line, 2)
+  assert.equal(source.split('\r\n')[1].slice(d.column - 1, d.endColumn - 1), 'drpos')
+  assert.equal(d.suggestion, 'drops')
+  assert.deepEqual(d.edit, { before: 'drpos', after: 'drops' })
+  assert.match(check(1).stderr, /Did you mean "drops"/)
+  write(page, source.replace(d.edit.before, d.edit.after))
+  assert.deepEqual(json(0).diagnostics, [])
+  write(page, source.replace('drpos', 'drp&#111;s'))
+  assert.equal(json(1).diagnostics[0].edit, undefined)
+  write(page, source.replace('drpos &lt; 0', 'drops === false'))
+  const [bad] = json(1).diagnostics
+  assert.equal(bad.code, 'INVALID_SHOW')
+  assert.equal(bad.phase, 'validate')
+  assert.match(bad.message, /number.*drops.*boolean/)
+  assert.match(bad.hint, /drops < 0/)
+})

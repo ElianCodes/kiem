@@ -70,3 +70,28 @@ test('snippet defaults and linked tab stops produce working Kiem templates', () 
   assert.deepEqual(Card.slots, ['heading'])
   assert.deepEqual(page('kiem-tag').components, ['Card'])
 })
+
+test('VS Code scopes data-show keys, operators and JSON literals separately from other directives', () => {
+  const { repository, injections } = read('syntaxes/kiem.tmLanguage.json')
+  const patterns = repository.condition.patterns
+  const key = new RegExp(patterns.find(pattern => pattern.captures).match)
+  assert.deepEqual(key.exec('" ! $open"').slice(1), ['!', '$open'])
+  assert.deepEqual(key.exec("'count >= 0'").slice(1), [undefined, 'count'])
+  const expression = name => new RegExp(patterns.find(pattern => pattern.name === name).match)
+  const operator = expression('keyword.operator.kiem')
+  for (const op of ['<', '<=', '>', '>=', '===', '!==', '&lt;', '&gt;=', '&#60;', '&#x3e;='])
+    assert.equal(operator.exec('count ' + op + ' 1')[0], op)
+  assert.doesNotMatch('count == 1', operator)
+  assert.equal(expression('constant.numeric.kiem').exec('count >= -4.25e+2')[0], '-4.25e+2')
+  assert.equal(expression('constant.language.boolean.kiem').exec('open === false')[0], 'false')
+  for (const [quote, literal] of [
+    ['single', String.raw`"x <true> \"inner\" > 3"`],
+    ['double', '&quot;test &amp; x > 3&quot;'],
+  ]) {
+    const selector = Object.keys(injections).find(key => key.includes('directive.show string.quoted.' + quote))
+    const { patterns } = injections[selector]
+    assert.ok(patterns.some(pattern => pattern.include === '#condition'))
+    const string = new RegExp(patterns.find(p => p.name === 'string.quoted.double.kiem').match)
+    assert.equal(string.exec('message !== ' + literal)[0], literal)
+  }
+})

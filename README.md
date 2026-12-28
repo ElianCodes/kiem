@@ -111,7 +111,9 @@ This is the complete [counter](starter/src/components/Counter.kiem). Each instan
 </div>
 ```
 
-Use flat JSON state. `data-value` updates text and `data-show` toggles visibility. Click actions support numeric steps, boolean inversion and assigning a JSON literal of the same type. Kiem parses these operations without evaluating JavaScript strings.
+Use flat JSON state. `data-value` updates text. Put `<p data-show="count >= 3">Leave time for questions.</p>` inside the counter to show a reminder at three. Kiem sets the initial visibility in HTML and updates it on each click. [Visibility conditions](https://kiem.build/docs/state/#visibility) accept a key, its negation or one comparison with a literal.
+
+Click actions support numeric steps, boolean inversion and assigning a JSON literal of the same type. Kiem parses these operations without evaluating JavaScript strings.
 
 For two-way input, bind `data-model` to a key of the matching type. See the [interactive workshop pass](site/src/components/GuestPass.kiem) for a complete example.
 

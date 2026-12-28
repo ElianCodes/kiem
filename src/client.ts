@@ -18,8 +18,13 @@ function readJSON(source: string, attribute: string): unknown {
   try {
     return JSON.parse(source)
   } catch {
-    throw new StateError(attribute === 'data-state' ? 'INVALID_STATE' : 'INVALID_ACTION', `Invalid JSON in ${attribute}`)
+    const code = attribute === 'data-state' ? 'INVALID_STATE' : attribute === 'data-show' ? 'INVALID_SHOW' : 'INVALID_ACTION'
+    throw new StateError(code, `Invalid JSON in ${attribute}`)
   }
+}
+
+function scalar(value: unknown): value is State[string] {
+  return typeof value === 'string' || typeof value === 'boolean' || Number.isFinite(value)
 }
 
 export function parseState(json: string): State {
@@ -31,7 +36,7 @@ export function parseState(json: string): State {
     if (!/^[a-zA-Z_$][\w$]*$/.test(key) || ['__proto__', 'prototype', 'constructor'].includes(key)) {
       throw new StateError('INVALID_STATE', `Invalid data-state key "${key}"`)
     }
-    if (typeof initial !== 'string' && typeof initial !== 'boolean' && !Number.isFinite(initial)) {
+    if (!scalar(initial)) {
       throw new StateError('INVALID_STATE', `Expected a string, boolean or number for data-state key "${key}"`)
     }
   }
@@ -40,6 +45,39 @@ export function parseState(json: string): State {
 
 export function assertKey(state: State, key: string): void {
   if (!Object.hasOwn(state, key)) throw new StateError('UNKNOWN_STATE_KEY', `Unknown data-state key "${key}"`)
+}
+
+// Check literal syntax even in templates whose state is supplied by a parent
+// or a request. Only the right operand is JSON. Never evaluate template code.
+export function readCondition(source: string) {
+  const match = /^(!?)\s*([a-zA-Z_$][\w$]*)(?:\s*(===|!==|<=?|>=?)\s*([\s\S]*))?$/.exec(source.trim())
+  if (!match || (match[1] && match[3]))
+    throw new StateError('INVALID_SHOW', 'Expected a key, !key or a single comparison in data-show')
+  const [, negate, key, op, rhs] = match
+  if (!op) return { key, op: negate }
+  const value = readJSON(rhs, 'data-show')
+  if (!scalar(value))
+    throw new StateError('INVALID_SHOW', 'Expected a string, boolean or finite number')
+  if (op !== '===' && op !== '!==' && typeof value !== 'number')
+    throw new StateError('INVALID_SHOW', 'Expected a number after ' + op)
+  return { key, op, value }
+}
+
+// Bind once per element. Read the current value on every update.
+export function parseShow(state: State, source: string): () => boolean {
+  const { key, op, value } = readCondition(source)
+  assertKey(state, key)
+  if (!op) return () => !!state[key]
+  if (op === '!') return () => !state[key]
+  if (typeof value !== typeof state[key])
+    throw new StateError('INVALID_SHOW', `Cannot compare ${typeof state[key]} "${key}" with ${typeof value}`)
+  if (op === '===') return () => state[key] === value
+  if (op === '!==') return () => state[key] !== value
+  const limit = value as number
+  if (op === '<') return () => (state[key] as number) < limit
+  if (op === '>') return () => (state[key] as number) > limit
+  if (op === '<=') return () => (state[key] as number) <= limit
+  return () => (state[key] as number) >= limit
 }
 
 export function assertModel(
@@ -115,8 +153,8 @@ function bind(scope: Element): void {
       })
     }
     if (show !== null) {
-      assertKey(state, show)
-      effects.push(() => node.toggleAttribute('hidden', !state[show]))
+      const visible = parseShow(state, show)
+      effects.push(() => node.toggleAttribute('hidden', !visible()))
     }
     if (action !== null) {
       const run = parseAction(state, action)

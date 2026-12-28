@@ -60,3 +60,15 @@ Enable **Allow GitHub Actions to create and approve pull requests** to let the b
 - If an npm tag points to another version, check the package history and owner before correcting it. The workflow never moves an existing tag as part of a retry.
 - If only the GitHub step failed, check for a draft or missing assets. Compare the files against `SHA512SUMS` from the same run and complete the draft with the correct commit and prerelease status. A complete existing release is left intact.
 - Published npm versions are immutable. If the contents need to change, prepare a new version.
+
+## VS Code Marketplace
+
+The extension uses the publisher ID `kiem-build` and its own numeric version in `packages/vscode/package.json`. Increment it before each subsequent Marketplace release. From a checkout with `npm ci` completed, run the following command to build and scan the Marketplace package with the official CLI.
+
+```sh
+npm exec --package=@vscode/vsce@4.1.1 -- npm run vscode:package -- --marketplace
+```
+
+Upload the VSIX in `packages/vscode/dist/marketplace/` through [Manage Publishers](https://marketplace.visualstudio.com/manage). Verify the publisher, version and public listing, then install `kiem-build.kiem` in a clean VS Code profile. Try F12 on `<CounterDemo />`, Quick Fix on a misspelled component and Format Document. The offline build remains available through `npm run vscode:package`.
+
+The build stages compiled files and third-party notices before packaging. The Marketplace tool is separate from framework dependencies. When an extension or repository LICENSE is present, the build includes it. Until a project license is chosen, the package contains only the third-party licenses.

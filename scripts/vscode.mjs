@@ -1,14 +1,16 @@
 // Produce an offline VSIX using the same Vite bundler as the framework.
 // The only external modules at runtime are Node built-ins and VS Code itself.
+import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build } from 'vite'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const source = join(root, 'packages/vscode')
-const dist = join(source, 'dist')
+const marketplace = process.argv.includes('--marketplace')
+const dist = join(source, 'dist', marketplace ? 'marketplace' : '')
 mkdirSync(dist, { recursive: true })
 const stage = mkdtempSync(join(dist, 'stage-'))
 const out = join(stage, 'extension')
@@ -38,7 +40,7 @@ async function bundle(input, file, format) {
 try {
   mkdirSync(join(out, 'syntaxes'), { recursive: true })
   mkdirSync(join(out, 'snippets'))
-  for (const file of ['package.json', 'language-configuration.json', 'syntaxes/kiem.tmLanguage.json', 'snippets/kiem.json', 'README.md'])
+  for (const file of ['package.json', 'language-configuration.json', 'syntaxes/kiem.tmLanguage.json', 'snippets/kiem.json', 'README.md', 'icon.png'])
     copyFileSync(join(source, file), join(out, file))
   await bundle('extension.mjs', 'extension.cjs', 'cjs')
   await bundle('server.mjs', 'server.mjs', 'es')
@@ -47,9 +49,32 @@ try {
   mkdirSync(join(ts, 'lib'), { recursive: true })
   for (const file of ['package.json', 'LICENSE.txt', 'ThirdPartyNoticeText.txt', 'lib/typescript.js'])
     copyFileSync(join(root, 'node_modules/typescript', file), join(ts, file))
+  const license = [join(source, 'LICENSE'), join(root, 'LICENSE')].find(path => existsSync(path))
+  if (license) copyFileSync(license, join(out, 'LICENSE'))
   const notices = ['parse5', 'entities'].map(dep =>
     dep + '\n' + readFileSync(join(root, 'node_modules', dep, 'LICENSE'), 'utf8'))
   writeFileSync(join(out, 'ThirdPartyNotices.txt'), notices.join('\n\n'))
+  if (marketplace) {
+    // Let vsce generate gallery metadata and scan the staged bundle. Dependency
+    // discovery is required to include the TypeScript parser and its notices.
+    const pkg = join(stage, filename)
+    writeFileSync(join(out, '.vscodeignore'), '**/*.map\n**/*.log\n**/.env*\n')
+    execFileSync('vsce', ['package', ...(license ? [] : ['--skip-license']), '--out', pkg], { cwd: out, stdio: 'inherit' })
+    const entries = execFileSync('unzip', ['-Z1', pkg], { encoding: 'utf8' }).trim().split('\n')
+    for (const file of ['extension.cjs', 'server.mjs', 'icon.png', 'ThirdPartyNotices.txt',
+      'node_modules/typescript/lib/typescript.js', 'node_modules/typescript/LICENSE.txt',
+      'node_modules/typescript/ThirdPartyNoticeText.txt'])
+      assert.ok(entries.includes('extension/' + file), 'Missing ' + file + ' in Marketplace package')
+  } else {
+    packageOffline()
+  }
+  renameSync(join(stage, filename), join(dist, filename))
+  console.log('Packaged ' + join(dist, filename))
+} finally {
+  rmSync(stage, { recursive: true, force: true })
+}
+
+function packageOffline() {
   writeFileSync(join(stage, 'extension.vsixmanifest'), `<?xml version="1.0" encoding="utf-8"?>
 <PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011">
   <Metadata>
@@ -65,12 +90,14 @@ try {
   <Installation><InstallationTarget Id="Microsoft.VisualStudio.Code"/></Installation>
   <Dependencies/>
   <Assets>
+    <Asset Type="Microsoft.VisualStudio.Services.Icons.Default" Path="extension/icon.png" Addressable="true"/>
     <Asset Type="Microsoft.VisualStudio.Code.Manifest" Path="extension/package.json" Addressable="true"/>
     <Asset Type="Microsoft.VisualStudio.Services.Content.Details" Path="extension/README.md" Addressable="true"/>
   </Assets>
 </PackageManifest>`)
   writeFileSync(join(stage, '[Content_Types].xml'), `<?xml version="1.0" encoding="utf-8"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="png" ContentType="image/png"/>
   <Default Extension="json" ContentType="application/json"/>
   <Default Extension="vsixmanifest" ContentType="text/xml"/>
   <Default Extension="js" ContentType="application/javascript"/>
@@ -80,8 +107,4 @@ try {
   <Default Extension="txt" ContentType="text/plain"/>
 </Types>`)
   execFileSync('zip', ['-Xqr', filename, 'extension.vsixmanifest', '[Content_Types].xml', 'extension'], { cwd: stage })
-  renameSync(join(stage, filename), join(dist, filename))
-  console.log('Packaged ' + join(dist, filename))
-} finally {
-  rmSync(stage, { recursive: true, force: true })
 }

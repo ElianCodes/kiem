@@ -1,6 +1,21 @@
 # Kiem for Visual Studio Code
 
-Open a folder with Kiem pages, then open a `.kiem` file. The extension includes the Kiem language server and a TextMate grammar. No global installation is needed.
+Write [Kiem](https://kiem.build/) templates with syntax highlighting, completions, diagnostics and formatting. The extension includes the language server. Open your project folder and a `.kiem` file to start.
+
+## Try it in a new project
+
+With Node.js 22.18 or newer, run these commands in a terminal.
+
+```sh
+npm create kiem@alpha my-site
+cd my-site
+npm install
+code .
+```
+
+If the `code` command is unavailable, choose **File → Open Folder** in VS Code and select `my-site`. Open `src/pages/index.kiem` and press **F12** on `<CounterDemo />` to see its implementation.
+
+## Editing templates
 
 - Start typing `<Cou` or `data-e` and use completion.
 - Cmd-click a component on macOS, Ctrl-click on Windows or Linux, or use F12. The hover also contains a clickable file link.
@@ -10,6 +25,21 @@ Open a folder with Kiem pages, then open a `.kiem` file. The extension includes 
 - Type `kiem-page`, `kiem-each`, `kiem-if`, `kiem-bind`, `kiem-state`, `kiem-tag` or `kiem-slot` to insert a snippet.
 
 The bundled language server checks open documents without running your loaders. Use **Kiem: Show Output** to inspect startup and **Kiem: Restart Language Server** to reconnect. **Kiem: Check Project** and **Kiem: Why This Route** run the locally installed CLI on saved files in a trusted workspace. These commands may execute project code, including static loaders.
+
+## Format on save
+
+Add this entry to your VS Code settings to format only Kiem templates.
+
+```json
+{
+  "[kiem]": {
+    "editor.defaultFormatter": "kiem-build.kiem",
+    "editor.formatOnSave": true
+  }
+}
+```
+
+[Getting started](https://kiem.build/docs/getting-started/) · [Guide](https://kiem.build/guide/) · [Report an issue](https://github.com/ElianCodes/kiem/issues)
 
 ## Local development
 

@@ -155,6 +155,8 @@ kiem why / --links
 kiem inspect / --links --json
 ```
 
+Kiem checks the fallback `img[src]`, width and density candidates in `img[srcset]` and `picture > source[srcset]`, and `meta[property="og:image"]` content. Relative URLs resolve from the rendered page or its base URL. A passing check confirms local references, not image dimensions, descriptor syntax or browser selection.
+
 > External URLs are never fetched. Links to request routes are matched by path. The whole-project check skips request bodies and cannot validate anchors in them.
 
 ## [Check SEO and sharing metadata](#seo)

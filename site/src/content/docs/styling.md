@@ -13,6 +13,23 @@ Place the stylesheet at `public/style.css`. Use a root-relative path so nested p
 
 > Run `kiem why / --css` to see direct links, inline style sizes and the generated Tailwind stylesheet.
 
+## [Serve responsive images](#images)
+
+Use literal HTML for local files in `public`. The browser chooses a candidate from the layout width and device pixel ratio. Keep a working fallback and set dimensions to reserve space.
+
+```kiem A photo up to 800 CSS pixels wide
+<picture>
+  <source type="image/webp" srcset="/hill-400.webp 400w, /hill-800.webp 800w"
+    sizes="(max-width: 800px) 100vw, 800px">
+  <img src="/hill.jpg" width="800" height="450" alt="Sunset above the green hills"
+    style="width: 100%; max-width: 800px; height: auto">
+</picture>
+```
+
+Give a linked image an accessible name and use `alt=""` for decoration. Keep the hero in initial HTML. Reserve `fetchpriority="high"` for a confirmed critical image and use `loading="lazy"` further down. Check `currentSrc` at several viewport widths. Run [local link checks](/docs/cli/#links) to find missing candidates.
+
+The [optional example](https://github.com/Kiemlabs/kiem/tree/main/examples/images) generates WebP files and literal markup using Sharp. Install it separately with `npm ci --prefix examples/images`, then run `node examples/images/prepare.mjs` before building the example. Kiem does not resize images automatically. Keep `srcset` literal. Binding an arbitrary string with `data-bind-srcset` is rejected.
+
 ## [Add Tailwind CSS](#tailwind)
 
 Run `kiem add tailwind`. Kiem scans the source tree, compiles Tailwind v4 with Oxide and inserts a link to `/_kiem/tailwind.css`. Write complete utility names so the scanner can find them. A custom theme is optional.

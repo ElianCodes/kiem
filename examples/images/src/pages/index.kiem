@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Field notes</title>
+    <style>
+      body { margin: auto; max-width: 800px; }
+      img { display: block; width: 100%; height: auto; }
+      section { margin-top: 250vh; max-width: 400px; }
+    </style>
+  </head>
+  <body><main><h1>Field notes</h1><Views /></main></body>
+</html>

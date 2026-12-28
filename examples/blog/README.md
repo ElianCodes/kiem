@@ -1,5 +1,9 @@
 # A static blog from local Markdown
 
+For automatic preparation use the [example runner](../README.md) from the repository root.
+Run `node examples/run.mjs blog dev` after installing the dependencies below.
+The commands below show the manual alternative.
+
 From the repository root, install the dependencies and build Kiem once.
 The example uses plain TypeScript and Vite imports. It needs no collection
 package or server adapter.

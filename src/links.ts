@@ -9,6 +9,28 @@ export interface LocalLink {
   problem?: string
 }
 
+// A srcset URL runs to ASCII whitespace. Interior commas belong to the
+// URL (including data URLs). Ignore descriptor text, not its candidate.
+function* candidates(input: string) {
+  const space = /[\t\n\f\r ]/
+  let i = 0
+  while (i < input.length) {
+    if (space.test(input[i]) || input[i] === ',') { i++; continue }
+    const start = i
+    while (i < input.length && !space.test(input[i])) i++
+    const token = input.slice(start, i)
+    yield token.replace(/,+$/, '')
+    if (token.endsWith(',')) continue
+    let parens = false
+    while (i < input.length) {
+      const char = input[i++]
+      if (char === ',' && !parens) break
+      if (char === '(') parens = true
+      if (char === ')') parens = false
+    }
+  }
+}
+
 // Parse generated documents only when requested. A link may point to a later
 // route, so collect every anchor before resolving any destination.
 export function traceLinks(routes: Report[], assets: Map<string, Buffer>, site = 'https://kiem.invalid') {
@@ -36,6 +58,13 @@ export function traceLinks(routes: Report[], assets: Map<string, Buffer>, site =
         const value = tag === 'a' || tag === 'area' || resource ? attr('href')
           : tag === 'form' ? attr('action') : attr('src')
         if (value !== undefined) refs.push({ value, line: el.sourceCodeLocation?.startLine ?? 1 })
+        const line = (name: string) => el.sourceCodeLocation?.attrs?.[name]?.startLine ?? el.sourceCodeLocation?.startLine ?? 1
+        if (tag === 'img' || (tag === 'source' && 'tagName' in parent && parent.tagName === 'picture')) {
+          for (const candidate of candidates(attr('srcset') ?? ''))
+            refs.push({ value: candidate, line: line('srcset') })
+        }
+        if (tag === 'meta' && attr('property')?.toLowerCase() === 'og:image' && attr('content'))
+          refs.push({ value: attr('content')!, line: line('content') })
         visit(el)
       }
     }

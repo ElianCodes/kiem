@@ -351,6 +351,10 @@ export async function main(args: string[]): Promise<void> {
     const { analyze, buildSite } = await import('./build.js')
     const reports = command === 'build' ? await buildSite(root) : await analyze(root, { links: values.links })
     const routes = selectRoutes(reports, first)
+    if (command === 'why' && !json) {
+      const { formatWhy } = await import('./why.js')
+      return print(formatWhy(routes, values))
+    }
     const failures: Diagnostic[] = []
     const lines: string[] = []
     const reasons: Record<string, string[]> = {}
@@ -386,9 +390,8 @@ export async function main(args: string[]): Promise<void> {
             ...location, hint: 'Test this response at request time, or check a static route.',
           }).diagnostic)
       }
-      const showJS = command !== 'why' || values.js || (!values.css && !values.server && !values.links)
       const jsSize = `${r.jsBytes} B${r.unmeasuredScripts ? ' + unknown' : ''} JS`
-      lines.push(`${r.path}  ·  ${r.mode}` + (r.methods ? '  ·  ' + r.methods.join(', ') : '') + (showJS ? '  ·  ' + jsSize : ''))
+      lines.push(`${r.path}  ·  ${r.mode}` + (r.methods ? '  ·  ' + r.methods.join(', ') : '') + '  ·  ' + jsSize)
       if (command === 'inspect') {
         lines.push((r.file === r.loader ? '  Endpoint: ' : '  Page: ') + r.file)
         if (r.loader && r.loader !== r.file) lines.push('  Loader: ' + r.loader)

@@ -54,7 +54,7 @@ export async function prepareFeed(root, { title, description } = {}) {
   if (lstatSync(dir, { throwIfNoEntry: false })?.isSymbolicLink()) throw Error('Refusing public symlink')
   const { site } = JSON.parse(readFileSync(join(root, 'kiem.config.json'), 'utf8'))
   // Load exactly the same project module as the routes, including Vite's import.meta.glob.
-  const vite = await createServer({ root, configFile: false, envDir: false, publicDir: false,
+  const vite = await createServer({ root, logLevel: 'silent', configFile: false, envDir: false, publicDir: false,
     server: { middlewareMode: true, hmr: false, watch: null, ws: false },
     optimizeDeps: { noDiscovery: true }, cacheDir: join(root, '.kiem/feed') })
   let body

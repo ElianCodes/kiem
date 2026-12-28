@@ -1,5 +1,9 @@
 # Responsive images from local files
 
+For automatic preparation use the [example runner](../README.md) from the repository root.
+Run `node examples/run.mjs images dev` after installing the dependencies below.
+The commands below show the manual alternative.
+
 From the repository root on Node 24, after `npm ci && npm run build`:
 
 ```sh

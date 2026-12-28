@@ -1,12 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { pathToFileURL } from 'node:url'
 import { JSDOM } from 'jsdom'
 import { buildSite } from '../lib/build.js'
 import { createApp } from '../lib/http.js'
+import { add, create } from '../lib/scaffold.js'
 import { renderPreview } from '../scripts/preview.mjs'
 
 test('kiem.build uses the local Kiem compiler, route budgets and Cloudflare adapter', async (t) => {
@@ -18,7 +19,7 @@ test('kiem.build uses the local Kiem compiler, route budgets and Cloudflare adap
   const read = (file) => readFileSync(join(root, 'dist', file), 'utf8')
   const routes = await buildSite(root)
   const topics = routes.filter((r) => r.path.startsWith('/docs/'))
-  assert.ok(topics.length >= 13)
+  assert.ok(topics.length >= 14)
   assert.ok(topics.every((r) => r.jsBytes === 0 && r.components.includes('DocsShell')))
   assert.ok(routes.some((r) => r.path === '/examples' && r.clientSources.includes('src/components/GuestPass.kiem')))
   assert.ok(routes.some((r) => r.path === '/docs' && r.jsBytes > 0 && r.jsBytes <= 3000))
@@ -34,7 +35,7 @@ test('kiem.build uses the local Kiem compiler, route budgets and Cloudflare adap
   const config = JSON.parse(read('wrangler.jsonc'))
   assert.equal(config.name, 'kiem-build')
   assert.deepEqual(config.routes, [{ pattern: 'kiem.build', custom_domain: true }])
-  assert.deepEqual(config.assets, { directory: './client' })
+  assert.deepEqual(config.assets, { directory: './client', not_found_handling: '404-page' })
   assert.ok(!existsSync(join(root, 'dist/worker.mjs')))
 
   const app = createApp(join(root, 'dist/client'), async () => undefined)
@@ -127,6 +128,7 @@ test('kiem.build uses the local Kiem compiler, route budgets and Cloudflare adap
   assert.match(cli.querySelector('#lsp code').textContent, /kiem-lsp --stdio/)
   assert.match(cli.querySelector('#ci code').textContent, /fmt --check[\s\S]+lint --deny-warnings/)
   assert.equal(cli.querySelector('#navigation .tok-binding').textContent, '{{ post.title }}')
+  await checkErrorExamples(t, pages.get('/docs/error-pages/'))
   const signup = pages.get('/docs/forms/')
   for (const [id, file] of Object.entries({ form: 'pages/signup.kiem', validate: 'shared/signup.ts',
     action: 'pages/signup.page.ts', thanks: 'pages/thanks.kiem', api: 'pages/api/signup.ts' })) {
@@ -168,6 +170,9 @@ test('kiem.build uses the local Kiem compiler, route budgets and Cloudflare adap
   search.value = 'data-model'
   search.dispatchEvent(new window.Event('input'))
   assert.ok(doc.querySelector('li:not([hidden]) a[href="#docs-state"]'))
+  search.value = '500'
+  search.dispatchEvent(new window.Event('input'))
+  assert.ok(doc.querySelector('li:not([hidden]) a[href="#docs-error-pages"]'))
   search.value = 'no-matching-topic-834'
   search.dispatchEvent(new window.Event('input'))
   assert.match(doc.querySelector('.doc-search [role=status]').textContent, /No entries/)
@@ -193,6 +198,37 @@ test('kiem.build uses the local Kiem compiler, route budgets and Cloudflare adap
     assert.equal((await app(new Request('https://kiem.build/' + file))).status, 404)
   }
 })
+
+// Build the actual snippets readers copy, including the highlighted HTML and TypeScript.
+async function checkErrorExamples(t, article) {
+  const parent = mkdtempSync(join(tmpdir(), 'kiem-error-pages-'))
+  t.after(() => rmSync(parent, { recursive: true, force: true }))
+  create(parent, 'site')
+  const root = join(parent, 'site')
+  add(root, ['node'])
+  mkdirSync(join(root, 'public'), { recursive: true })
+  mkdirSync(join(root, 'src/pages/plants'), { recursive: true })
+  for (const file of ['src/pages/404.kiem', 'public/error.css', 'src/pages/plants/[slug].kiem', 'src/pages/plants/[slug].page.ts']) {
+    const code = article.querySelector('pre[aria-label="' + file + '"] code')
+    assert.ok(code?.querySelector('[class^=tok-]'), file)
+    writeFileSync(join(root, file), code.textContent)
+  }
+  await buildSite(root)
+  const { handler } = await import(pathToFileURL(join(root, 'dist/server/entry.mjs')).href)
+  const app = createApp(join(root, 'dist/client'), handler)
+  for (const [path, status, title] of [
+    ['/test', 404, 'Page not found'],
+    ['/archive/missing/', 404, 'Page not found'],
+    ['/plants/basil/', 200, 'Growing basil'],
+    ['/plants/sage/', 404, 'Plant not found'],
+    ['/plants/mint/', 500, 'Could not load this plant'],
+  ]) {
+    const response = await app(new Request('https://example.test' + path))
+    assert.equal(response.status, status, path)
+    assert.match(response.headers.get('content-type'), /text\/html/)
+    assert.equal(JSDOM.fragment(await response.text()).querySelector('h1').textContent, title)
+  }
+}
 
 test('edits to Markdown update article content, metadata, anchors, navigation and search', async t => {
   const root = mkdtempSync(join(tmpdir(), 'kiem-articles-'))

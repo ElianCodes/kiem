@@ -34,6 +34,25 @@ test('Cloudflare static sites need only an assets directory', async (t) => {
   assert.ok(!existsSync(join(dist, 'server.mjs')))
 })
 
+test('Cloudflare uses the generated 404 document for static sites and Worker asset fallbacks', async (t) => {
+  const { root, pages, dist } = project(t)
+  writeFileSync(join(pages, '404.kiem'), '<h1>Page not found</h1>')
+  await buildSite(root)
+  assert.deepEqual(config(dist).assets, { directory: './client', not_found_handling: '404-page' })
+  assert.match(readFileSync(join(dist, 'client/404.html'), 'utf8'), /Page not found/)
+
+  writeFileSync(join(pages, 'index.page.ts'), "export const render = 'request'")
+  await buildSite(root)
+  assert.deepEqual(config(dist).assets, {
+    directory: './client', binding: 'ASSETS', not_found_handling: '404-page',
+  })
+
+  writeFileSync(join(pages, '404.page.ts'), "export const render = 'request'")
+  await buildSite(root)
+  assert.ok(!existsSync(join(dist, 'client/404.html')))
+  assert.deepEqual(config(dist).assets, { directory: './client', binding: 'ASSETS' })
+})
+
 test('a Cloudflare custom domain works with static assets and with a Worker', async (t) => {
   const { root, pages, dist } = project(t)
   const setDomain = (cloudflareDomain) =>

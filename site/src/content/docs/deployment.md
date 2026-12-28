@@ -4,7 +4,7 @@ Pick the output that fits your host. Serve only public files and keep server cod
 
 ## [Static hosting](#static)
 
-Run the checks below in a generated project. Upload only dist/client to a static host. Configure directory indexes and use 404.html as the error document if you created a 404 page.
+Run the checks below in a generated project. Upload only dist/client to a static host. Configure directory indexes and use 404.html as the error document if you created a [custom 404 page](/docs/error-pages/#not-found).
 
 ```shell Terminal
 kiem check --static
@@ -51,3 +51,5 @@ Use kiem add cloudflare. Kiem writes dist/wrangler.jsonc and an assets directory
 ```
 
 > With Wrangler installed, run wrangler dev --config dist/wrangler.jsonc after building. Review the generated name and custom domain before deploying.
+
+Check the [404 fallback](/docs/error-pages/#hosting) with Wrangler before deploying. Test a missing URL and inspect both its status and body.

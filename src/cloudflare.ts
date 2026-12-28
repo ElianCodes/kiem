@@ -83,7 +83,12 @@ export async function cloudflare(
     compatibility_date: '2026-10-01',
     ...(domain ? { routes: [{ pattern: domain, custom_domain: true }] } : {}),
     ...(requests.length ? { main: './worker.mjs' } : {}),
-    assets: { directory: './client', ...(requests.length ? { binding: 'ASSETS' } : {}), ...(writes && { run_worker_first: true }) },
+    assets: {
+      directory: './client',
+      ...(staticPaths.includes('/404') && { not_found_handling: '404-page' }),
+      ...(requests.length ? { binding: 'ASSETS' } : {}),
+      ...(writes && { run_worker_first: true }),
+    },
   }
   files.set('wrangler.jsonc', Buffer.from(JSON.stringify(config, null, 2) + '\n'))
   if (!requests.length) return files

@@ -356,3 +356,32 @@ test('link diagnostics trace generated anchors, static assets and request routes
   assert.doesNotMatch(reasons, /CSS ·|Static HTML generated/)
   local(0, 'check', '/guide')
 })
+
+test('link checks resolve responsive and social images against the rendered page', t => {
+  const root = emptyRoot(t)
+  const pages = join(root, 'src/pages')
+  const pub = join(root, 'public')
+  mkdirSync(pages, { recursive: true })
+  mkdirSync(pub)
+  writeFileSync(join(root, 'kiem.config.json'), '{"site":"https://example.test"}')
+  for (const file of ['one,two.jpg', 'fallback.jpg']) writeFileSync(join(pub, file), 'asset')
+  writeFileSync(join(pages, 'nested.kiem'), `<!doctype html><html><head>
+<meta property="og:image" content="https://example.test/share.png?token=private">
+</head><body><picture>
+<source srcset="data:image/png;base64,AAAA 1x, ../dense.png 2x">
+<img src="/fallback.jpg" alt="Example"
+ srcset="../one,two.jpg 320w, /wide.png?token=private 640w, https://other.test/x 960w">
+</picture></body></html>`)
+  const args = ['check', '--links', '--root', root]
+  const text = run(...args)
+  assert.equal(text.status, 1)
+  assert.doesNotMatch(text.stdout + text.stderr, /private/)
+  const missing = ['share.png', 'dense.png', 'wide.png']
+  for (const name of missing) assert.ok((text.stdout + text.stderr).includes('/' + name), text.stdout + text.stderr)
+  const result = cli(1, ...args)
+  assert.doesNotMatch(JSON.stringify(result), /private|AAAA|other\.test/)
+  assert.deepEqual(result.diagnostics.map(d => [d.code, d.route, d.line]),
+    [2, 4, 6].map(line => ['BROKEN_LINK', '/nested', line]))
+  for (const file of missing) writeFileSync(join(pub, file), 'asset')
+  cli(0, ...args)
+})

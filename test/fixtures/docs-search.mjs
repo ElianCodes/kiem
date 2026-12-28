@@ -1,6 +1,9 @@
 // Shared by the directory and future retrieval checks. IDs are independent
 // of the site's URL format. A null result means no documented match.
 export const queries = [
+  ['image optimization', 'styling#images', /optional project script/],
+  ['srcset', 'styling#images'],
+  ['responsive images', 'styling#images'],
   ['boolean props', 'templates#props'],
   ['data-bind-featured', 'templates#props'],
   ['noindex layout', 'templates#props'],

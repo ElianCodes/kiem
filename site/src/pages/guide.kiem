@@ -4,11 +4,11 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#eff5e7">
-    <title>Getting started · Kiem</title>
+    <title>Build a meetup schedule · Kiem</title>
     <meta name="description" content="Build a meetup schedule with Kiem. Add a loader, reusable components, local state and layouts, then trace what ships to the browser.">
     <link rel="canonical" href="https://kiem.build/guide/">
     <meta property="og:url" content="https://kiem.build/guide/">
-    <meta property="og:title" content="Getting started with Kiem">
+    <meta property="og:title" content="Build a meetup schedule with Kiem">
     <meta property="og:description" content="Create a Kiem project, build a meetup schedule, generate a URL per talk and add a personalized welcome page.">
     <meta property="og:type" content="article">
     <SocialImage />

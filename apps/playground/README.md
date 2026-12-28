@@ -22,3 +22,7 @@ The page is written in Kiem. A Web Worker runs the framework’s TypeScript comp
 Examples are limited to one template, JSON data and CSS (40,000 bytes combined). Use a local Kiem project for multiple components, loaders, databases and arbitrary scripts. The worker limits output and loop sizes.
 
 **Copy link** encodes the files in the URL fragment. Anyone with the link can read them. Keep credentials and private data out of examples. When opened from disk, **Copy fragment** copies only the fragment. Append it to another playground URL to reopen the project.
+
+## Deployment
+
+The [production workflow](../../site/README.md#deploy-kiembuild-and-playkiembuild) publishes this workspace to `play.kiem.build` before updating `kiem.build` on a successful push to `main`. Run `npm run deploy:check` from the repository root to rehearse both deployments locally.

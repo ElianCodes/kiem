@@ -4,12 +4,44 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Hello, Kiem!</title>
+    <style>
+      body {
+        margin: 0;
+        min-height: 100svh;
+        display: grid;
+        place-items: center;
+        font: 1.1rem/1.65 system-ui, sans-serif;
+        color: #143d30;
+        background: radial-gradient(ellipse at 50% 34%, #dcf6bb, transparent 55%), #f5f7ed;
+      }
+      main { text-align: center; padding: 3rem 1rem }
+      h1 { margin: .25em 0; font-size: clamp(2.6rem, 11vw, 6rem); line-height: 1; letter-spacing: -.055em; word-spacing: .075em }
+      em { font-family: Georgia, serif; font-weight: normal; color: #327453 }
+      p { margin: 1.25rem auto 2rem; color: #476254; text-wrap: balance }
+      code { background: #143d3010; color: #143d30; padding: .18em .4em; border-radius: .35em }
+      nav { display: flex; justify-content: center; flex-wrap: wrap; gap: .75rem }
+      a { color: inherit; padding: .65rem 1rem; text-underline-offset: .25em; font-size: 1rem; font-weight: 550 }
+      a:first-child { color: white; background: #143d30; border-radius: .6rem; text-decoration: none }
+      a:hover { color: #143d30; background: #c5f47e; border-radius: .6rem }
+      a:focus-visible { outline: 3px solid #3263ba; outline-offset: 4px }
+    </style>
   </head>
   <body>
     <main>
-      <h1>Hello, Kiem!</h1>
-      <nav>
-        <a href="https://kiem.build/guide/">Guide</a>
+      <svg aria-hidden="true" width="216" height="144" viewBox="0 0 216 144" fill="none" stroke="currentColor">
+        <ellipse cx="108" cy="113" rx="74" ry="21" opacity=".18" />
+        <ellipse cx="108" cy="113" rx="50" ry="14" opacity=".4" />
+        <ellipse cx="108" cy="113" rx="25" ry="7" fill="currentColor" />
+        <g stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M108 112V66Q106 19 168 12Q172 72 108 66" fill="#c5f47e" />
+          <path d="M108 86Q104 40 51 39Q54 86 108 86" fill="#84d8a7" />
+          <path d="M68 51Q105 67 108 92M108 76Q113 47 153 26M30 50L14 64L30 78M186 50L202 64L186 78" />
+        </g>
+      </svg>
+      <h1>Hello, <em>Kiem!</em></h1>
+      <p>Edit <code>src/pages/index.kiem</code> and save to see your changes.</p>
+      <nav aria-label="Resources">
+        <a href="https://kiem.build/guide/">Read the guide <span aria-hidden="true">→</span></a>
         <a href="https://kiem.build/docs/cli/">CLI reference</a>
       </nav>
     </main>

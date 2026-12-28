@@ -50,6 +50,8 @@ kiem.config.json
 
 > The config file is optional. Commands such as `kiem add markdown` create it when needed.
 
+**Upgrading from alpha.5** · Rebuild and check your HTML snapshots. By default, the [generator tag](/docs/deployment/#generator) now publishes the installed version. Set `"generator": "name"` to hide the version or `"generator": false` to keep automatic metadata out of the output. Existing tags in pages and layouts stay intact.
+
 ## [Check the result](#verify)
 
 Run these commands in a second terminal in `my-site`. The edited homepage should be static with 0 B JS. The preview serves the most recent build.

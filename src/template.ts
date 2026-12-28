@@ -761,9 +761,9 @@ export function render(
   return expand(template, data, [])
 }
 
-/** Check the composed document and return HTML with initial data-show visibility. */
+/** Validate the composed document and apply initial visibility and head metadata. */
 export function validate(
-  html: string, file: string, page?: { template: Template; components: Record<string, Template> },
+  html: string, file: string, page?: { template: Template; components: Record<string, Template>; generator?: string },
   features?: Set<ClientFeature>,
 ): string {
   const doc = /^\s*(?:<!--[\s\S]*?-->\s*)*(?:<!doctype\b|<html\b)/i.test(html)
@@ -774,7 +774,7 @@ export function validate(
     },
   })
   const ids = new Set<string>()
-  const visibility: { start: number; end: number; text: string }[] = []
+  const edits: { start: number; end: number; text: string }[] = []
   function visit(parent: DOM.ParentNode, interactive?: string, state?: State, inForm = false) {
     for (const child of parent.childNodes) {
       if (!('tagName' in child)) continue
@@ -829,9 +829,9 @@ export function validate(
             const hidden = locations?.hidden
             const show = locations?.[name]
             if (!visible && !hidden && show)
-              visibility.push({ start: show.startOffset, end: show.startOffset, text: 'hidden ' })
+              edits.push({ start: show.startOffset, end: show.startOffset, text: 'hidden ' })
             if (visible && hidden)
-              visibility.push({ start: hidden.startOffset, end: hidden.endOffset, text: '' })
+              edits.push({ start: hidden.startOffset, end: hidden.endOffset, text: '' })
           } else if (name === 'data-model') {
             assertModel(local, value, tag, attrs.get('type') ?? '', attrs.has('multiple'), attrs.has('value'))
             if (inForm || attrs.has('form')) features?.add('modelReset')
@@ -889,12 +889,31 @@ export function validate(
     }
   }
   visit(root)
-  // Patch only the relevant attributes. Serializing the parsed tree would
+  if (doc && page?.generator) {
+    // Use the composed document and the same offsets as validation. Look only
+    // at direct head children so script text, template contents and body tags
+    // cannot suppress the generator. HTML also allows omitted head tags.
+    const element = (parent: DOM.ParentNode, name: string) =>
+      parent.childNodes.find((n): n is DOM.Element => 'tagName' in n && n.tagName === name)
+    const document = element(root, 'html')
+    const head = document && element(document, 'head')
+    if (head && !head.childNodes.some(n => 'tagName' in n && n.tagName === 'meta' &&
+        n.attrs.some(a => a.name === 'name' && a.value.toLowerCase() === 'generator'))) {
+      const offset = head.sourceCodeLocation?.endTag?.startOffset
+        ?? head.sourceCodeLocation?.startTag?.endOffset
+        ?? head.childNodes[0]?.sourceCodeLocation?.startOffset
+        ?? document?.sourceCodeLocation?.startTag?.endOffset
+        ?? root.childNodes.find(n => n.nodeName === '#documentType')?.sourceCodeLocation?.endOffset
+      if (offset !== undefined) edits.push({ start: offset, end: offset,
+        text: `<meta name="generator" content="${escape(page.generator)}">` })
+    }
+  }
+  // Patch only the relevant spans. Serializing the parsed tree would
   // rewrite author HTML, and tree repair can change the order of nodes.
-  if (!visibility.length) return html
+  if (!edits.length) return html
   let start = 0
   let result = ''
-  for (const edit of visibility.sort((a, b) => a.start - b.start)) {
+  for (const edit of edits.sort((a, b) => a.start - b.start)) {
     result += html.slice(start, edit.start) + edit.text
     start = edit.end
   }

@@ -183,6 +183,7 @@ try {
   await npm(site, 'run', 'build')
   const client = join(site, 'dist/client')
   const html = readFileSync(join(client, 'index.html'), 'utf8')
+  assert.ok(html.includes(`<meta name="generator" content="Kiem v${version}">`))
   assert.match(html, /data-on-click="count\+\+"/)
   const script = html.match(/src="(\/_kiem\/client-[\w-]+\.js)"/)?.[1]
   assert.ok(script && readFileSync(join(client, script)).length, 'Missing counter runtime')

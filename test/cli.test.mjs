@@ -63,6 +63,10 @@ test('help topics and misspelled options suggest corrections for the selected co
   assert.equal(result.diagnostics[0].suggestion, '--static')
   assert.match(result.diagnostics[0].hint, /kiem check --help/)
   assert.match(run('check', '--max-j=0').stderr, /Did you mean "--max-js"/)
+  const invalid = cli(1, 'check', '--static=true', '--lniks').diagnostics[0]
+  assert.match(invalid.message, /--static/)
+  assert.equal(invalid.suggestion, undefined)
+  assert.doesNotMatch(invalid.hint, /--links/)
   assert.equal(cli(1, 'why', '--statci').diagnostics[0].suggestion, undefined)
   assert.match(cli(1, 'check', '--css').diagnostics[0].hint, /kiem check --help/)
   assert.equal(cli(1, 'dev', '--jsno').diagnostics[0].suggestion, undefined)
@@ -210,6 +214,23 @@ test('route lookups discard query and fragment values and only suggest a unique 
   const violation = local(1, 'check', '/guide/?key=private-value#section', '--max-js', '0')
   assert.match(violation.hint, /^kiem why \/guide --js /)
   assert.doesNotMatch(JSON.stringify(violation), /private-value|#section/)
+})
+
+test('the CLI accepts encoded paths from link reports and handles malformed escapes', t => {
+  const root = emptyRoot(t)
+  const pages = join(root, 'src/pages')
+  mkdirSync(pages, { recursive: true })
+  writeFileSync(join(pages, 'index.kiem'), '<a href="/café/">Menu</a>')
+  writeFileSync(join(pages, 'café.kiem'), '<p>Menu</p>')
+  const local = (status, ...args) => cli(status, ...args, '--root', root)
+  const [link] = local(0, 'why', '/', '--links').routes[0].links
+  assert.equal(link.target, '/caf%C3%A9/')
+  for (const command of ['check', 'inspect', 'why']) {
+    const report = local(0, command, link.target + '?token=private-value#section')
+    assert.equal(report.routes[0].path, '/café')
+    assert.doesNotMatch(JSON.stringify(report), /private-value|#section/)
+  }
+  assert.equal(local(1, 'check', '/bad%zz').error.code, 'ROUTE_NOT_FOUND')
 })
 
 test('why defaults to every route and allows independent or combined filters', () => {

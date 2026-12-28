@@ -2,6 +2,16 @@
 // of the site's URL format. A null result means no documented match.
 export const queries = [
   ['--max-js', 'cli#check'],
+  ['.page.ts', 'routing#files'],
+  ['.page.js', 'routing#files'],
+  ['.page.mjs', 'routing#files'],
+  ['index.page.ts', 'getting-started#structure'],
+  ['static rendering', 'rendering#static'],
+  ['request rendering', 'rendering#request'],
+  ['jsMeasurement', 'cli#check'],
+  ['jsBytes', 'cli#check'],
+  ['unmeasuredScripts', 'cli#check'],
+  ['dataBlocks', 'cli#check'],
   ['JS', 'cli#check'],
   ['zero JS', 'cli#check'],
   ['model', 'state#model'],

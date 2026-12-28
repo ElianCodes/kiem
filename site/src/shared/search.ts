@@ -7,6 +7,7 @@ import type { reference } from './reference'
 const tasks: Record<string, string> = {
   'getting-started#install': 'npm create kiem install start new project',
   'getting-started#start': 'dev server localhost',
+  'templates#data': 'templates template loader data',
   'templates#repeat': 'data-each data-if loop list conditional render',
   'templates#bindings': 'data-bind data-text data-bind-href attribute attributes',
   'templates#syntax': 'data-syntax highlight code samples',
@@ -16,8 +17,10 @@ const tasks: Record<string, string> = {
   'state#visibility': 'data-show conditional visibility hide show warning alert message below zero negative less threshold value number',
   'state#disclosure': 'keyboard menu disclosure accessible escape focus aria-expanded',
   'state#actions': 'data-on-click click button action',
+  'routing#files': 'loader filename .page.ts .page.js .page.mjs',
   'routing#generate': 'paths slug dynamic routes urls',
-  'rendering#request': 'server side rendering ssr',
+  'rendering#static': 'static rendering ssg',
+  'rendering#request': 'request server side rendering ssr',
   'error-pages#not-found': '404 missing page',
   'error-pages#server-error': '500 server error',
   'forms#form': 'data-on-submit unsupported_event_directive native form submission keyboard',
@@ -67,17 +70,21 @@ export function searchIndex(markdown: MarkdownRenderer, topics: ReturnType<typeo
     // The rendered fragment already contains the resolved, highlighted examples.
     // Keep distinct words only. Preserve CLI flags, directives and error codes.
     const text = (i ? '' : page.description + ' ') + section.body.html.replace(/<[^>]+>|&\w+;/g, ' ')
-    const terms = new Set(text.toLowerCase().match(/--[\w-]+|\w+(?:-\w+)+|\w{3,}/g))
+    const tokens = text.match(/--[\w-]+|\w*(?:\.\w+)+|\w+(?:-\w+)+|\w{3,}/g) ?? []
+    const terms = new Set(tokens.map(word => word.toLowerCase()))
+    // Keep filenames and camelCase API fields even when the prose limit is reached.
+    const identifiers = new Set(tokens.filter(word => /[._0-9-]|[a-z][A-Z]/.test(word))
+      .map(word => word.toLowerCase()))
     // Never advertise a directive, flag or error code that left the section.
     const tasksForSection = (tasks[key] ?? '').split(' ')
-      .filter(word => !/^(?:--|data-)|_/.test(word) || terms.has(word)).join(' ')
+      .filter(word => !/^(?:--|data-|\.)|_/.test(word) || terms.has(word)).join(' ')
     const included = new Set([section.title, page.title, tasksForSection].join(' ').toLowerCase().split(/\s+/))
     const words = [...terms].filter(word => !filler.has(word) && !included.has(word))
-    const syntax = words.filter(word => /[-_0-9]/.test(word))
-    const prose = words.filter(word => !/[-_0-9]/.test(word))
+    const syntax = words.filter(word => identifiers.has(word))
+    const prose = words.filter(word => !identifiers.has(word))
     return {
       href: page.href + section.anchor, title: section.title, topic: page.title, scope: scope[key] ?? '',
-      terms: tasksForSection + '|' + [...syntax, ...prose.slice(0, 30)].join(' '),
+      terms: tasksForSection + '|' + [...syntax, ...prose].slice(0, Math.max(30, syntax.length)).join(' '),
     }
   }))
 }

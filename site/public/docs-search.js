@@ -10,7 +10,7 @@ if (directory) {
     const [tasks, terms] = link.dataset.terms.split('|')
     const title = link.querySelector('strong').textContent.toLowerCase()
     const topic = link.querySelector('span').textContent.toLowerCase()
-    return { link, fields: [tasks, title, topic, terms].map(s => s.match(/[\w-]+/g) || []) }
+    return { link, fields: [tasks, title, topic, terms].map(s => s.match(/\.?[\w-]+(?:\.\w+)*/g) || []) }
   })
 
   // Allow a swapped letter in a task word, never in a flag or directive.
@@ -23,7 +23,7 @@ if (directory) {
 
   function update() {
     const query = input.value.trim().toLowerCase()
-    const words = (query.match(/[\w-]+/g) || []).filter(w =>
+    const words = (query.match(/\.?[\w-]+(?:\.\w+)*/g) || []).filter(w =>
       !/^(a|an|the|of|to|in|into|my|how|do|i|on|is|from|put|for|with|when|it|can|and|which|see)$/.test(w))
     let hits = []
     for (const { link, fields } of entries) {

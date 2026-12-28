@@ -71,6 +71,30 @@ test('editor marks only the submit attribute on forms, with or without client st
     <!-- <form data-on-submit="ignored"></form> -->`), [])
 })
 
+test('a Form component does not mask native forms beside it or in its slot', t => {
+  const root = workspace(t)
+  const drafts = new Map([['src/components/Form.kiem', '<div><slot /></div>']])
+  const form = '<form title="🌱" data-on-submit="save"></form>'
+  for (const source of [
+    `<Form data-on-submit="prop" />\r\n${form}`,
+    `<Form data-on-submit="prop">\r\n${form}</Form>`,
+  ]) {
+    const diagnostics = analyzeDocument(root, page, source, drafts)
+    assert.deepEqual(diagnostics.map(d => d.code), ['UNSUPPORTED_EVENT_DIRECTIVE'])
+    const [d] = diagnostics
+    assert.equal(d.line, 2)
+    assert.equal(form.slice(d.column - 1, d.endColumn - 1), 'data-on-submit')
+  }
+  assert.deepEqual(analyzeDocument(root, page, `
+    <Form data-on-submit="prop" />
+    <custom-form data-on-submit="library"></custom-form>
+    <form data-on-ready="init" data-endpoint="/submit"></form>
+    <script>const example = '${form}'</script>
+    <style>p::before { content: '${form}' }</style>
+    <textarea>${form}</textarea>
+    <!-- ${form} -->`, drafts), [])
+})
+
 test('component index ignores symlinks and path traversal even in open buffers', t => {
   const root = workspace(t)
   const outside = workspace(t)

@@ -146,7 +146,7 @@ export async function renderPage(
 }
 
 export function requestHandler(
-  routes: [Page | ApiRoute, Loader][], staticPaths: string[], site?: string,
+  routes: [Page | ApiRoute, Loader][], staticPaths: string[], site?: string, errorPage?: string,
 ) {
   const files = new Set(staticPaths)
   const handle = async (request: Request, env?: Record<string, unknown>): Promise<Response | undefined> => {
@@ -163,8 +163,17 @@ export function requestHandler(
         return runEndpoint(page, mod, params, request, site, env)
       }
       const headers = new Headers({ 'content-type': 'text/html; charset=utf-8', 'cache-control': 'private, no-store' })
-      const result = await renderPage(page, mod, params, page.clientScript ?? '', request, undefined, headers, env)
-      return result instanceof Response ? result : new Response(result, { headers })
+      try {
+        const result = await renderPage(page, mod, params, page.clientScript ?? '', request, undefined, headers, env)
+        return result instanceof Response ? result : new Response(result, { headers })
+      } catch (error) {
+        if (errorPage === undefined) throw error
+        // Discard any cookies or cache policy set by the failed loader.
+        return new Response(request.method === 'HEAD' ? null : errorPage, {
+          status: 500,
+          headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' },
+        })
+      }
     }
     if (!isRead(request.method)) return methodNotAllowed()
   }

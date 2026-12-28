@@ -130,6 +130,7 @@ function explain(r: Report, { js, css, server, links }: Filters): string[] {
     else if (request) lines.push(`The server renders each request because ${r.loader} exports render = "request".`)
     else if (r.loader) lines.push(`Static HTML generated at build time with ${r.loader}.`)
     else lines.push(`Static HTML generated at build time from ${r.file}. No page loader.`)
+    if (r.errorStatus) lines.push('HTTP ' + r.errorStatus + ' error document · ' + r.errorStatus + '.html')
     if (r.methods?.includes('POST') && r.file !== r.loader)
       lines.push(`Form action · POST handled on the server by ${r.loader}.`)
   }

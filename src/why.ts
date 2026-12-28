@@ -146,6 +146,7 @@ export function formatWhy(routes: Report[], options: Options, width = process.st
     row('Page', r.file)
     if (r.loader) row('Loader', r.loader)
     row('Render', request ? 'On each request · render = "request"' : r.loader ? 'At build time' : 'At build time without a loader')
+    if (r.errorStatus) row('Fallback', 'HTTP ' + r.errorStatus + ' · ' + r.errorStatus + '.html')
     if (action(r)) row('Action', 'The loader handles POST on the server')
   }
   if (request && (js || css || links || all))

@@ -18,11 +18,11 @@ export function traceLinks(routes: Report[], assets: Map<string, Buffer>, site =
   for (const route of routes) {
     if (route.mode !== 'static') continue
     const path = route.path === '/' ? '/' : route.path + '/'
-    const file = route.path === '/404' ? '/404.html' : path + 'index.html'
+    const file = route.errorStatus ? route.path + '.html' : path + 'index.html'
     const doc = parse(assets.get(file)!.toString(), { sourceCodeLocationInfo: true })
     const ids = new Set<string>()
     const refs: { value: string; line: number }[] = []
-    const page = new URL(file === '/404.html' ? file : path, site)
+    const page = new URL(route.errorStatus ? file : path, site)
     let base: URL | null = null
     function visit(parent: DOM.ParentNode) {
       for (const el of parent.childNodes) {

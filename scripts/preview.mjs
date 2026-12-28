@@ -13,7 +13,7 @@ export async function renderPreview(dist) {
   const styles = new Set()
   const scripts = new Set()
   const rules = []
-  const included = routes.filter(r => r.mode === 'static' && r.path !== '/404')
+  const included = routes.filter(r => r.mode === 'static' && !r.errorStatus)
   for (const { path } of included) {
     const url = path === '/' ? '/' : path + '/'
     const id = path === '/' ? 'main' : path.slice(1).replaceAll('/', '-')

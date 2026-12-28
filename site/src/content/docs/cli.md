@@ -128,7 +128,7 @@ kiem why / --server
 kiem why / --server --css --js --json
 ```
 
-> Sizes are direct, uncompressed bytes. Static routes report bindings that actually rendered. Request routes show possible template dependencies.
+> Sizes are direct, uncompressed bytes. Read `clientFeatures` in the JSON report to see which [runtime features](/docs/state/#bundle) the page uses. Static routes report bindings that actually rendered. Request routes show possible template dependencies.
 
 ## [Check local links](#links)
 

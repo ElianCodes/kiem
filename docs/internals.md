@@ -73,14 +73,20 @@ The rendering mode answers **when does HTML appear?** Client state answers **wha
 | Route | HTML generation | Browser work |
 | --- | --- | --- |
 | Starter `/guide` | Run `load()` at build time | 0 B JS |
-| Starter `/` | Expand `<Counter />` at build time | One shared module. Measure the current build with `kiem why / --js` |
+| Starter `/` | Expand `<Counter />` at build time | One counter module. Measure the current build with `kiem why / --js` |
 | Forms `/signup` | Generate HTML at build time and handle POST on the server | Native form submission, 0 B JS |
 | Node `/hello` | Read the name from each incoming request | 0 B JS |
 | Cloudflare `/plant` | Run the Worker handler for the request | Tailwind CSS and 0 B JS |
 
-If a reachable template declares client bindings, Vite builds [client.ts](../src/client.ts) once into a minified ES module with a content hash. The renderer inserts a module script into pages with a state scope. A static site whose final pages have no active scopes drops the unused bundle. A request route must keep the module available if a branch could need it.
+For static output, [validation](../src/template.ts) records the bindings in the rendered HTML of each path. This happens after expanding components, layouts, slots, loops and conditionals. An example in escaped code, a comment or a skipped branch adds no features. The compiler stays on the build side. A bare `data-state` or a scope whose only binding is `data-show` needs no runtime because validation already sets the initial visibility.
 
-In the browser the module visits `[data-state]` elements, parses the initial JSON, binds controls to their closest scope and updates that scope's text, visibility and form values. A click on `count++` runs a pre-parsed numeric increment. Sibling counters keep separate values. No virtual DOM or component tree is sent over the wire. All interactive pages currently share the same small runtime, including any binding types that particular page does not use.
+[The build](../src/build.ts) gives Vite one set of compile-time flags per distinct combination of features. Rolldown and Oxc remove unused branches and helpers from [client.ts](../src/client.ts). A counter with `count++` and `data-value` omits assignments, comparisons and form controls. Adding a reset button with `count = 0` brings in literal assignment. Each document references at most one Kiem runtime. The build reuses the same content-hashed file across pages with the same features, regardless of component names, state keys or initial values.
+
+Node and Workers get one module per combination of **possible** features in a request route's templates. The build reads the bindings from the page and its reachable components without calling the request loader. A dynamic input type can require every kind of model, while a dynamic click action only adds click operations. If the response needs no bindings, Kiem omits the script. Otherwise the route's module also covers any conditional branches that the current request skipped.
+
+The dev server, the playground and direct imports of `mount()` support new markup at runtime and keep the full set of bindings. The offline tour combines several pages in one document and mounts their combined features once. Use `kiem why / --js` to measure an individual production page.
+
+In the browser the module visits `[data-state]` elements, parses the initial JSON, binds controls to their closest scope and updates that scope's text, visibility and form values. A click on `count++` runs a pre-parsed numeric increment. Sibling counters keep separate values. No virtual DOM or component tree is sent over the wire.
 
 The compiler and browser share `parseShow()` in [client.ts](../src/client.ts). The browser parses a condition such as `drops < 0` once when mounting the scope. Its predicate reads the current value on each update. This also covers markup inserted later and bound with `mount()`.
 

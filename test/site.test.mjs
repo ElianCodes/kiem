@@ -26,7 +26,7 @@ test('kiem.build uses the local Kiem compiler, route budgets and Cloudflare adap
   assert.ok(routes.every((r) => r.mode === 'static' && !r.unmeasuredScripts))
   const home = routes.find((r) => r.path === '/')
   const guide = routes.find((r) => r.path === '/guide')
-  assert.ok(home.jsBytes > 0 && home.jsBytes <= 5000)
+  assert.ok(home.jsBytes > 0 && home.jsBytes <= 3000)
   assert.deepEqual(home.clientSources, ['src/components/Counter.kiem'])
   assert.equal(guide.jsBytes, 0)
   assert.ok(guide.components.includes('Guide'))
@@ -125,7 +125,7 @@ test('kiem.build uses the local Kiem compiler, route budgets and Cloudflare adap
   assert.equal(diagnostics.querySelector('#loader .tok-keyword').textContent, 'export')
   assert.equal(JSON.parse(diagnostics.querySelector('#edit pre code').textContent).edit.after, 'post.title')
   assert.ok(pages.get('/examples/').querySelector('.example .tok-tag'))
-  const preview = renderPreview(pathToFileURL(join(root, 'dist') + '/'))
+  const preview = await renderPreview(pathToFileURL(join(root, 'dist') + '/'))
   const { window } = new JSDOM(preview, { url: 'https://kiem.build/preview.html', runScripts: 'outside-only' })
   t.after(() => window.close())
   const doc = window.document
@@ -133,8 +133,15 @@ test('kiem.build uses the local Kiem compiler, route budgets and Cloudflare adap
   assert.equal(new Set(ids).size, ids.length)
   for (const link of doc.querySelectorAll('a[href^="#"]'))
     assert.ok(doc.getElementById(link.hash.slice(1)), link.hash)
+  // The counter and guest pass have different clients in production, but
+  // share one document in the tour. Keep one mount plus the docs search.
+  assert.notEqual(pages.get('/').querySelector('script[src^="/_kiem/client-"]').src,
+    pages.get('/examples/').querySelector('script[src^="/_kiem/client-"]').src)
+  assert.equal(doc.scripts.length, 2)
   for (const tag of doc.scripts) window.eval(tag.textContent)
   doc.dispatchEvent(new window.Event('DOMContentLoaded'))
+  doc.querySelector('#counter [data-on-click="count++"]').click()
+  assert.equal(doc.querySelector('#counter output').textContent, '1')
   const search = doc.querySelector('#find-doc')
   assert.equal(doc.querySelector('.doc-search').hidden, false)
   search.value = 'data-model'

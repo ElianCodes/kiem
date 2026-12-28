@@ -80,7 +80,7 @@ test('kiem.build uses the local Kiem compiler, route budgets and Cloudflare adap
   assert.ok(!existsSync(join(root, 'dist/client/play.js')))
   assert.deepEqual(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).devDependencies, { kiem: 'file:..' })
   const { tag } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).publishConfig
-  const quickstart = `npm create kiem@${tag} my-site`
+  const quickstart = 'npm create kiem my-site'
   for (const [path, selector] of [['/', '#get-started'], ['/guide/', '#start'], ['/docs/getting-started/', '#install']]) {
     const section = pages.get(path).querySelector(selector)
     assert.equal(section.querySelector('pre code').textContent, quickstart)
@@ -92,6 +92,7 @@ test('kiem.build uses the local Kiem compiler, route budgets and Cloudflare adap
   for (const path of ['README.md', 'packages/create-kiem/README.md']) {
     const readme = readFileSync(new URL('../' + path, import.meta.url), 'utf8')
     assert.ok(readme.includes(`npm view create-kiem@${tag} version`), path)
+    assert.ok(readme.includes(`npm create kiem@${tag} my-site`), path)
     assert.equal(readme.match(/```sh\n([\s\S]*?)\n```/)?.[1], quickstart, path)
     assert.ok(readme.includes('cd my-site\nnpm run dev'), path)
     assert.doesNotMatch(readme, /(?:why|check|inspect) \/guide\b/, path)

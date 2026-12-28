@@ -26,7 +26,7 @@ export function meta(title: string, description: string, path: string) {
 export const topics = [
   topic('First steps', 'getting-started', 'Getting started', 'Create a project with npm, edit the homepage and check the production HTML.', [
     part('install', 'Create your project', 'Use Node.js 22.18 or newer and npm. Run this in the parent directory of your new site. Omit my-site to choose a name at the prompt.',
-      'Terminal · parent directory', `npm create kiem@alpha my-site`,
+      'Terminal · parent directory', `npm create kiem my-site`,
       'Choose minimal for one static homepage or demo for a counter. Add Tailwind, Markdown, Node or Cloudflare if you need them. Decide whether to initialize Git and install dependencies.'),
     part('start', 'Start the dev server', 'If you skipped installation or the generator showed no prompts, run npm install inside my-site before npm run dev. Open the URL Vite prints.',
       'Terminal · parent directory', `cd my-site
@@ -279,8 +279,8 @@ Plant **basil** after the last frost.
   ]),
   topic('Tools', 'cli', 'CLI reference', 'Create files, inspect a route and enforce rendering and JavaScript budgets in CI.', [
     part('create', 'Create a project', 'Pass generator options after npm’s --. Choose --template minimal or --template demo. Use --add with a comma-separated list of tailwind, markdown, node and cloudflare, or use --add none. Choose --git or --no-git and --install or --no-install to answer the remaining questions up front.',
-      'Terminal · parent directory', `npm create kiem@alpha my-site -- --template demo --add tailwind,markdown --dry-run --json
-npm create kiem@alpha my-site -- --template demo --add tailwind,markdown --git --install`,
+      'Terminal · parent directory', `npm create kiem my-site -- --template demo --add tailwind,markdown --dry-run --json
+npm create kiem my-site -- --template demo --add tailwind,markdown --git --install`,
       'The first command previews the plan without writing files or starting Git or installation. The second runs it. Use --yes (-y) to skip prompts. CI, non-interactive terminals, --json and --dry-run also skip prompts. Defaults are minimal, no integrations, no Git and no installation.'),
     part('extend', 'Extend a project', 'In a project, add enables features in kiem.config.json. Repeat calls preserve existing settings. make writes files without overwriting existing ones. Preview either command with --dry-run.',
       'Terminal', `kiem add node markdown --dry-run

@@ -191,7 +191,7 @@ test('all five setup choices show public commands without browser scripts', asyn
     const commands = [...visible[0].querySelectorAll('pre code')].map((el) => el.textContent).join('\n')
     const generator = name === 'deno'
       ? `deno run --allow-read --allow-write npm:create-kiem@${tag} my-site`
-      : `npm create kiem@${tag} my-site`
+      : 'npm create kiem my-site'
     assert.ok(commands.startsWith(`${generator}\ncd my-site\n`), name)
     assert.doesNotMatch(commands, /npm ci|packages\/create-kiem/)
     assert.ok(commands.split('\n').at(-1).startsWith(name))

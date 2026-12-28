@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   plan:
-    if: github.repository == 'ElianCodes/kiem' && github.ref == 'refs/heads/main'
+    if: github.repository == 'Kiemlabs/kiem' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -51,16 +51,14 @@ jobs:
       - name: Check the published installation guide from the runner
         if: github.event_name == 'workflow_dispatch' || steps.plan.outputs.publish == 'true'
         continue-on-error: true
-        env:
-          CHANNEL: ${{ steps.plan.outputs.tag }}
         run: |
           curl -fsSL --retry 2 --max-time 20 https://kiem.build/docs/getting-started/ -o "$RUNNER_TEMP/guide.html"
-          python3 - "$RUNNER_TEMP/guide.html" "$CHANNEL" <<'PY'
+          python3 - "$RUNNER_TEMP/guide.html" <<'PY'
           from html import unescape
           from pathlib import Path
           import re, sys
           text = unescape(re.sub(r'<[^>]+>', '', Path(sys.argv[1]).read_text()))
-          command = 'npm create kiem@' + sys.argv[2] + ' my-site'
+          command = 'npm create kiem my-site'
           if command not in text:
               sys.exit('Check the live guide for ' + command)
           print('Verified live guide with ' + command)
@@ -108,6 +106,10 @@ jobs:
       - name: Check the tested files
         working-directory: .kiem/artifacts
         run: shasum -a 512 -c SHA512SUMS
+      - name: Install npm with trusted publishing support for dist-tags
+        run: |
+          npm install --prefix "$RUNNER_TEMP/registry-cli" --no-save --ignore-scripts --no-audit --no-fund npm@11.21.3
+          echo "$RUNNER_TEMP/registry-cli/node_modules/.bin" >> "$GITHUB_PATH"
       - name: Publish framework, then generator
         env:
           CONFIRM: ${{ needs.plan.outputs.version }}
@@ -178,11 +180,16 @@ jobs:
           CHANNEL: ${{ needs.plan.outputs.tag }}
           npm_config_yes: 'true'
         run: |
-          npm create "kiem@$CHANNEL" my-site
+          # After the first stable release, preview builds stay on the explicit alpha channel.
+          if [[ "$CHANNEL" == alpha && "$(npm view create-kiem versions --json | jq 'any(.[]; test("^[0-9]+[.][0-9]+[.][0-9]+$"))')" == true ]]; then
+            npm create kiem@alpha my-site
+          else
+            npm create kiem my-site
+          fi
           cd my-site
           npm install
           test "$(node -p "require('./node_modules/kiem/package.json').version")" = "$VERSION"
-          test "$(node -p "require('./node_modules/kiem/package.json').name")" = '@eliancodes/kiem'
+          test "$(node -p "require('./node_modules/kiem/package.json').name")" = '@kiemlabs/kiem'
           node --input-type=module -e "await import('kiem/types')"
           npm run check
           npm run build

@@ -2,7 +2,7 @@
 // The only external modules at runtime are Node built-ins and VS Code itself.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build } from 'vite'
@@ -51,8 +51,8 @@ try {
   mkdirSync(join(ts, 'lib'), { recursive: true })
   for (const file of ['package.json', 'LICENSE.txt', 'ThirdPartyNoticeText.txt', 'lib/typescript.js'])
     copyFileSync(join(root, 'node_modules/typescript', file), join(ts, file))
-  const license = [join(source, 'LICENSE'), join(root, 'LICENSE')].find(path => existsSync(path))
-  if (license) copyFileSync(license, join(out, 'LICENSE'))
+  const license = join(root, 'LICENSE')
+  copyFileSync(license, join(out, 'LICENSE.txt'))
   const notices = ['parse5', 'entities'].map(dep =>
     dep + '\n' + readFileSync(join(root, 'node_modules', dep, 'LICENSE'), 'utf8'))
   writeFileSync(join(out, 'ThirdPartyNotices.txt'), notices.join('\n\n'))
@@ -61,7 +61,7 @@ try {
     // discovery is required to include the TypeScript parser and its notices.
     const pkg = join(stage, filename)
     writeFileSync(join(out, '.vscodeignore'), '**/*.map\n**/*.log\n**/.env*\n')
-    execFileSync('vsce', ['package', ...(license ? [] : ['--skip-license']), '--out', pkg], { cwd: out, stdio: 'inherit' })
+    execFileSync('vsce', ['package', '--out', pkg], { cwd: out, stdio: 'inherit' })
     const entries = execFileSync('unzip', ['-Z1', pkg], { encoding: 'utf8' }).trim().split('\n')
     for (const file of ['extension.cjs', 'server.mjs', 'icon.png', ...languageIcons, 'ThirdPartyNotices.txt',
       'node_modules/typescript/lib/typescript.js', 'node_modules/typescript/LICENSE.txt',
@@ -70,7 +70,10 @@ try {
   } else {
     packageOffline()
   }
-  renameSync(join(stage, filename), join(dist, filename))
+  const archive = join(stage, filename)
+  assert.deepEqual(execFileSync('unzip', ['-p', archive, 'extension/LICENSE.txt']), readFileSync(license),
+    'VSIX license differs from the repository license')
+  renameSync(archive, join(dist, filename))
   console.log('Packaged ' + join(dist, filename))
 } finally {
   rmSync(stage, { recursive: true, force: true })
@@ -83,6 +86,7 @@ function packageOffline() {
     <Identity Language="en-US" Id="${name}" Version="${version}" Publisher="${publisher}"/>
     <DisplayName>${displayName}</DisplayName>
     <Description xml:space="preserve">${manifest.description}</Description>
+    <License>extension/LICENSE.txt</License>
     <Categories>${manifest.categories.join(',')}</Categories>
     <Properties>
       <Property Id="Microsoft.VisualStudio.Code.Engine" Value="${manifest.engines.vscode}"/>
@@ -95,6 +99,7 @@ function packageOffline() {
     <Asset Type="Microsoft.VisualStudio.Services.Icons.Default" Path="extension/icon.png" Addressable="true"/>
     <Asset Type="Microsoft.VisualStudio.Code.Manifest" Path="extension/package.json" Addressable="true"/>
     <Asset Type="Microsoft.VisualStudio.Services.Content.Details" Path="extension/README.md" Addressable="true"/>
+    <Asset Type="Microsoft.VisualStudio.Services.Content.License" Path="extension/LICENSE.txt" Addressable="true"/>
   </Assets>
 </PackageManifest>`)
   writeFileSync(join(stage, '[Content_Types].xml'), `<?xml version="1.0" encoding="utf-8"?>

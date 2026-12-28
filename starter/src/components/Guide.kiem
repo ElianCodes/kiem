@@ -43,14 +43,14 @@
       <input id="setup-deno" type="radio" name="setup">
       <label for="setup-deno">Deno</label>
       <div class="setup-npm">
-        <pre tabindex="0" aria-label="Set up with npm"><code data-syntax="shell">npm create kiem@alpha my-site</code></pre>
+        <pre tabindex="0" aria-label="Set up with npm"><code data-syntax="shell">npm create kiem my-site</code></pre>
         <p>Accept dependency installation. If you skip it or your version has no prompts, run <code>npm install</code> inside <code>my-site</code> before starting the server.</p>
         <pre tabindex="0" aria-label="Start the development server"><code data-syntax="shell">cd my-site
 npm run dev</code></pre>
       </div>
       <div class="setup-pnpm">
         <p>Skip the installation prompt to install dependencies separately.</p>
-        <pre tabindex="0" aria-label="Run scripts with pnpm"><code data-syntax="shell">npm create kiem@alpha my-site
+        <pre tabindex="0" aria-label="Run scripts with pnpm"><code data-syntax="shell">npm create kiem my-site
 cd my-site
 npm install
 pnpm --config.verifyDepsBeforeRun=false run dev</code></pre>
@@ -58,7 +58,7 @@ pnpm --config.verifyDepsBeforeRun=false run dev</code></pre>
       </div>
       <div class="setup-yarn">
         <p>Skip the installation prompt to install dependencies separately.</p>
-        <pre tabindex="0" aria-label="Run scripts with Yarn Classic"><code data-syntax="shell">npm create kiem@alpha my-site
+        <pre tabindex="0" aria-label="Run scripts with Yarn Classic"><code data-syntax="shell">npm create kiem my-site
 cd my-site
 npm install
 yarn run dev</code></pre>
@@ -66,7 +66,7 @@ yarn run dev</code></pre>
       </div>
       <div class="setup-bun">
         <p>Skip the installation prompt to install dependencies separately.</p>
-        <pre tabindex="0" aria-label="Run with Bun"><code data-syntax="shell">npm create kiem@alpha my-site
+        <pre tabindex="0" aria-label="Run with Bun"><code data-syntax="shell">npm create kiem my-site
 cd my-site
 bun install
 bun --bun run dev</code></pre>

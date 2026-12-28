@@ -3,8 +3,10 @@
 Start a Kiem site with **Node.js 22.18+** and npm. Run this in a parent directory where `my-site` does not exist yet.
 
 ```sh
-npm create kiem@alpha my-site
+npm create kiem my-site
 ```
+
+To select the release channel explicitly, run `npm create kiem@alpha my-site`.
 
 Omit `my-site` to choose a project name in the terminal. Press Enter at each prompt to accept the minimal template, skip integrations, initialize Git and install dependencies.
 
@@ -20,15 +22,15 @@ npm run dev
 
 Edit `src/pages/index.kiem` and open the URL Vite prints. Follow the [meetup guide](https://kiem.build/guide/) or browse the [CLI reference](https://kiem.build/docs/cli/).
 
-The generator pins its matching version of `@eliancodes/kiem` under the local name `kiem`. If npm cannot find the generator, check `npm view create-kiem@alpha version` or use the [source checkout](#run-from-a-source-checkout).
+The generator pins its matching version of `@kiemlabs/kiem` under the local name `kiem`. If npm cannot find the generator, check `npm view create-kiem@alpha version` or use the [source checkout](#run-from-a-source-checkout).
 
 ## Choose options up front
 
-Pass generator options after npm’s `--`. If `npm create kiem@alpha -- --help` does not list `--template`, use the [source checkout](#run-from-a-source-checkout) to try these options. Use the first command to preview the files and the second to create a demo project with Tailwind and Markdown.
+Pass generator options after npm’s `--`. If `npm create kiem -- --help` does not list `--template`, use the [source checkout](#run-from-a-source-checkout) to try these options. Use the first command to preview the files and the second to create a demo project with Tailwind and Markdown.
 
 ```sh
-npm create kiem@alpha my-site -- --template demo --add tailwind,markdown --dry-run --json
-npm create kiem@alpha my-site -- --template demo --add tailwind,markdown --git --install
+npm create kiem my-site -- --template demo --add tailwind,markdown --dry-run --json
+npm create kiem my-site -- --template demo --add tailwind,markdown --git --install
 ```
 
 | Option | Effect |
@@ -42,14 +44,14 @@ npm create kiem@alpha my-site -- --template demo --add tailwind,markdown --git -
 | `--json` | Print a machine-readable result. |
 | `--root <dir>` | Use a different parent directory. |
 
-In CI, outside an interactive terminal or with `--yes`, `--dry-run` or `--json`, Kiem skips questions. Unspecified options default to the minimal template, no integrations, no Git and no installation. In `npm create --yes kiem@alpha my-site -- --yes --install` the first `--yes` lets npm fetch the generator and the second skips Kiem’s questions.
+In CI, outside an interactive terminal or with `--yes`, `--dry-run` or `--json`, Kiem skips questions. Unspecified options default to the minimal template, no integrations, no Git and no installation. In `npm create --yes kiem my-site -- --yes --install` the first `--yes` lets npm fetch the generator and the second skips Kiem’s questions.
 
 ## Bun (experimental)
 
 If prompted, skip dependency installation so Bun can install the packages.
 
 ```sh
-npm create kiem@alpha my-site
+npm create kiem my-site
 cd my-site
 bun install
 bun --bun run dev
@@ -97,3 +99,7 @@ npm run dev
 ```
 
 To generate Deno tasks locally, replace the generator line with `deno run --allow-read --allow-write packages/create-kiem/index.mjs my-site --yes`, then use `deno install` and `deno task dev` inside the generated project.
+
+## License
+
+[MIT](LICENSE)

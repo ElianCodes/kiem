@@ -3,7 +3,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import test from 'node:test'
-import { archiveName, nextVersion, published, publishPair, versionFiles } from '../scripts/release.mjs'
+import { archiveName, nextVersion, promoteAlpha, published, publishPair, versionFiles } from '../scripts/release.mjs'
 
 test('versions distinguish a fresh alpha, another alpha and a stable release', () => {
   assert.equal(nextVersion('0.0.1-alpha', 'current'), '0.0.1-alpha')
@@ -46,17 +46,29 @@ test('the release PR updates both manifests, the lock, badges and all installati
     for (const pkg of [json('package.json'), generator, lock, lock.packages[''], lock.packages['packages/create-kiem']])
       assert.equal(pkg.version, version)
     for (const pkg of [generator, lock.packages['packages/create-kiem']])
-      assert.equal(pkg.dependencies.kiem, 'npm:@eliancodes/kiem@' + version)
+      assert.equal(pkg.dependencies.kiem, 'npm:@kiemlabs/kiem@' + version)
     assert.equal(lock.packages['apps/playground'].devDependencies.kiem, 'file:../..')
     assert.equal(lock.packages.site.devDependencies.kiem, 'file:..')
     for (const path of badges) assert.ok(read(path).includes('>' + version + '</span>'))
     for (const path of guides) {
-      assert.ok(read(path).includes('npm create kiem@' + tag + ' my-site'))
+      assert.ok(read(path).includes('npm create kiem my-site'), path)
       assert.ok(!read(path).includes('kiem@' + (tag === 'latest' ? 'alpha' : 'latest')))
     }
+    for (const path of ['README.md', 'packages/create-kiem/README.md'])
+      assert.ok(read(path).includes('npm create kiem@' + tag + ' my-site'), path)
     assert.deepEqual(versionFiles(dir), { version, tag })
     previous = version
   }
+})
+
+test('only historical proposals may use a tagged installer as the sole getting-started command', t => {
+  const { dir, read, json } = fixture(t)
+  const tag = json('package.json').publishConfig.tag
+  const guide = 'site/src/pages/index.kiem'
+  writeFileSync(join(dir, guide), read(guide).replaceAll('npm create kiem my-site', 'npm create kiem@' + tag + ' my-site'))
+  assert.throws(() => versionFiles(dir, 'alpha'), /Missing install command/)
+  assert.equal(versionFiles(dir, 'alpha', { historical: true }).tag, 'alpha')
+  assert.ok(read(guide).includes('npm create kiem@alpha my-site'))
 })
 
 test('inconsistent release inputs fail before changing any version', t => {
@@ -70,12 +82,12 @@ test('inconsistent release inputs fail before changing any version', t => {
 })
 
 test('scoped npm packages use a flat archive and verify both immutable versions and dist-tags', async () => {
-  const name = '@eliancodes/kiem'
+  const name = '@kiemlabs/kiem'
   const version = '0.0.1-alpha'
   const integrity = 'sha512-test'
-  assert.equal(archiveName(name, version), 'eliancodes-kiem-0.0.1-alpha.tgz')
+  assert.equal(archiveName(name, version), 'kiemlabs-kiem-0.0.1-alpha.tgz')
   const request = async (url, options) => {
-    assert.match(url, /^https:\/\/registry\.npmjs\.org\/@eliancodes%2fkiem\?check=\d+$/)
+    assert.match(url, /^https:\/\/registry\.npmjs\.org\/@kiemlabs%2fkiem\?check=\d+$/)
     assert.equal(options.cache, 'no-store')
     return Response.json({
       name, 'dist-tags': { alpha: version, latest: '0.0.1' },
@@ -89,7 +101,68 @@ test('scoped npm packages use a flat archive and verify both immutable versions 
   await assert.rejects(published(name, version, version, () => new Response(null, { status: 403 })), /HTTP 403/)
 })
 
-const pair = ['@eliancodes/kiem', 'create-kiem'].map(name => ({ name, version: '0.0.1-alpha', integrity: name + '-hash' }))
+const pair = ['@kiemlabs/kiem', 'create-kiem'].map(name => ({ name, version: '0.0.1-alpha', integrity: name + '-hash' }))
+
+test('latest follows verified alphas in numeric order only until a stable release exists', async () => {
+  const pkg = { ...pair[1], version: '0.0.1-alpha.10' }
+  const { name, version, integrity } = pkg
+  const writes = []
+  function promote(latest, { alpha = version, digest = integrity, history = {} } = {}) {
+    return promoteAlpha(pkg, spec => writes.push(spec), () => Response.json({
+      name, 'dist-tags': { alpha, latest },
+      versions: { ...history, [version]: { name, version, dist: { integrity: digest } } },
+    }))
+  }
+  for (const latest of [undefined, '0.0.1-alpha', '0.0.1-alpha.9']) {
+    assert.equal(await promote(latest), true)
+    assert.equal(writes.pop(), name + '@' + version)
+  }
+  assert.equal(await promote(version), true, 'An already promoted version still needs a public tag check')
+  const stable = { '0.0.1': {} }
+  assert.equal(await promote('0.0.1', { history: stable }), false)
+  assert.equal(await promote('0.0.1-alpha.9', { history: stable }), false)
+  for (const latest of ['0.0.1-alpha.11', '0.0.1-beta.1', '0.0.2-alpha',
+    '0.0.1-alpha5', '0.0.1-alpha.1-alpha.2', '0.0.1-alpha.0x4'])
+    await assert.rejects(promote(latest), /unexpected latest/)
+  await assert.rejects(promote(version, { alpha: '0.0.1-alpha.11' }), /alpha tag moved/)
+  await assert.rejects(promote(version, { digest: 'other' }), /Unverified archive/)
+  assert.deepEqual(writes, [])
+})
+
+test('both alpha tags verify before latest advances, with the framework visible before the installer', async () => {
+  const events = []
+  let delayed = true
+  const lookup = (name, version, ref) => {
+    if (!ref) return null
+    events.push('verify ' + name + '@' + ref)
+    if (name === pair[0].name && ref === 'latest' && delayed) {
+      delayed = false
+      return null
+    }
+    return name + '-hash'
+  }
+  await publishPair(pair, lookup, pkg => events.push('publish ' + pkg.name), () => {}, pkg => {
+    events.push('promote ' + pkg.name)
+    return true
+  })
+  assert.deepEqual(events, [
+    'publish @kiemlabs/kiem', 'verify @kiemlabs/kiem@0.0.1-alpha',
+    'publish create-kiem', 'verify create-kiem@0.0.1-alpha',
+    'verify @kiemlabs/kiem@alpha', 'verify create-kiem@alpha',
+    'promote @kiemlabs/kiem', 'verify @kiemlabs/kiem@latest', 'verify @kiemlabs/kiem@latest',
+    'promote create-kiem', 'verify create-kiem@latest',
+  ])
+})
+
+test('stable releases skip promotion and later alphas do not expect latest to move', async () => {
+  const unexpected = () => assert.fail('Unexpected write or retry')
+  await publishPair(pair.map(pkg => ({ ...pkg, version: '0.0.1' })), name => name + '-hash',
+    unexpected, unexpected, unexpected)
+  await publishPair(pair, (name, version, ref) => {
+    assert.notEqual(ref, 'latest')
+    return name + '-hash'
+  }, unexpected, unexpected, () => false)
+})
 
 test('slow registry replication and tag updates only delay reads, including after a retry', async () => {
   let elapsed = 0
@@ -153,16 +226,16 @@ test('publishing waits for registry visibility and resumes after a failed genera
   }
   const retry = () => publishPair(pair, lookup, upload, async () => {})
   await assert.rejects(retry(), /interrupted/)
-  assert.deepEqual([...registry.keys()], ['@eliancodes/kiem'])
+  assert.deepEqual([...registry.keys()], ['@kiemlabs/kiem'])
   await retry()
   await retry()
-  assert.deepEqual(calls, ['@eliancodes/kiem', 'create-kiem', 'create-kiem'])
+  assert.deepEqual(calls, ['@kiemlabs/kiem', 'create-kiem', 'create-kiem'])
 })
 
 test('a conflicting second package or a registry failure blocks the first upload', async () => {
   const uploads = []
   const publish = lookup => publishPair(pair, lookup, pkg => uploads.push(pkg))
-  await assert.rejects(publish(name => name === '@eliancodes/kiem' ? null : 'different'), /different contents/)
+  await assert.rejects(publish(name => name === '@kiemlabs/kiem' ? null : 'different'), /different contents/)
   await assert.rejects(publish(() => { throw new Error('npm unavailable') }), /npm unavailable/)
   assert.deepEqual(uploads, [])
 })
@@ -172,12 +245,13 @@ test('an unverifiable framework upload blocks the generator', async () => {
   let elapsed = 0
   await assert.rejects(publishPair(pair, () => null, pkg => uploads.push(pkg.name), ms => { elapsed += ms }), /Cannot verify/)
   assert.ok(elapsed > 300_000 && elapsed <= 360_000)
-  assert.deepEqual(uploads, ['@eliancodes/kiem'])
+  assert.deepEqual(uploads, ['@kiemlabs/kiem'])
 })
 
-test('matching immutable versions with a stale install tag cannot complete a release', async () => {
+test('matching immutable versions with a stale install tag cannot complete a release or promote latest', async () => {
   const lookup = (name, version, ref) => name === 'create-kiem' && ref === 'alpha' ? null : name + '-hash'
   const uploads = []
-  await assert.rejects(publishPair(pair, lookup, pkg => uploads.push(pkg), async () => {}), /create-kiem@alpha/)
+  const write = pkg => uploads.push(pkg)
+  await assert.rejects(publishPair(pair, lookup, write, async () => {}, write), /create-kiem@alpha/)
   assert.deepEqual(uploads, [])
 })

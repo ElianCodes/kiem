@@ -42,7 +42,7 @@ function cachedTarball(integrity) {
 function register(manifest, integrity, path, upstream) {
   const { name, version } = manifest
   const tag = releases.includes(name) ? channel : 'latest'
-  const pack = packages.get(name) ?? { name, 'dist-tags': { [tag]: version }, versions: {} }
+  const pack = packages.get(name) ?? { name, 'dist-tags': { latest: version, [tag]: version }, versions: {} }
   const key = name + '/-/' + name.split('/').at(-1) + '-' + version + '.tgz'
   if (path) files.set(key, { name, path })
   const dist = { integrity, tarball: path ? registry + key : upstream }
@@ -142,7 +142,7 @@ try {
     register(manifest, 'sha512-' + createHash('sha512').update(readFileSync(path)).digest('base64'), path)
   }
   // With no terminal or explicit flags, creation must stay free of subprocess side effects.
-  await npm(temp, 'create', 'kiem@' + channel, 'minimal-site')
+  await npm(temp, 'create', 'kiem', 'minimal-site')
   for (const name of releases) assert.ok(downloaded.has(name), 'npm did not download ' + name)
   const minimal = join(temp, 'minimal-site')
   assert.equal(json(join(minimal, 'package.json')).devDependencies.kiem, dependency)

@@ -4,7 +4,7 @@ import { resolve } from 'node:path'
 import test from 'node:test'
 import { publishMarketplace } from '../scripts/marketplace.mjs'
 
-const env = { GITHUB_REPOSITORY: 'ElianCodes/kiem', GITHUB_REF: 'refs/heads/main' }
+const env = { GITHUB_REPOSITORY: 'Kiemlabs/kiem', GITHUB_REF: 'refs/heads/main' }
 const manifest = JSON.parse(readFileSync(new URL('../packages/vscode/package.json', import.meta.url), 'utf8'))
 const xml = '<Identity Id="kiem" Version="' + manifest.version + '" Publisher="kiem-build" /><GalleryFlags>Public</GalleryFlags>'
 const file = resolve('tested release', 'kiem-' + manifest.version + '.vsix')
@@ -24,8 +24,10 @@ test('Marketplace publishes the tested extension with OIDC and allows retries', 
 })
 
 test('Marketplace rejects a different repository, branch, version, publisher or offline build before upload', () => {
-  for (const invalid of [{ GITHUB_REPOSITORY: 'fork/kiem' }, { GITHUB_REF: 'refs/heads/feature' }])
-    assert.throws(() => publishMarketplace('.', { ...env, ...invalid }, () => assert.fail('Unexpected command')), /main|ElianCodes/)
+  for (const invalid of [
+    { GITHUB_REPOSITORY: 'fork/kiem' }, { GITHUB_REPOSITORY: 'ElianCodes/kiem' }, { GITHUB_REF: 'refs/heads/feature' },
+  ])
+    assert.throws(() => publishMarketplace('.', { ...env, ...invalid }, () => assert.fail('Unexpected command')), /main|Kiemlabs/)
   for (const [pkg, metadata, problem] of [
     [{ ...manifest, version: '0.0.0-invalid' }, xml, /differs/],
     [manifest, xml.replace('kiem-build', 'another'), /Publisher/],

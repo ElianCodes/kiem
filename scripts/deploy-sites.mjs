@@ -14,7 +14,10 @@ const workspaces = targets.map(([folder, name, domain]) => {
   const config = JSON.parse(readFileSync(cwd + 'dist/wrangler.jsonc', 'utf8'))
   assert.equal(config.name, name)
   assert.deepEqual(config.routes, [{ pattern: domain, custom_domain: true }])
-  assert.deepEqual(config.assets, { directory: './client' })
+  assert.deepEqual(config.assets, {
+    directory: './client',
+    ...(folder === 'site' && { not_found_handling: '404-page' }),
+  })
   assert.equal(config.main, undefined, 'Expected a static Kiem site')
   return { cwd, domain }
 })

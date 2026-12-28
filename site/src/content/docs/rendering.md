@@ -51,6 +51,8 @@ export function load({ request }: RequestContext) {
 
 > Do not return a Response from a build-time loader. Request reports describe potential template output. They cannot measure arbitrary response bodies.
 
+See [Error pages](/docs/error-pages/#response) for a working loader that returns HTML with status 404 or 500.
+
 ## [Verify the boundary](#check)
 
 A request route with no interactive components can still ship 0 B JS. That does not make the route static. Check both properties when you need both guarantees.

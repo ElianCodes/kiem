@@ -80,6 +80,7 @@ jobs:
       - name: Package both checked static sites, including hidden assets
         if: matrix.runtime == 'node' && matrix.version == '24'
         run: |
+          test -s site/dist/client/404.html
           test -s site/dist/client/guide/index.html
           test -s site/dist/client/docs/getting-started/index.html
           test -s apps/playground/dist/client/play.js
@@ -158,7 +159,8 @@ jobs:
             jq -e --arg name "$2" --arg domain "$3" '. == {
               name: $name, compatibility_date: .compatibility_date,
               routes: [{pattern: $domain, custom_domain: true}],
-              assets: {directory: "./client"}
+              assets: ({directory: "./client"} +
+                (if $name == "kiem-build" then {not_found_handling: "404-page"} else {} end))
             }' "$1/wrangler.jsonc"
           }
           verify_target apps/playground/dist kiem-playground play.kiem.build

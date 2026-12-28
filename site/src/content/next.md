@@ -7,6 +7,7 @@ Try a [working example](/examples/) or open the [reference](/docs/) for the part
 - [Handle a form or return JSON](/docs/forms/)
 - [Plan your routes](/docs/routing/)
 - [Render on request](/docs/rendering/)
+- [Build a 404 page and handle server errors](/docs/error-pages/)
 - [Follow a binding in VS Code](/docs/cli/#navigation)
 - [Run CI checks locally](/docs/cli/#ci)
 - [Trace an error](/docs/diagnostics/)

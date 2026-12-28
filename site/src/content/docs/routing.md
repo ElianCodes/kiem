@@ -52,4 +52,4 @@ Create a static 404.kiem page to emit 404.html. The dev server and Node preview 
 <a href="/">Browse the garden</a>
 ```
 
-> When a request route matches but a record is missing, return a Response with status 404 from that loader.
+See [Error pages](/docs/error-pages/) for a complete 404 template, host configuration and tests. When a request route matches but a record is missing, [return a 404 response from the loader](/docs/error-pages/#response).

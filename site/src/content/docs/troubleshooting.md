@@ -36,6 +36,10 @@ kiem inspect /notes/basil
 kiem why /notes/basil --server
 ```
 
+## [A blank page for missing URLs](#blank-404)
+
+If a missing URL returns HTTP 404 with an empty body, [check the fallback configuration](/docs/error-pages/#hosting). Compare the [status and body](/docs/error-pages/#verify) on preview and your deployed host. A matching request loader can also return its own error body.
+
 ## [Unexpected browser JavaScript](#budget)
 
 A state scope in a shared component or layout can add a runtime to many pages. Inspect the path reported for each binding. Check external scripts separately when the size is unknown.

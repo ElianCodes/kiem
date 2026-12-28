@@ -13,7 +13,7 @@ export function meta(title: string, description: string, path: string) {
 const files = import.meta.glob<string>('../content/docs/*.md', { query: '?raw', import: 'default', eager: true })
 const navigation = {
   'First steps': ['getting-started'],
-  'Write pages': ['templates', 'layouts', 'state', 'routing', 'rendering', 'forms', 'styling'],
+  'Write pages': ['templates', 'layouts', 'state', 'routing', 'rendering', 'error-pages', 'forms', 'styling'],
   Tools: ['cli', 'diagnostics', 'runtimes'],
   Ship: ['deployment', 'troubleshooting'],
 }

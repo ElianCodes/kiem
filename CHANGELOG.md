@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.0.1-alpha.3
+
+- Make kiem why readable in a terminal (#9) ([d2a989a1](https://github.com/Kiemlabs/kiem/commit/d2a989a10aef1bbced9f55294f58a4e4a06f6b87))
+- Deploy the tested playground and website together on main (#17) ([b365faf0](https://github.com/Kiemlabs/kiem/commit/b365faf02a95068628d2f6144074a9aaa45d710b))
+- Prepare Kiem for VS Code 0.0.4 (#16) ([58365ecb](https://github.com/Kiemlabs/kiem/commit/58365ecb8aff223f84018194be63e3d5e3f89ce1))
+- perf: tree-shake the browser runtime per page (#14) ([81f1ad22](https://github.com/Kiemlabs/kiem/commit/81f1ad2261ef4f829bb801af1320cd318489455d))
+- Support typed data-show conditions from the editor to the rendered page (#13) ([74b14d65](https://github.com/Kiemlabs/kiem/commit/74b14d65047db2ef9c8d470e439a5bd7bf7b91fe))
+- Build the guide and reference from Markdown with Kiem (#12) ([5cde6187](https://github.com/Kiemlabs/kiem/commit/5cde6187710593674d71b62b0a51dab25d856442))
+- Add social previews and GitHub links to the site and playground (#11) ([4ec8e241](https://github.com/Kiemlabs/kiem/commit/4ec8e241fc0d959f6d2358bd0dba132bc29c1936))
+- Give the minimal starter a single-page welcome screen (#10) ([9914793a](https://github.com/Kiemlabs/kiem/commit/9914793a257a643a8fe6ce614dfaa9d50abb688e))
+- Guide npm create kiem with Clack and keyboard selection (#8) ([7125fddd](https://github.com/Kiemlabs/kiem/commit/7125fdddf50ffa57dc81ef0ceb1b37fcddbc72af))
+
 ## 0.0.1-alpha.2
 
 - Move publishing to Kiemlabs, license Kiem under MIT and deploy kiem.build on merge (#7) ([b53ec69b](https://github.com/Kiemlabs/kiem/commit/b53ec69b1b38bf4e087632212ed424e1cd949df8))

@@ -1,6 +1,10 @@
 // Shared by the directory and future retrieval checks. IDs are independent
 // of the site's URL format. A null result means no documented match.
 export const queries = [
+  ['boolean props', 'templates#props'],
+  ['data-bind-featured', 'templates#props'],
+  ['noindex layout', 'templates#props'],
+  ['AMBIGUOUS_FLAG', 'templates#props'],
   ['--max-js', 'cli#check'],
   ['--seo', 'cli#seo'],
   ['duplicate title', 'cli#seo'],

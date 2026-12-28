@@ -10,6 +10,7 @@ const tasks: Record<string, string> = {
   'templates#data': 'templates template loader data',
   'templates#repeat': 'data-each data-if loop list conditional render',
   'templates#bindings': 'data-bind data-text data-bind-href attribute attributes',
+  'templates#props': 'boolean props noindex layout data-bind-featured ambiguous_flag',
   'templates#syntax': 'data-syntax highlight code samples',
   'layouts#fill': 'head metadata meta tag tags slot description title add page insert inject',
   'state#scope': 'data-state data-value',

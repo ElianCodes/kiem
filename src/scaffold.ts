@@ -270,6 +270,7 @@ export function create(root: string, name: string, dryRun = false) {
   if (existsSync(project)) throw issue('ALREADY_EXISTS', 'scaffold', `Directory already exists: ${name}`, {
     file: name, hint: 'Choose a new directory name so the existing project stays intact.',
   })
+  const pkg = JSON.parse(readFileSync(join(framework, 'package.json'), 'utf8'))
   const local = existsSync(join(framework, 'src', 'scaffold.ts'))
   // npm resolves relative dependencies against the physical path (e.g. /private/var on macOS).
   const dependency = local
@@ -277,7 +278,7 @@ export function create(root: string, name: string, dryRun = false) {
       relative(join(realpathSync(root), name), framework)
         .split(sep)
         .join('/')
-    : JSON.parse(readFileSync(join(framework, 'package.json'), 'utf8')).version
+    : 'npm:' + pkg.name + '@' + pkg.version
   const files: Files = {
     [name + '/package.json']: json({
       name,

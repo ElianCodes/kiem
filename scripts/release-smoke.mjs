@@ -9,14 +9,16 @@ import { createServer } from 'node:http'
 import { homedir, tmpdir } from 'node:os'
 import { delimiter, dirname, join, resolve } from 'node:path'
 import { promisify } from 'node:util'
+import { archiveName } from './release.mjs'
 
 assert.equal(process.argv.length, 3, 'Usage: node scripts/release-smoke.mjs <tarball-directory>')
 const json = path => JSON.parse(readFileSync(path, 'utf8'))
-const { version, publishConfig } = json(new URL('../package.json', import.meta.url))
+const { name: framework, version, publishConfig } = json(new URL('../package.json', import.meta.url))
 const channel = publishConfig?.tag ?? 'latest'
 const lock = json(new URL('../package-lock.json', import.meta.url))
 const folder = resolve(process.argv[2])
-const releases = ['kiem', 'create-kiem']
+const releases = [framework, 'create-kiem']
+const dependency = 'npm:' + framework + '@' + version
 const packages = new Map()
 const files = new Map()
 const downloaded = new Set()
@@ -129,25 +131,27 @@ try {
     register({ ...pkg, name }, pkg.integrity, cachedTarball(pkg.integrity), pkg.resolved)
   }
   for (const name of releases) {
-    const path = join(folder, name + '-' + version + '.tgz')
+    const path = join(folder, archiveName(name, version))
     const manifest = JSON.parse(execFileSync('tar', ['-xOf', path, 'package/package.json'], { encoding: 'utf8' }))
     assert.equal(manifest.name, name)
     assert.equal(manifest.version, version)
     assert.equal(manifest.publishConfig?.tag ?? 'latest', channel)
     assert.ok(!manifest.private, name + ' is still private')
-    if (name === 'create-kiem') assert.equal(manifest.dependencies.kiem, version)
+    if (name === 'create-kiem') assert.equal(manifest.dependencies.kiem, dependency)
     register(manifest, 'sha512-' + createHash('sha512').update(readFileSync(path)).digest('base64'), path)
   }
   await npm(temp, 'create', 'kiem@' + channel, 'my-site')
   for (const name of releases) assert.ok(downloaded.has(name), 'npm did not download ' + name)
-  assert.equal(json(join(site, 'package.json')).devDependencies.kiem, version)
+  assert.equal(json(join(site, 'package.json')).devDependencies.kiem, dependency)
   await npm(site, 'install')
   const installed = join(site, 'node_modules/kiem')
   assert.ok(lstatSync(installed).isDirectory(), 'Expected an installed package, not a checkout link')
   assert.equal(json(join(installed, 'package.json')).version, version)
+  assert.equal(json(join(installed, 'package.json')).name, framework)
+  execFileSync(process.execPath, ['--input-type=module', '-e', "await import('kiem/types')"], { cwd: site, env: environment() })
   const entry = json(join(site, 'package-lock.json')).packages['node_modules/kiem']
-  assert.equal(entry.resolved, packages.get('kiem').versions[version].dist.tarball)
-  assert.equal(entry.integrity, packages.get('kiem').versions[version].dist.integrity)
+  assert.equal(entry.resolved, packages.get(framework).versions[version].dist.tarball)
+  assert.equal(entry.integrity, packages.get(framework).versions[version].dist.integrity)
   await dev()
   await npm(site, 'run', 'check')
   await npm(site, 'run', 'build')

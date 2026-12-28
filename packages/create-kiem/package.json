@@ -21,7 +21,7 @@
     "node": ">=22.18.0"
   },
   "dependencies": {
-    "kiem": "0.0.1-alpha"
+    "kiem": "npm:@eliancodes/kiem@0.0.1-alpha"
   },
   "files": [
     "index.mjs"

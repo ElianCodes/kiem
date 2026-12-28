@@ -20,6 +20,8 @@ npm install
 npm run dev
 ```
 
+The generator installs [@eliancodes/kiem](https://www.npmjs.com/package/@eliancodes/kiem) under the local name `kiem`. To add Kiem to an existing project, run `npm install --save-dev kiem@npm:@eliancodes/kiem@alpha`. This keeps the `kiem` CLI and `kiem/types` imports available.
+
 Open the URL Vite prints. Edit `src/pages/index.kiem` to change the homepage. Visit `/guide/` to build a meetup schedule with reusable components. The homepage ships a counter. The guide runs its TypeScript loader at build time and sends 0 B of JavaScript. Compare them in a second terminal inside `my-site`.
 
 ```sh

@@ -13,7 +13,7 @@ npm install
 npm run dev
 ```
 
-The published generator pins your project's `kiem` dependency to its matching version. To preview the files without creating a directory, run `npm create kiem@alpha my-site -- --dry-run --json`.
+The generator pins the matching version of `@eliancodes/kiem` under the local name `kiem`. This keeps the CLI and `kiem/types` imports consistent with the guide. To preview the files without creating a directory, run `npm create kiem@alpha my-site -- --dry-run --json`.
 
 ## Bun (experimental)
 

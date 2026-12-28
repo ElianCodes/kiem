@@ -177,5 +177,7 @@ jobs:
           cd my-site
           npm install
           test "$(node -p "require('./node_modules/kiem/package.json').version")" = "$VERSION"
+          test "$(node -p "require('./node_modules/kiem/package.json').name")" = '@eliancodes/kiem'
+          node --input-type=module -e "await import('kiem/types')"
           npm run check
           npm run build

@@ -3,7 +3,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import test from 'node:test'
-import { nextVersion, publishPair, versionFiles } from '../scripts/release.mjs'
+import { archiveName, nextVersion, published, publishPair, versionFiles } from '../scripts/release.mjs'
 
 test('versions distinguish a fresh alpha, another alpha and a stable release', () => {
   assert.equal(nextVersion('0.0.1-alpha', 'current'), '0.0.1-alpha')
@@ -46,7 +46,7 @@ test('the release PR updates both manifests, the lock, badges and all installati
     for (const pkg of [json('package.json'), generator, lock, lock.packages[''], lock.packages['packages/create-kiem']])
       assert.equal(pkg.version, version)
     for (const pkg of [generator, lock.packages['packages/create-kiem']])
-      assert.equal(pkg.dependencies.kiem, version)
+      assert.equal(pkg.dependencies.kiem, 'npm:@eliancodes/kiem@' + version)
     assert.equal(lock.packages['apps/playground'].devDependencies.kiem, 'file:../..')
     assert.equal(lock.packages.site.devDependencies.kiem, 'file:..')
     for (const path of badges) assert.ok(read(path).includes('>' + version + '</span>'))
@@ -69,7 +69,26 @@ test('inconsistent release inputs fail before changing any version', t => {
   assert.equal(read('package.json'), original)
 })
 
-const pair = ['kiem', 'create-kiem'].map(name => ({ name, version: '0.0.1-alpha', integrity: name + '-hash' }))
+test('scoped npm packages use a flat archive and verify both immutable versions and dist-tags', async () => {
+  const name = '@eliancodes/kiem'
+  const version = '0.0.1-alpha'
+  const integrity = 'sha512-test'
+  assert.equal(archiveName(name, version), 'eliancodes-kiem-0.0.1-alpha.tgz')
+  const request = async url => {
+    assert.equal(url, 'https://registry.npmjs.org/@eliancodes%2fkiem')
+    return Response.json({
+      name, 'dist-tags': { alpha: version, latest: '0.0.1' },
+      versions: { [version]: { name, version, dist: { integrity } } },
+    })
+  }
+  assert.equal(await published(name, version, version, request), integrity)
+  assert.equal(await published(name, version, 'alpha', request), integrity)
+  assert.equal(await published(name, version, 'latest', request), null)
+  assert.equal(await published(name, '0.0.2', '0.0.2', request), null)
+  await assert.rejects(published(name, version, version, () => new Response(null, { status: 403 })), /HTTP 403/)
+})
+
+const pair = ['@eliancodes/kiem', 'create-kiem'].map(name => ({ name, version: '0.0.1-alpha', integrity: name + '-hash' }))
 
 test('publishing waits for registry visibility and resumes after a failed generator upload', async () => {
   const calls = []
@@ -84,16 +103,16 @@ test('publishing waits for registry visibility and resumes after a failed genera
   }
   const retry = () => publishPair(pair, lookup, upload, async () => {})
   await assert.rejects(retry(), /interrupted/)
-  assert.deepEqual([...registry.keys()], ['kiem'])
+  assert.deepEqual([...registry.keys()], ['@eliancodes/kiem'])
   await retry()
   await retry()
-  assert.deepEqual(calls, ['kiem', 'create-kiem', 'create-kiem'])
+  assert.deepEqual(calls, ['@eliancodes/kiem', 'create-kiem', 'create-kiem'])
 })
 
 test('a conflicting second package or a registry failure blocks the first upload', async () => {
   const uploads = []
   const publish = lookup => publishPair(pair, lookup, pkg => uploads.push(pkg))
-  await assert.rejects(publish(name => name === 'kiem' ? null : 'different'), /different contents/)
+  await assert.rejects(publish(name => name === '@eliancodes/kiem' ? null : 'different'), /different contents/)
   await assert.rejects(publish(() => { throw new Error('npm unavailable') }), /npm unavailable/)
   assert.deepEqual(uploads, [])
 })
@@ -101,7 +120,7 @@ test('a conflicting second package or a registry failure blocks the first upload
 test('an unverifiable framework upload blocks the generator', async () => {
   const uploads = []
   await assert.rejects(publishPair(pair, () => null, pkg => uploads.push(pkg.name), async () => {}), /Cannot verify/)
-  assert.deepEqual(uploads, ['kiem'])
+  assert.deepEqual(uploads, ['@eliancodes/kiem'])
 })
 
 test('matching immutable versions with a stale install tag cannot complete a release', async () => {

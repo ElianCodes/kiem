@@ -1,6 +1,6 @@
 # Releasing Kiem
 
-The framework (`kiem`) and project generator (`create-kiem`) ship together. The generator depends on that exact framework version. The website, playground and VS Code extension are excluded from npm publication. The extension has its own version and ships as a VSIX attachment.
+The framework (`@eliancodes/kiem`) and project generator (`create-kiem`) ship together. The generator depends on that exact framework version. The website, playground and VS Code extension are excluded from npm publication. The extension has its own version and ships as a VSIX attachment.
 
 ## Rehearse locally
 
@@ -18,12 +18,12 @@ npm run release:check
 
 1. Review the files going to npm, the intended package ownership and license, and the repository visibility. npm publishes public packages even when the GitHub repository is private. A private GitHub release is visible only to people with repository access.
 2. Commit the complete project including the workflows. On GitHub, run **Actions → Release → Run workflow** on `main` with **confirm** empty. This runs the CI matrix, including the packaged installer and an offline `npm publish --dry-run`. Inspect the `kiem-release` artifact. It contains two tarballs, the VSIX and `SHA512SUMS`. No version bump is needed for `0.0.1-alpha`.
-3. Configure the GitHub environment `npm` for `main` and enable reviewer approval where available. To create new packages before trusted publishing is available, put a short-lived granular npm token authorized to create both packages in the environment secret `NPM_TOKEN`. For unattended publishing the token needs write access and permission to bypass 2FA. Keep it out of repository files and logs.
+3. Configure the GitHub environment `npm` for `main` and enable reviewer approval where available. For the first release, download the tested artifact and verify it with `shasum -a 512 -c SHA512SUMS`. As an npm maintainer, publish the framework archive first and the generator second using `npm publish <archive.tgz> --ignore-scripts --access public --tag alpha`. Confirm each upload with npm. The workflow can then verify the matching archives and finish the release without an npm token.
 4. To publish, run **Release** on `main` again. Enter the exact version, for example `0.0.1-alpha`, without a leading `v`. Approve the environment if prompted. The workflow tests the selected commit again, verifies the downloaded files and publishes the tested tarballs in order. It checks both immutable versions and npm tags before creating the GitHub release with generated notes and the four attachments.
 5. Verify the public install from a new directory outside the repository. For the first alpha, both version queries should print `0.0.1-alpha`.
 
 ```sh
-npm view kiem@alpha version
+npm view @eliancodes/kiem@alpha version
 npm view create-kiem@alpha version
 npm create kiem@alpha my-site
 cd my-site
@@ -37,7 +37,7 @@ Website deployment is separate. After verifying the public commands, deploy the 
 
 ## Switch to trusted publishing
 
-Remove the bootstrap secret and revoke its token after the initial release. Before the next publish, configure a [GitHub Actions trusted publisher](https://docs.npmjs.com/trusted-publishers/) on **each** npm package. Use owner `ElianCodes`, repository `kiem`, workflow filename `release.yml`, environment `npm` and permission to run `npm publish`. Configure this close to the next release. npm requires the first successful publish within two days of creating a trusted publisher.
+If a temporary `NPM_TOKEN` was used, remove the bootstrap secret and revoke its token after the initial release. Before the next publish, configure a [GitHub Actions trusted publisher](https://docs.npmjs.com/trusted-publishers/) on **each** npm package. Use owner `ElianCodes`, repository `kiem`, workflow filename `release.yml`, environment `npm` and permission to run `npm publish`. Configure this close to the next release. npm requires the first successful publish within two days of creating a trusted publisher.
 
 The release job runs on a GitHub-hosted runner with Node 24 and OIDC permission. Use npm 11.5.1 or newer. Keep the two package repository URLs in sync with GitHub if the project moves. After verifying trusted publishing, restrict token-based publishing in both packages’ settings.
 

@@ -12,7 +12,9 @@ const generator = 'packages/create-kiem'
 const badges = ['starter/src/pages/index.kiem', 'starter/src/pages/guide.kiem', 'site/src/components/SiteHeader.kiem']
 const guides = ['README.md', generator + '/README.md', 'starter/src/components/Guide.kiem',
   'site/src/pages/index.kiem', 'site/src/shared/reference.ts']
-const names = ['kiem', 'create-kiem']
+const names = ['@eliancodes/kiem', 'create-kiem']
+const dependency = version => 'npm:' + names[0] + '@' + version
+export const archiveName = (name, version) => name.replace(/^@/, '').replace('/', '-') + '-' + version + '.tgz'
 
 export function nextVersion(version, bump) {
   const match = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-alpha(?:\.(0|[1-9]\d*))?)?$/.exec(version)
@@ -62,8 +64,8 @@ export function versionFiles(dir, bump = 'current') {
     pkg.version = version
   }
   for (const pkg of [create, lock.packages[generator]]) {
-    assert.equal(pkg.dependencies.kiem, old, 'create-kiem must pin the matching kiem version')
-    pkg.dependencies.kiem = version
+    assert.equal(pkg.dependencies.kiem, dependency(old), 'create-kiem must pin the matching kiem version')
+    pkg.dependencies.kiem = dependency(version)
   }
   for (const [path, pkg] of [['package.json', framework], [generator + '/package.json', create], ['package-lock.json', lock]])
     edits.set(path, JSON.stringify(pkg, null, 2) + '\n')
@@ -87,7 +89,7 @@ export function versionFiles(dir, bump = 'current') {
 }
 
 function archive(name, version) {
-  return join(root, '.kiem/artifacts', name + '-' + version + '.tgz')
+  return join(root, '.kiem/artifacts', archiveName(name, version))
 }
 
 function pack({ version }) {
@@ -99,27 +101,31 @@ function pack({ version }) {
   for (const name of names) {
     const result = results.find(pkg => pkg.name === name)
     assert.equal(result.version, version)
+    assert.equal(result.filename, archiveName(name, version))
     const paths = result.files.map(file => file.path)
-    const required = name === 'kiem'
+    const required = name === names[0]
       ? ['bin/kiem.mjs', 'bin/kiem-lsp.mjs', 'lib/cli.js', 'lib/lsp.js', 'lib/route.d.ts',
         'starter/src/pages/index.kiem', 'starter/public/style.css', 'diagnostics.schema.json']
       : ['index.mjs']
     for (const path of ['package.json', 'README.md', ...required])
       assert.ok(paths.includes(path), 'Missing ' + name + '/' + path)
-    const allowed = name === 'kiem' ? /^(bin\/kiem(-lsp)?\.mjs|lib\/[\w-]+\.(js|d\.ts)|starter\/(src|public)\/[^.][\w/.-]*\.(kiem|ts|css|svg)|diagnostics\.schema\.json)$/ : /^index\.mjs$/
+    const allowed = name === names[0] ? /^(bin\/kiem(-lsp)?\.mjs|lib\/[\w-]+\.(js|d\.ts)|starter\/(src|public)\/[^.][\w/.-]*\.(kiem|ts|css|svg)|diagnostics\.schema\.json)$/ : /^index\.mjs$/
     for (const path of paths)
       assert.ok(['package.json', 'README.md'].includes(path) || allowed.test(path), 'Unexpected package file ' + path)
     console.log(result.filename, result.integrity)
   }
 }
 
-async function published(name, version, ref = version) {
-  const response = await fetch(registry + name + '/' + ref, { signal: AbortSignal.timeout(15000) })
+export async function published(name, version, ref = version, request = fetch) {
+  const response = await request(registry + name.replace('/', '%2f'), { signal: AbortSignal.timeout(15000) })
   if (response.status === 404) return null
   assert.ok(response.ok, 'npm lookup failed for ' + name + ' (HTTP ' + response.status + ')')
-  const pkg = await response.json()
+  const metadata = await response.json()
+  assert.equal(metadata.name, name)
+  if (ref !== version && metadata['dist-tags']?.[ref] !== version) return null
+  const pkg = metadata.versions?.[version]
+  if (!pkg) return null
   assert.equal(pkg.name, name)
-  if (ref !== version && pkg.version !== version) return null
   assert.equal(pkg.version, version)
   assert.ok(pkg.dist?.integrity, 'npm returned no integrity for ' + name)
   return pkg.dist.integrity

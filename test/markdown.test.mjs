@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { JSDOM } from 'jsdom'
 import { buildSite } from '../lib/build.js'
 import { add } from '../lib/scaffold.js'
+import { formatDocument } from '../lib/format.js'
 import { compile } from '../lib/template.js'
 
 function project(t) {
@@ -44,6 +45,29 @@ test('standalone pages and loader fragments preserve literal Markdown, escaped c
     assert.equal(page.querySelector('.tok-binding').textContent, '{{ title }}')
     assert.equal(page.querySelector('script, [data-state], [data-markdown]'), null)
   }
+})
+
+test('self-closing Markdown containers render a closing tag before their next sibling', async t => {
+  const { root, write, doc } = project(t)
+  add(root, ['markdown'])
+  write('pages/index.page.ts', "export const load = ({ markdown }) => ({ post: markdown('**Hello**') })")
+  const short = `<main>
+  <h1>My blog</h1>
+  <article data-markdown="post" />
+  <footer>After</footer>
+</main>`
+  assert.equal(formatDocument(short), short)
+  const build = async source => {
+    write('pages/index.kiem', source)
+    const [route] = await buildSite(root)
+    assert.equal(route.jsBytes, 0)
+    return readFileSync(join(root, 'dist/client/index.html'), 'utf8')
+  }
+  const paired = await build(short.replace(' />', '></article>'))
+  assert.equal(await build(short), paired)
+  const page = doc('index.html')
+  assert.equal(page.querySelector('main > article > p > strong').textContent, 'Hello')
+  assert.equal(page.querySelector('main > article + footer').textContent, 'After')
 })
 
 test('the adapter requires opt-in and static rendering, including in nested components', async t => {

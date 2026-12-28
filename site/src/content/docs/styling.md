@@ -60,14 +60,16 @@ export function load({ markdown }: { markdown: MarkdownRenderer }) {
 }
 ```
 
-Use `data-markdown` to fill the article. Visit `/garden/` and check the route with `npm run kiem -- check /garden --static --max-js 0`.
+Use `data-markdown` to fill the article. In a `.kiem` template, the shorthand below produces the same HTML as `<article data-markdown="intro"></article>`. Kiem adds the closing tag after the rendered Markdown.
 
 ```kiem src/pages/garden.kiem
 <main>
   <h1>Growing herbs</h1>
-  <article data-markdown="intro"></article>
+  <article data-markdown="intro" />
 </main>
 ```
+
+Visit `/garden/` and check the route with `npm run kiem -- check /garden --static --max-js 0`.
 
 > Render trusted author files only. Markdown permits raw HTML. Use `data-text` for visitor input. Fragments keep `{{ bindings }}` literal and never execute MDX or template code.
 

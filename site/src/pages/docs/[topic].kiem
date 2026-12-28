@@ -10,9 +10,9 @@
     <article class="doc-body">
       <header class="doc-intro">
         <p class="eyebrow"><a href="/docs/">Docs</a> / {{ topic.group }}</p>
-        <div data-markdown="topic.intro"></div>
+        <div data-markdown="topic.intro" />
       </header>
-      <section data-each="part of topic.sections" data-bind-id="part.id" data-markdown="part.body"></section>
+      <section data-each="part of topic.sections" data-bind-id="part.id" data-markdown="part.body" />
       <nav class="doc-pager" aria-label="More documentation">
         <a data-bind-href="previous.href"><small>← Previous</small>{{ previous.title }}</a>
         <a data-bind-href="next.href"><small>Next →</small>{{ next.title }}</a>

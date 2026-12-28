@@ -628,7 +628,8 @@ export function render(
             ...span(t.file, node.markdown, node.markdown.path.length),
             hint: 'Run "kiem add markdown" and return markdown(source) from load({ markdown }). Use data-text for plain text.',
           })
-        return '<' + node.tag + attrString(props) + '>' + value.html + node.end
+        // Markdown fills a container even when the template uses <article ... />.
+        return `<${node.tag}${attrString(props)}>${value.html}</${node.tag}>`
       }
       const syntax = node.tag === 'code' && props['data-syntax']
       if (typeof syntax === 'string' && syntax) {

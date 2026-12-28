@@ -1,0 +1,10 @@
+{
+  "0.0.1-alpha.4": {
+    "revision": "430c23248dd463d2cdbfe5bd7e51ffa65d691d83",
+    "sha256": "21ad75864ee3d6deb93c8590b86294bc37740bf4fd2e0b2c17ad9450a0ca6e9c"
+  },
+  "0.0.1-alpha.5": {
+    "revision": "1d0342532224f82382c217f2d71a906d82944fad",
+    "sha256": "16cf7689d5ebe8eb38d0a98f0e0b6ac81d6f95432f5ecc9e74f7405ad7848fa6"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "name": "kiem-docs-mcp",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "index": "node ../../scripts/docs/snapshots.mjs",
+    "dev": "npm run index && wrangler dev --local",
+    "test": "npm run index && npm run bundle && node --test test/*.test.mjs",
+    "bundle": "wrangler deploy --dry-run --outdir dist"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "miniflare": "5.20261217.1",
+    "wrangler": "4.177.0"
+  }
+}

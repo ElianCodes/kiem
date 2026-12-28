@@ -1,0 +1,31 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { checkIndex, expand, buildIndex } from '../../../scripts/docs/index.mjs'
+import { checkText, exportsFor } from '../../../scripts/docs/text.mjs'
+import { catalog } from '../src/catalog.js'
+import indexes from '../src/indexes.json' with { type: 'json' }
+
+test('a late retry cannot promote an older snapshot or leak main', () => {
+  const lookup = catalog([...indexes].reverse())
+  const args = { query: 'data-show' }
+  const latest = lookup('search_docs', args)
+  assert.equal(latest.version, '0.0.1-alpha.5')
+  assert.deepEqual(lookup('search_docs', args), latest)
+  assert.equal(lookup('search_docs', { ...args, version: 'v0.0.1-alpha.4' }).version, '0.0.1-alpha.4')
+  assert.equal(lookup('search_docs', { ...args, version: 'v0.0.1-alpha.2' }).error, 'unsupported_version')
+  assert.throws(() => catalog([...indexes, indexes[0]]), /Invalid snapshot/)
+})
+
+test('the site and Worker agree on main, malformed sources fail closed', () => {
+  const index = buildIndex()
+  assert.deepEqual(JSON.parse(JSON.stringify(index)), indexes.find(i => i.version === 'main'))
+  assert.throws(() => checkIndex({ pages: [index.pages[0], index.pages[0]] }), /Duplicate ID/)
+  assert.throws(() => expand('```ts @missing\n```', {}, 'https://kiem.build/'), /Missing/)
+  const text = exportsFor(index)['llms-full.txt']
+  assert.doesNotMatch(text, /@src\//)
+  const response = new Response(text)
+  checkText(response, text, index.revision, 'main')
+  assert.throws(() => checkText(response, text, 'stale', 'main'), /revision mismatch/)
+  assert.throws(() => checkText(new Response('', { headers: { 'content-type': 'text/html' } }),
+    text, index.revision, 'main'), /plain-text/)
+})

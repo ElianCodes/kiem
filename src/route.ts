@@ -1,14 +1,38 @@
+import { isRead, methodNotAllowed, runEndpoint, type Handlers } from './endpoint.js'
+import { contextualize, DiagnosticError, issue } from './diagnostic.js'
 import { render, validate, type ClientTrace, type Template } from './template.js'
 
-type Params = Record<string, string>
+export type { Diagnostic, Phase as DiagnosticPhase } from './diagnostic.js'
+export type { DiagnosticReport } from './reporter.js'
+
+export type Params = Record<string, string>
 export type Data = Record<string, unknown>
-export interface Loader {
+export interface LoadContext<Env = Record<string, unknown>> {
+  params: Params
+  request?: Request
+  headers?: Headers
+  env?: Env
+}
+export interface RequestContext<Env = Record<string, unknown>> extends LoadContext<Env> {
+  env: Env
+  request: Request
+  headers: Headers
+}
+export type { Endpoint } from './endpoint.js'
+export interface Loader extends Handlers {
   render?: 'static' | 'request'
   paths?: () => Params[] | Promise<Params[]>
-  load?: (context: { params: Params; request?: Request }) => Data | Promise<Data>
+  load?: (context: LoadContext) => Data | Response | Promise<Data | Response>
+}
+export interface ApiRoute {
+  pattern: string
+  loader: string
+  methods: string[]
+  actionPaths?: string[]
 }
 export interface Page {
   pattern: string
+  methods?: string[]
   template: Template
   components: Record<string, Template>
   loader?: string
@@ -56,7 +80,7 @@ export function documentFor(page: Page, data: Data, script: string, trace?: Clie
     const end = html.toLowerCase().lastIndexOf('</body>')
     html = end < 0 ? html + tag : html.slice(0, end) + tag + html.slice(end)
   }
-  validate(html, page.template.file)
+  validate(html, page.template.file, page)
   return html
 }
 
@@ -67,25 +91,65 @@ export async function renderPage(
   script: string,
   request?: Request,
   trace?: ClientTrace,
+  headers?: Headers,
+  env?: Record<string, unknown>,
 ) {
-  const data = mod.load ? await mod.load({ params, request }) : {}
-  if (!data || Array.isArray(data) || typeof data !== 'object')
-    throw new Error(`${page.loader}: load() must return an object`)
-  return documentFor(page, data, script, trace)
+  let data
+  try {
+    const context: LoadContext = { params, request, headers }
+    if (request) context.env = env ?? {}
+    data = mod.load ? await mod.load(context) : {}
+  } catch (error) {
+    throw contextualize(error, 'LOADER_FAILED', 'loader', {
+      file: page.loader, route: pathnameFor(page.pattern, params),
+      hint: 'Check load() and its dependencies. Return a data object or a Response for a request route.',
+    })
+  }
+  if (data instanceof Response && request) return data
+  if (data instanceof Response || !data || Array.isArray(data) || typeof data !== 'object') {
+    const response = data instanceof Response
+    throw issue(response ? 'STATIC_RESPONSE' : 'INVALID_LOADER_RESULT', 'loader',
+      response ? 'returning a Response requires render = "request"' : 'load() must return an object', {
+        file: page.loader, route: pathnameFor(page.pattern, params),
+        hint: response ? 'Return an object for static HTML, or enable a server adapter and export const render = "request".'
+          : 'Return an object such as { posts } from every branch of load().',
+      })
+  }
+  try {
+    return documentFor(page, data, script, trace)
+  } catch (error) {
+    const context = { file: page.template.file, route: pathnameFor(page.pattern, params) }
+    const failure = contextualize(error, 'RENDER_FAILED', 'render', context)
+    const d = failure.diagnostic
+    if (d.file?.endsWith('.md') && d.line) d.origin = 'generated'
+    if (error instanceof DiagnosticError && page.loader && d.phase === 'render')
+      d.related = [...d.related ?? [], { file: page.loader, message: 'Page data' }]
+    throw failure
+  }
 }
 
-export function requestHandler(routes: [Page, Loader][], staticPaths: string[], script: string) {
+export function requestHandler(
+  routes: [Page | ApiRoute, Loader][], staticPaths: string[], script: string, site?: string,
+) {
   const files = new Set(staticPaths)
-  return async (request: Request): Promise<Response | undefined> => {
+  const handle = async (request: Request, env?: Record<string, unknown>): Promise<Response | undefined> => {
     const path = decodeURIComponent(new URL(request.url).pathname).replace(/\/$/, '') || '/'
-    if (files.has(path)) return
+    const file = files.has(path)
+    if (file && isRead(request.method)) return
     for (const [page, mod] of routes) {
+      // Only a matching page action may handle a write to a prerendered URL.
+      const actions = !('template' in page) && page.actionPaths
+      if (actions ? !actions.includes(path) : file) continue
       const params = match(page.pattern, path)
       if (!params) continue
-      const html = await renderPage(page, mod, params, script, request)
-      return new Response(html, {
-        headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'private, no-store' },
-      })
+      if (!('template' in page) || !isRead(request.method)) {
+        return runEndpoint(page, mod, params, request, site, env)
+      }
+      const headers = new Headers({ 'content-type': 'text/html; charset=utf-8', 'cache-control': 'private, no-store' })
+      const result = await renderPage(page, mod, params, script, request, undefined, headers, env)
+      return result instanceof Response ? result : new Response(result, { headers })
     }
+    if (!isRead(request.method)) return methodNotAllowed()
   }
+  return Object.assign(handle, { acceptsWrites: true })
 }

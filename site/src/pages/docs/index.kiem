@@ -1,0 +1,24 @@
+<DocsShell data-bind-meta="meta">
+  <template slot="head"><script src="/docs-search.js" defer></script></template>
+  <div class="doc-index">
+    <header class="doc-intro">
+      <p class="eyebrow">Kiem / Reference</p>
+      <h1>Find your <em>next step.</em></h1>
+      <p>Look up a binding, loader or command. To build a working meetup schedule from scratch, <a href="/guide/">follow the guide</a>.</p>
+    </header>
+    <div class="doc-search" role="search" hidden>
+      <label for="find-doc">Search the docs</label>
+      <input id="find-doc" type="search" placeholder="Search for slots, data-model, --max-js…" autocomplete="off">
+      <kbd aria-hidden="true">/</kbd>
+      <p role="status" aria-live="polite"></p>
+    </div>
+    <section class="doc-group" data-each="group of groups">
+      <h2>{{ group.title }}</h2>
+      <ul>
+        <li data-each="topic of group.topics" data-bind-data-terms="topic.terms">
+          <a data-bind-href="topic.href"><strong>{{ topic.title }}</strong><span>{{ topic.description }}</span><b aria-hidden="true">↗</b></a>
+        </li>
+      </ul>
+    </section>
+  </div>
+</DocsShell>

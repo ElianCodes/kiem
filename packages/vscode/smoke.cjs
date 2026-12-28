@@ -1,0 +1,35 @@
+// Run via VS Code's --extensionTestsPath against the locally installed VSIX.
+const assert = require('node:assert/strict')
+const vscode = require('vscode')
+const { setTimeout: delay } = require('node:timers/promises')
+
+exports.run = async function () {
+  const { workspace, commands, languages, Position, Uri } = vscode
+  const root = workspace.workspaceFolders[0].uri
+  const file = Uri.joinPath(root, 'src/pages/index.kiem')
+  const extension = vscode.extensions.getExtension('kiem-build.kiem')
+  assert.ok(extension)
+  await extension.activate()
+  const doc = await workspace.openTextDocument(file)
+  assert.equal(doc.languageId, 'kiem')
+  assert.equal(doc.isDirty, false)
+  assert.equal(doc.lineAt(0).text, '<Counter />', 'Use a throwaway fixture starting with <Counter />')
+  const pos = new Position(0, 3)
+  const definitions = await commands.executeCommand('vscode.executeDefinitionProvider', file, pos)
+  assert.ok(definitions.some(item => item.uri.fsPath.endsWith('/Counter.kiem')))
+  const hover = await commands.executeCommand('vscode.executeHoverProvider', file, pos)
+  assert.ok(hover.length)
+  const completion = await commands.executeCommand('vscode.executeCompletionItemProvider', file, pos)
+  assert.ok(completion.items.some(item => item.label === 'Counter'))
+  const editor = await vscode.window.showTextDocument(doc)
+  await editor.edit(builder => builder.replace(doc.lineAt(0).range, '<Coutner />'))
+  for (let i = 0; i < 80 && !languages.getDiagnostics(file).length; i++) await delay(50)
+  assert.ok(languages.getDiagnostics(file).some(d => d.code === 'UNKNOWN_COMPONENT'))
+  const fixes = await commands.executeCommand('vscode.executeCodeActionProvider', file, new vscode.Range(pos, pos), 'quickfix')
+  const fix = fixes.find(item => item.title.includes('Counter'))
+  assert.ok(fix)
+  await workspace.applyEdit(fix.edit)
+  assert.equal(doc.lineAt(0).text, '<Counter />')
+  await doc.save()
+  console.log('KIEM_EXTENSION_HOST_PASS')
+}

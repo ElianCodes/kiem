@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#eff5e7">
+    <title>{{ title }}</title>
+    <meta name="description" data-bind-content="description">
+    <meta property="og:title" data-bind-content="title">
+    <meta property="og:description" data-bind-content="description">
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="https://play.kiem.build/">
+    <link rel="canonical" href="https://play.kiem.build/">
+    <link rel="icon" href="/mark.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/style.css">
+    <link rel="stylesheet" href="/play.css">
+    <script src="/play.js" defer></script>
+  </head>
+  <body>
+    <div id="playground">
+      <a class="skip" href="#play-input">Skip to editor</a>
+      <header class="masthead">
+        <a class="brand" href="https://kiem.build/"><img src="/kiem.svg" width="121" height="32" alt="Kiem"></a>
+        <nav class="primary" aria-label="Kiem">
+          <a href="https://kiem.build/guide/">Guide</a>
+          <a href="https://kiem.build/docs/">Documentation <span aria-hidden="true">↗</span></a>
+        </nav>
+      </header>
+
+      <main>
+        <header class="play-heading">
+          <div>
+            <h1>Playground</h1>
+            <p id="play-help">Edit the template, data or CSS to update the preview.</p>
+          </div>
+          <div class="play-tools">
+            <label for="play-example">
+              <span>Example</span>
+              <select id="play-example"></select>
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"></path></svg>
+            </label>
+            <button type="button" id="play-reset" title="Reset example">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4v6h6M3.3 10a9 9 0 1 1 2.2 8"></path></svg>
+              <span>Reset</span>
+            </button>
+            <button type="button" id="play-share">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 15 6-6M7.5 10.5 5 13a4.25 4.25 0 1 0 6 6l2.5-2.5m-3-9L13 5a4.25 4.25 0 1 1 6 6l-2.5 2.5"></path></svg>
+              Copy link
+            </button>
+          </div>
+        </header>
+        <noscript>Turn on JavaScript to run the Kiem compiler in this browser.</noscript>
+
+        <div class="play-workspace">
+          <section class="play-editor" aria-label="Source">
+            <div class="play-toolbar">
+              <div role="tablist" aria-label="Source files">
+                <button data-each="tab of inputs" type="button" role="tab" id="play-tab-{{ tab.id }}" data-input="{{ tab.id }}" aria-controls="play-source" data-bind-aria-selected="tab.selected" data-bind-tabindex="tab.tabIndex">{{ tab.label }}</button>
+              </div>
+            </div>
+            <div id="play-source" role="tabpanel" aria-labelledby="play-tab-template">
+              <pre aria-hidden="true" tabindex="-1"><span id="play-lines"></span><code id="play-highlight"></code></pre>
+              <textarea id="play-input" aria-label="Source code" aria-describedby="play-help" wrap="off" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" translate="no"></textarea>
+            </div>
+          </section>
+
+          <section class="play-viewer" aria-label="Compiler output">
+            <div class="play-toolbar">
+              <div role="tablist" aria-label="Output views">
+                <button data-each="tab of outputs" type="button" role="tab" id="play-tab-{{ tab.id }}" data-output="{{ tab.id }}" aria-controls="play-output" data-bind-aria-selected="tab.selected" data-bind-tabindex="tab.tabIndex">{{ tab.label }}</button>
+              </div>
+              <button type="button" id="play-copy" aria-label="Copy output" title="Copy output">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"></rect><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v10a1 1 0 0 0 1 1h1"></path></svg>
+                <span>Copy output</span>
+              </button>
+            </div>
+            <div id="play-output" role="tabpanel" aria-labelledby="play-tab-preview">
+              <iframe id="play-frame" sandbox="allow-scripts" title="Live preview"></iframe>
+              <pre tabindex="0" aria-label="Compiler output" hidden><code id="play-result"></code></pre>
+            </div>
+          </section>
+
+          <div class="play-statusbar">
+            <output id="play-status" aria-live="polite">Loading compiler…</output>
+            <span id="play-js"></span>
+          </div>
+        </div>
+        <div id="play-message" role="status"></div>
+      </main>
+    </div>
+  </body>
+</html>

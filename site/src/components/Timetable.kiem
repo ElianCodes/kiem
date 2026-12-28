@@ -1,0 +1,6 @@
+<div class="timetable">
+  <details data-each="talk of props.talks">
+    <summary><time>{{ talk.at }}</time> {{ talk.title }}</summary>
+    <p>{{ talk.abstract }}</p>
+  </details>
+</div>

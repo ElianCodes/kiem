@@ -1,4 +1,4 @@
-# Inside Kiem 0.0.1-alpha
+# Inside Kiem
 
 What happens to `<Counter />` between saving a file and clicking **Add one**? Follow [the starter homepage](../starter/src/pages/index.kiem) through the build. For a useful comparison, [the guide](../starter/src/pages/guide.kiem) has a TypeScript loader and sends zero JS.
 
@@ -9,20 +9,24 @@ What happens to `<Counter />` between saving a file and clicking **Add one**? Fo
 | TypeScript 5.9 | Type-check and emit the framework itself into `lib/` | [tsconfig.json](../tsconfig.json) |
 | Kiem and parse5 7 | Tokenize HTML, compile components and bindings, validate composed markup | [template.ts](../src/template.ts) |
 | Vite 8.4 | Development middleware, loading page modules, production build API | [dev.ts](../src/dev.ts) and [build.ts](../src/build.ts) |
+| Kiem source tools | Format and check `.kiem` files in the CLI and editor | [format.ts](../src/format.ts), [lint.ts](../src/lint.ts) and [lsp.ts](../src/lsp.ts) |
+| Oxfmt and Oxlint | Optional project tools for JavaScript and TypeScript with `--scripts` | [oxc.ts](../src/oxc.ts) |
 | Oxc via Vite | Transform TypeScript loaders to JavaScript and minify the browser module | [bundleClient](../src/build.ts) explicitly selects `minify: 'oxc'` |
 | Rolldown 1.3 | Resolve and bundle the graphs Vite receives, including virtual server entries | [Node build](../src/build.ts) and [Worker build](../src/cloudflare.ts) |
 | Tailwind 4.3 + Oxide | Discover utility classes in source and produce CSS when enabled | [tailwind.ts](../src/tailwind.ts) |
 | Marked 18 | Convert trusted Markdown into a page when enabled | [project.ts](../src/project.ts) |
 
-Run `npm run kiem -- doctor --json` for the installed Vite and Rolldown versions and enabled features. Vite supplies Oxc transitively. Kiem has no separate Oxc package or Rust template compiler. Its template traversal, loader orchestration and HTML validation run in JavaScript. Oxc and Tailwind's Oxide are separate tools.
+Run `npm run --silent kiem -- doctor --json` for runtime identity, installed Vite and Rolldown versions and enabled features. Read `runtime.name` and `runtime.version` for the executable running Kiem. The older `node` field exposes the Node compatibility version on Bun and Deno. Vite supplies Oxc transitively. Kiem's template traversal, loader orchestration and HTML validation run in JavaScript. Oxc and Tailwind's Oxide are separate tools.
 
 ## 1. Discover the route
 
 `kiem build` starts in [cli.ts](../src/cli.ts). [prepare()](../src/build.ts) opens a Vite server in middleware mode with file watching and WebSockets disabled. There is no listening socket during the build.
 
-[discover()](../src/project.ts) walks `src/components` and `src/pages` in a stable order. It reads the file name `index.kiem` as `/`, parses templates and looks up a matching `index.page.ts`, `.js` or `.mjs`. The starter home has none. The guide has [guide.page.ts](../starter/src/pages/guide.page.ts). Vite loads that TypeScript module and its imports on the build side.
+[discover()](../src/project.ts) walks `src/components`, `src/layouts` and `src/pages` in a stable order. Layouts and components share the same PascalCase namespace. Kiem reads `index.kiem` as `/`, parses templates and looks up a matching `index.page.ts`, `.js` or `.mjs`. The starter home has none. The guide has [guide.page.ts](../starter/src/pages/guide.page.ts). Vite loads that TypeScript module and its imports on the build side.
 
 A depth-first traversal resolves component names. For the homepage, it finds CounterDemo, its nested Counter and SiteFooter. Only Counter declares client bindings. Missing components and dependency cycles fail at this stage. Static parameterized pages expand `paths()` into concrete URLs. Duplicate patterns and colliding outputs fail the build.
+
+Under `src/pages/api/`, a `.ts`, `.js` or `.mjs` file defines a standalone endpoint. Page loaders and declaration files are excluded. For example, `src/pages/api/list/[id].ts` handles `/api/list/news` with `params.id` equal to `news`. Put shared helpers outside the API directory so discovery skips them.
 
 ## 2. Turn markup into a render plan
 
@@ -39,9 +43,31 @@ For example, the page passes its loader data to [Guide.kiem](../starter/src/comp
 
 The render plan records a list lookup for `props.commands`, a local alias `entry` and two text lookups. The compiler accepts dotted property paths. A call such as `format(entry)` belongs in the loader. This small grammar keeps source edits predictable and leaves general-purpose code in ordinary TypeScript.
 
-[renderPage()](../src/route.ts) calls the loader and passes the result to the renderer. The guide turns into a plain description list. At a component boundary, attributes become `props` and the slot retains the caller's scope. Interpolated text and attribute values are escaped. Static markup, authored scripts, Markdown and loader code are trusted project inputs.
+[renderPage()](../src/route.ts) calls the loader and passes its data to the renderer. The guide turns into a plain description list. At a component boundary, attributes become `props`. A slot keeps the caller's scope, including the current loop item. Interpolated text and attribute values are escaped. Static markup, authored scripts, Markdown and loader code are trusted project inputs.
+
+Layouts supply the document shell. The compiler requires one layout at the page root when a layout is used, plus exactly one default `<slot />` in its body. A direct `<template slot="head">` child fills the matching `<slot name="head" />`. Kiem renders any fallback content only when the caller leaves the slot empty. Duplicate or unknown slot names produce diagnostics. The [docs index](../site/src/pages/docs/index.kiem) fills the [layout's head slot](../site/src/layouts/DocsShell.kiem) with a search script. Individual reference pages leave it empty, so that script stays off those pages.
 
 The assembled document passes through [validate()](../src/template.ts). This catches parser errors, duplicate IDs, selected invalid nested controls and inconsistent state bindings. A full standards validator and accessibility audit remain separate tasks.
+
+### Reading compiler errors
+
+The [diagnostic types](../src/diagnostic.ts) travel with errors from tokenization through rendering. A failed parse carries the original source range. A composed HTML error carries a generated position unless Kiem can trace the binding back to a single source. The [reporter](../src/reporter.ts) maps loader stacks while Vite still holds the module graph, then renders a terminal frame or a [versioned JSON report](../diagnostics.schema.json). Development pages use that report too. Production handlers keep error details out of HTTP responses.
+
+The guide uses `<code data-syntax="kiem" data-text="props.source"></code>`. The [display tokenizer](../src/highlight.ts) preserves the input as text, and the renderer escapes every token. This is independent of parsing or type checking. For a static route only HTML spans and the site's CSS reach the browser.
+
+### Checking source before rendering
+
+[Source tools](../src/source-tools.ts) walk `src/` or the supplied paths under it, skipping symlinks. `kiem fmt` first compiles each template, then uses tokenizer offsets to format the original markup. This preserves component case, quoted values and literal blocks such as `<pre>` and `<script>`. `--check` reports `FORMAT_REQUIRED` without writing. A template syntax error stops the batch before Kiem writes any templates.
+
+`kiem lint` and the [language server](../src/lsp.ts) share [document analysis](../src/editor.ts). They check syntax, component references and selected literal state bindings without evaluating loaders. The linter warns about missing image alt text, repeated literal IDs and redundant roles. `--deny-warnings` makes warnings fail CI. `--fix` removes redundant roles where the source still matches. Component spelling suggestions require an explicit Quick Fix.
+
+The server uses JSON-RPC over stdio with full document sync and zero-based UTF-16 positions. It checks unsaved buffers and supports completion, hover, definitions, formatting and fixes. Formatting a syntactically incomplete document returns no edits.
+
+Definitions and hover links both use the same source ranges. A loop item resolves to the nearest enclosing `data-each` variable. The collection expression itself is evaluated in the parent scope. For a page binding, the [loader navigator](../src/loader-navigation.ts) parses one saved sibling module with the TypeScript parser. It follows literal objects, the first item in an array and simple variable initializers. Computed values fall back to the closest known key or `load` function. It never evaluates imports or loads a project configuration. Ambiguous loaders, symlinks and files over 1 MiB are skipped.
+
+The [VS Code extension](../packages/vscode/) bundles this server. Its project commands run the installed CLI on saved files in a trusted workspace.
+
+`kiem fmt --scripts` and `kiem lint --scripts` also select `.ts`, `.js` and `.mjs`. Install `oxfmt` or `oxlint` in the project to enable the matching command. These tools run separately from Vite and can load project configuration. Kiem captures their output and converts Oxlint byte spans into UTF-16 columns. Both commands include `files`, `changed` and `diagnostics` in their `--json` reports.
 
 ## 3. Decide what the browser receives
 
@@ -50,7 +76,8 @@ The rendering mode answers **when does HTML appear?** Client state answers **wha
 | Route | HTML generation | Browser work |
 | --- | --- | --- |
 | Starter `/guide` | Run `load()` at build time | 0 B JS |
-| Starter `/` | Expand `<Counter />` at build time | One shared client module, 2,766 B in the checked build |
+| Starter `/` | Expand `<Counter />` at build time | One shared module. Measure the current build with `kiem why / --js` |
+| Forms `/signup` | Generate HTML at build time and handle POST on the server | Native form submission, 0 B JS |
 | Node `/hello` | Read the name from each incoming request | 0 B JS |
 | Cloudflare `/plant` | Run the Worker handler for the request | Tailwind CSS and 0 B JS |
 
@@ -58,13 +85,44 @@ If a reachable template declares client bindings, Vite builds [client.ts](../src
 
 In the browser the module visits `[data-state]` elements, parses the initial JSON, binds controls to their closest scope and updates that scope's text, visibility and form values. A click on `count++` runs a pre-parsed numeric increment. Sibling counters keep separate values. No virtual DOM or component tree is sent over the wire. All interactive pages currently share the same small runtime, including any binding types that particular page does not use.
 
+The compiler and browser share `assertModel()` in [client.ts](../src/client.ts). A text input, textarea, single select or radio button uses a string key. A radio requires an explicit value. A checkbox uses a boolean key. Number and range inputs use a numeric key. When an input temporarily lacks a finite number, the state retains the last valid value. A change event restores it if the field is still invalid. The [workshop pass](../site/src/components/GuestPass.kiem) exercises several models together.
+
 ## 4. Choose the output
 
 - **Static** writes `dist/client/<path>/index.html` and copies public assets. A route manifest records sources and byte counts in `dist/kiem-manifest.json`.
-- **Node** bundles the request loaders and their render plans into `dist/server/entry.mjs`. The generated `dist/server.mjs` starts [the Node HTTP adapter](../src/http.ts). The adapter wraps requests as Web Requests and sends Web Responses. Static files come from `dist/client`.
-- **Cloudflare** creates `dist/wrangler.jsonc` for Workers Static Assets. A fully static build needs no Worker script. Request routes add one Web Worker module in `dist/worker.mjs`. The Worker uses the same [request handler](../src/route.ts) and falls back to `env.ASSETS.fetch`. Use Web APIs in shared loaders. Node built-in imports are rejected for this target. The alpha does not pass application-specific D1, KV or R2 bindings into loaders.
+- **Node** bundles request loaders, render plans and HTTP handlers into `dist/server/entry.mjs`. The generated `dist/server.mjs` starts [the Node HTTP adapter](../src/http.ts). The adapter wraps requests as Web Requests and sends Web Responses. Static files come from `dist/client`.
+- **Cloudflare** creates `dist/wrangler.jsonc` for Workers Static Assets. A fully static build needs no Worker script. Request rendering, page actions and API endpoints produce `dist/worker.mjs`. For actions and APIs, the generated assets configuration sets `run_worker_first` so Kiem can route requests by method. The Worker uses the same [request handler](../src/route.ts) and falls back to `env.ASSETS.fetch`. Use Web APIs in shared loaders. Node built-in imports are rejected for this target.
 
-Both adapters can be enabled for one project. Local preview prefers Node when both are present. Cloudflare-only preview calls the module in Node with a local asset handler. Use Wrangler to check platform-specific behavior. Kiem writes outputs in a staging directory and swaps them in after a successful build. Keep the whole directory for server deployments and expose only the client subtree as static files.
+Both adapters can be enabled for one project. Local preview prefers the Node adapter when both are present. Cloudflare-only preview calls the module with a local asset handler. Use Wrangler to check platform-specific behavior. Kiem writes outputs in a staging directory and swaps them in after a successful build. Keep the whole directory for server deployments and expose only the client subtree as static files.
+
+### Loader results and HTTP
+
+The [public types](../src/route.ts) are available through `import type { LoadContext, RequestContext, Loader, Endpoint } from 'kiem/types'`. `Loader` describes the neighboring module's optional `render`, `paths`, `load` and HTTP method exports. Type the argument of a static loader as `LoadContext` and use `params` to read path segments. Static loaders must return data. Returning a Web `Response` in static mode fails the build with the loader path.
+
+Request loaders receive a `RequestContext` with `params`, the incoming `request`, mutable response `headers` and `env`. Workers supply their bindings in `env`. Node and the local dev server use an empty object. Exact static URLs take precedence over a matching request pattern. GET and HEAD reach the page loader. An optional `POST` export handles form submissions separately. A HEAD request reaches the loader with its original method, then the adapter omits the body.
+
+| What the loader returns | What the adapter sends |
+| --- | --- |
+| A data object | Rendered HTML with the supplied headers. Production starts with `Content-Type: text/html; charset=utf-8` and `Cache-Control: private, no-store`. |
+| A Web `Response` | That response's status, headers and body. Examples include JSON, redirects and an explicit 404. Template rendering and Vite HTML transforms are skipped. |
+
+Use the [response tests](../test/response.test.mjs) to compare Vite middleware, the bundled Node handler and the Worker with a local asset binding.
+
+### Page actions and API endpoints
+
+A page can pair static GET with server-side POST. For the [signup example](../examples/forms/src/pages/signup.page.ts), [serverRoutes()](../src/project.ts) registers the `POST` export and the concrete paths generated at build time. GET still reads the static asset. A parameterized static action accepts only paths generated by `paths()`. `kiem why /signup --server --root examples/forms` explains both paths. `kiem check --static` rejects routes that need a handler, even if they ship 0 B of JavaScript.
+
+[API modules](../examples/forms/src/pages/api/signup.ts) export one or more of `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE` and `OPTIONS`. GET supplies a default HEAD handler. The adapter omits the response body for HEAD. A method missing from a matched endpoint returns 405 with an `Allow` header.
+
+[runEndpoint()](../src/endpoint.ts) passes `{ request, params, headers, env }` to a page action or API handler. Return a Web `Response` on every path. Its explicit headers take precedence over the context headers, which default to `Cache-Control: private, no-store`. Cloudflare passes Worker bindings through `env`. Type a binding with `RequestContext<{ DB: D1Database }>` when using Workers types. Configure the binding in your deployment and supply your own persistence logic. The Node adapter and development middleware default to an empty `env`.
+
+Handlers receive at most 1 MiB of request data. Larger bodies return 413. For POST, PUT, PATCH and DELETE, Kiem rejects a cross-site fetch marker or an explicit Origin differing from both the request origin and the configured `site`. Requests without either header can still reach your handler. Validate input and permissions in application code. The [endpoint tests](../test/endpoints.test.mjs) exercise dispatch, form data, redirects, validation and error responses across development middleware, Node and the Worker.
+
+### Missing pages and discovery files
+
+A static `src/pages/404.kiem` produces `dist/client/404.html`. The dev server and Node adapter use it for unmatched pages with status 404. A 404 returned by a matched loader keeps its own body. Cloudflare delegates unmatched requests to its assets binding. Check custom error handling on the target host.
+
+The [website config](../site/kiem.config.json) sets `site` to an HTTP(S) origin. With at least one eligible URL, the build writes `sitemap.xml` for static pages, including concrete paths from `paths()`. It excludes the 404 page and request routes. When a sitemap is present, the build also writes its URL to `robots.txt`. Files you supply in `public/` win independently. `cloudflareDomain` controls the deployment hostname separately.
 
 ## 5. Tailwind without changing the starter
 
@@ -90,13 +148,19 @@ npm run --silent kiem -- check / --max-js 0
 
 The last command deliberately exits with status 1. Remove `<Counter />` in `starter/src/components/CounterDemo.kiem`, run the two checks again and compare the results. Restore the component when finished.
 
-`check`, `routes`, `inspect` and `why` share the production analysis path. They import project modules and execute static loaders, so use them on trusted projects. `doctor` reads configuration without executing page modules. Request loaders are imported for metadata but their `load()` functions only run with an actual request. Keep side effects out of module scope.
+`check`, `routes`, `inspect` and `why` share the production analysis path. They import project modules and execute static loaders, so use them on trusted projects. `doctor` reads configuration without executing page modules. Request loaders and API modules are imported for metadata. Request-mode `load()` functions and HTTP handlers run only on a matching request. Keep side effects out of module scope.
 
 For a static build, the renderer records the first component path it expands for each template with client bindings. This lets `why / --js` show `index.kiem → CounterDemo.kiem → Counter.kiem` without counting repeated instances twice. The trace is at template granularity. For request pages Kiem reports possible sources from the reachable component graph.
 
 The asset report inspects direct references in emitted HTML. `why --css` measures stylesheet links, inline style blocks and the generated Tailwind sheet. External and missing files have an unknown size. The report skips nested CSS imports and style attributes. Request pages only report the generated stylesheet when enabled because the rest depends on the response. CSS stays outside the JS budget.
 
 The budget reports raw direct script bytes before compression. It covers the runtime, inline code and referenced local scripts. Unresolved script sizes fail a budget check. It cannot follow every dynamic import, third-party script or runtime injection. A request page reports possible Kiem JS conservatively. Dev pages include Vite's reload client, so measure published output from the build.
+
+## Checking internal links
+
+Run `kiem check --links` to validate direct references in static HTML. Kiem builds an index of rendered IDs before resolving relative paths, the first base URL, public assets, and links to generated pages. Set `site` to include absolute links to your own origin. The checker performs no HTTP requests. It excludes external URLs, CSS imports, srcset candidates, and links created by browser scripts. For request destinations it can match the route pattern only. It checks a form’s action URL without submitting a body or verifying the HTTP method. The site-wide check skips request bodies. Selecting a request route as the source fails explicitly.
+
+`kiem why /guide --links` and `kiem inspect /guide --links --json` show each unique local target and its first line in the rendered document. The default `why` output stays focused on rendering, styles and scripts.
 
 ## Where to optimize next
 
@@ -108,13 +172,38 @@ The framework still discovers the whole project on each dev page request and reb
 - [Tailwind source detection](https://tailwindcss.com/docs/detecting-classes-in-source-files)
 - [Cloudflare Workers Static Assets](https://developers.cloudflare.com/workers/static-assets/) and [asset routing](https://developers.cloudflare.com/workers/static-assets/routing/worker-script/)
 
-## Reproduce the first benchmark
+## Runtime checks
 
-Run `npm run bench` using [bench.mjs](../scripts/bench.mjs). On 28 December 2026, Node 26.9.0 on macOS arm64 produced the following local reference run.
+Start with Node.js 22.18+ and `npm ci` in the repository root. This gives every runtime the same dependencies. Bun and Deno are experimental. The [CI matrix](../.github/workflows/ci.yml) runs a full suite, builds the website and creates a project outside the checkout for each runtime.
+
+| From the repository root | Node | Bun | Deno |
+| --- | --- | --- | --- |
+| Compile | `npm run build` | `bun --bun run build` | `deno task build` |
+| Run tests after compiling | `node --test test/*.test.mjs` | `bun test test/*.test.mjs` | `deno test -A test/*.test.mjs` |
+| Exercise generated output | `node scripts/runtime-smoke.mjs node` | `bun scripts/runtime-smoke.mjs bun` | `deno run -A scripts/runtime-smoke.mjs deno` |
+| Exercise live servers | `node scripts/live-smoke.mjs` | `bun scripts/live-smoke.mjs` | `deno run -A scripts/live-smoke.mjs` |
+| Check the website | `npm run site:check` | `bun --bun run site:check` | `deno task site:check` |
+| Build the website | `npm run site:build` | `bun --bun run site:build` | `deno task site:build` |
+
+The [runtime smoke test](../scripts/runtime-smoke.mjs) rejects a mismatched executable, builds temporary copies of the website and adapter examples, checks script budgets and sends Fetch requests to the handlers. The [live smoke test](../scripts/live-smoke.mjs) requires loopback TCP and fails when it cannot bind. The ordinary suite can skip that check in a sandbox. Look for the skip diagnostic because Deno 2.9.10 counts a dynamic `node:test` skip as a pass.
+
+### Installation and permissions
+
+- **Bun**. Use `--bun` to keep Node shebangs on Bun even with Node on PATH. An uncached starter needs access to the package registry. See the [generator instructions](../packages/create-kiem/README.md) for a fallback.
+- **Deno**. Use `npm ci` for the framework checkout. Deno 2.9.10 fails to import the root npm lockfile at `@tybys/wasm-util@0.10.3`. A Deno-generated starter has its own tasks and supports `deno install` followed by `deno task build`. These tasks invoke the linked CLI directly because a local dependency may lack a binary in `node_modules/.bin`.
+- **Permissions**. The [Deno tasks](../deno.json) allow file reads, writes, environment access and native modules for the CLI. Development adds network and system permissions for Vite's port checks and loopback listener. Use `-A` only for tests in a trusted checkout. It grants all permissions to the running code, including loaders.
+
+An earlier macOS arm64 test run, before the source tools and HTTP handlers were added, used Node 24.22.3, Node 26.9.0, Bun 1.5.0 and Deno 2.9.10. All four builds produced byte-identical website output including the offline preview. Each suite ran 65 tests successfully and skipped the loopback test. Bun and Deno built and checked the website with Node and npm off PATH after dependency installation. TCP listeners were blocked locally. A passing middleware test alone cannot verify live preview or hot reload.
+
+## Reproduce the benchmarks
+
+Run `npm run bench` using [bench.mjs](../scripts/bench.mjs). These historical figures come from the first local alpha benchmark on 28 December 2026, before the layout and response changes, with Node 26.9.0 on macOS arm64.
 
 | Case | Work included | Sample |
 | --- | --- | --- |
 | 500 generated pages | One small parameterized page, one warm-up, five full static builds in the same process, HTML validation and writes to temporary storage | 160, 163, 154, 152 and 150 ms. Median 154 ms |
 | Node request | Compiled hello handler, variable names, response creation and reading the complete body, 100 warm-ups and 1,000 sequential samples | Median 40 µs. P95 68 µs |
+
+A second local run on the same day after adding layouts, request responses and link checks used the same fixture and runtime. The five 500-page builds took 111, 100, 98, 104 and 109 ms (median 104 ms). The request handler measured 28 µs median and 48 µs P95. The fixture leaves the optional link checker off. Machine load varies between runs, so these numbers alone cannot establish a speedup.
 
 The static case reuses the process and excludes CLI startup and the framework's own TypeScript compilation. The request case excludes request construction, sockets, the Node HTTP adapter, network latency, external data and concurrent load. Use these small fixtures as a regression check on the same machine. They do not establish parity with any other framework or runtime.

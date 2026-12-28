@@ -1,0 +1,140 @@
+name: Release
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Leave blank for a dry run. Enter the exact package version to publish.
+        type: string
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kiem-release
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      tag: ${{ steps.plan.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - id: plan
+        run: node scripts/release.mjs version current
+      - name: Validate release confirmation
+        if: inputs.confirm != ''
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          test "$GITHUB_REF" = refs/heads/main
+          test "$GITHUB_REPOSITORY" = ElianCodes/kiem
+          test "$CONFIRM" = "$VERSION"
+
+  verify:
+    needs: plan
+    uses: ./.github/workflows/ci.yml
+    with:
+      release: true
+
+  npm:
+    if: inputs.confirm != ''
+    needs: [plan, verify]
+    environment: npm
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check main and any existing release tag before publishing
+        env:
+          TAG: v${{ needs.plan.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          main=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [[ "$main" != "$GITHUB_SHA" ]]; then
+            echo "::error::main has advanced. Review the new commit before starting another release."
+            exit 1
+          fi
+          if git show-ref --verify --quiet "refs/tags/$TAG"; then
+            test "$(git rev-parse "refs/tags/$TAG^{commit}")" = "$GITHUB_SHA"
+          fi
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: kiem-release
+          path: .kiem/artifacts
+      - name: Check the tested files
+        working-directory: .kiem/artifacts
+        run: shasum -a 512 -c SHA512SUMS
+      - name: Publish framework, then generator
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [[ -n "$NODE_AUTH_TOKEN" ]]; then
+            export NPM_CONFIG_USERCONFIG="$RUNNER_TEMP/bootstrap.npmrc"
+            # npm expands the variable at runtime, so the file contains no token.
+            # shellcheck disable=SC2016
+            echo '//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}' > "$NPM_CONFIG_USERCONFIG"
+          else
+            unset NODE_AUTH_TOKEN
+          fi
+          node scripts/release.mjs publish "$CONFIRM"
+
+  github:
+    needs: [plan, npm]
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: kiem-release
+          path: release
+      - name: Create the tag and release with tested archives and VSIX
+        working-directory: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: v${{ needs.plan.outputs.version }}
+          CHANNEL: ${{ needs.plan.outputs.tag }}
+        run: |
+          shasum -a 512 -c SHA512SUMS
+          if info=$(gh release view "$TAG" --json isDraft,isPrerelease,assets 2>/dev/null); then
+            if ! jq -e --arg channel "$CHANNEL" '(.isDraft == false) and (.isPrerelease == ($channel == "alpha"))' <<< "$info"; then
+              echo "::error::Inspect the existing draft or mismatched release for $TAG before retrying."
+              exit 1
+            fi
+            for file in ./*.tgz ./*.vsix SHA512SUMS; do
+              jq -e --arg file "$(basename "$file")" 'any(.assets[]; .name == $file and .state == "uploaded")' <<< "$info"
+            done
+            echo "Release $TAG already exists with all files."
+            exit 0
+          fi
+          flags=()
+          if [[ "$CHANNEL" == alpha ]]; then
+            flags+=(--prerelease --latest=false)
+          fi
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "Kiem $TAG" \
+            --generate-notes "${flags[@]}" ./*.tgz ./*.vsix SHA512SUMS

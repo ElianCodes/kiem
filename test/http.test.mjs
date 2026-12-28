@@ -129,7 +129,11 @@ test('Node server uses the bound address and rejects conflicts', async (t) => {
   try {
     server = await serve(root, async (req) => new Response(req.url + ' ' + req.headers.get('x-demo')), 0)
   } catch (error) {
-    if (error.code === 'EPERM' || error.code === 'EACCES') return t.skip('Loopback sockets unavailable')
+    if (error.code === 'EPERM' || error.code === 'EACCES') {
+      // Deno 2.9 counts a dynamic node:test skip as a pass. Keep the missing coverage visible.
+      t.diagnostic(`SKIP: loopback sockets unavailable (${error.code})`)
+      return t.skip('Loopback sockets unavailable')
+    }
     throw error
   }
   t.after(() => server.close())

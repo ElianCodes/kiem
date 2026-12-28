@@ -1,0 +1,270 @@
+#playground {
+  --editor: #102e25;
+  --gutter: 3.6rem;
+  --inset: 1.25rem;
+  --code: .91rem/1.65 var(--mono);
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-height: 100vh;
+  min-height: 100svh;
+  width: min(94%, 96rem);
+  margin-inline: auto;
+  padding-bottom: 3vh;
+}
+#playground [hidden] { display: none !important }
+#playground .masthead { padding-block: 1.1rem }
+#playground main,
+#playground .play-editor,
+#playground .play-viewer { display: grid; grid-template-rows: auto 1fr; min-width: 0 }
+#playground .play-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem 2rem;
+  padding-block: clamp(1.25rem, 3.5vh, 2.5rem);
+}
+#playground h1 { font-size: clamp(2.2rem, 3.6vw, 3.35rem); letter-spacing: -.055em }
+#play-help { margin-top: .5rem; font-size: 1rem }
+#playground button,
+#playground select {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+#playground svg {
+  width: 1.15rem;
+  height: 1.15rem;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#playground :where(.play-tools, .play-tools label, button, .play-toolbar, [role="tablist"]) {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+}
+#playground .play-tools { font-size: .94rem; font-weight: 500 }
+#playground .play-tools label { position: relative; color: var(--muted); gap: .85rem }
+#playground .play-tools label svg { position: absolute; right: .75rem; pointer-events: none }
+#playground .play-tools :is(button, select) {
+  min-height: 2.8rem;
+  padding-inline: 1rem;
+  border: 1px solid #143d3045;
+  border-radius: .55rem;
+  background: #fcfff8d9;
+  color: var(--ink);
+  justify-content: center;
+}
+#playground .play-tools :is(button, select):hover { background: white; border-color: #347845 }
+#playground #play-example {
+  width: clamp(11.5rem, 17vw, 17rem);
+  min-width: 0;
+  appearance: none;
+  padding-right: 2.4rem;
+  text-overflow: ellipsis;
+}
+#playground #play-share { background: var(--ink); color: white; border-color: var(--ink) }
+#playground #play-share:hover { background: #245c47 }
+#play-share svg { color: var(--lime) }
+
+#playground .play-workspace {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: minmax(23rem, 1fr) auto;
+  overflow: hidden;
+  border: 1px solid #143d3040;
+  border-radius: 1.05rem;
+  background: #fcfff8;
+  box-shadow: 0 1.25rem 3.5rem -2rem #143d3060;
+}
+#playground .play-toolbar {
+  min-height: 3.4rem;
+  padding-inline: .8rem;
+  justify-content: space-between;
+  font-size: .89rem;
+  font-weight: 500;
+  border-bottom: 1px solid var(--line);
+}
+#playground [role="tablist"] { align-self: stretch; gap: .18rem }
+#playground [role="tab"] {
+  align-self: stretch;
+  padding-inline: clamp(.55rem, 1vw, 1rem);
+  color: var(--muted);
+  white-space: nowrap;
+}
+#playground [role="tab"]:hover { background: #143d300a }
+#playground [role="tab"][aria-selected="true"] { color: var(--ink); box-shadow: inset 0 -3px #347845 }
+#playground .play-workspace :focus-visible { outline-offset: -3px }
+#playground .play-editor { color: #f2f7f2; background: var(--editor) }
+#playground .play-editor .play-toolbar { border-color: #ffffff25; font: .85rem var(--mono) }
+#playground [data-input] { color: #bad1c5 }
+#playground [data-input]:hover { background: #ffffff0a }
+#playground [data-input][aria-selected="true"] { color: var(--lime); box-shadow: inset 0 -3px var(--lime) }
+#playground #play-copy {
+  justify-content: center;
+  border-radius: .4rem;
+  min-height: 2.4rem;
+  min-width: 2.4rem;
+  padding: .4rem .55rem;
+  font-size: .84rem;
+  white-space: nowrap;
+}
+#play-copy:hover { background: #143d300c }
+#playground button:disabled { opacity: .48; cursor: default }
+
+/* The textarea and the highlighted copy share a text origin and scroll range. */
+#playground [role="tabpanel"] { position: relative; min-width: 0 }
+#playground :is(pre, textarea, iframe) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+}
+#playground :is(pre, pre code, textarea) {
+  font: var(--code);
+  font-variant-ligatures: none;
+  font-kerning: none;
+  white-space: pre;
+  overflow-wrap: normal;
+  tab-size: 2;
+  text-align: left;
+}
+#playground :is(pre, textarea) {
+  overflow: auto;
+  padding: var(--inset);
+  color: #f2f7f2;
+  background: var(--editor);
+  scrollbar-color: #688878 transparent;
+}
+#playground pre code { display: block; min-width: max-content }
+#playground #play-source pre {
+  display: grid;
+  grid-template-columns: var(--gutter) max-content;
+  align-items: start;
+  padding-inline: 0;
+  pointer-events: none;
+  user-select: none;
+  scrollbar-color: transparent transparent;
+}
+#play-highlight { padding-right: var(--inset) }
+#play-lines {
+  position: sticky;
+  left: 0;
+  background: var(--editor);
+  color: #86aa9b;
+  text-align: right;
+  overflow: clip;
+  padding-right: 1rem;
+}
+#playground #play-input {
+  left: var(--gutter);
+  width: calc(100% - var(--gutter));
+  padding-left: 0;
+  resize: none;
+  background: transparent;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  caret-color: var(--lime);
+}
+#play-input::selection { color: transparent; background: #b7ee764d }
+#playground #play-input:focus-visible { outline: none }
+#play-source:focus-within::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border: 2px solid var(--lime);
+}
+#play-output { background: white }
+#playground #play-output pre { border-left: 1px solid #ffffff25 }
+
+#playground .play-statusbar {
+  display: flex;
+  grid-column: 1/-1;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem 1.25rem;
+  min-height: 3.7rem;
+  padding: .6rem var(--inset);
+  border-top: 1px solid var(--line);
+  font: .82rem/1.5 var(--mono);
+  overflow-wrap: anywhere;
+}
+#play-status { display: flex; align-items: baseline; gap: .7rem }
+#play-status::before {
+  content: "";
+  flex: none;
+  width: .55rem;
+  height: .55rem;
+  background: #357455;
+  border-radius: 50%;
+  box-shadow: 0 0 0 4px #3574551a;
+}
+#playground[data-error="true"] .play-statusbar { background: #fff3ec; color: #8d2b1d }
+#playground[data-error="true"] #play-status::before { background: #ba402c; box-shadow: 0 0 0 4px #ba402c19 }
+#playground .play-fix {
+  border: 1px solid #8d2b1d80;
+  border-radius: .4rem;
+  padding: .38rem .72rem;
+  background: #fff9f5;
+  overflow-wrap: anywhere;
+}
+#playground .play-fix:hover { border-color: currentColor; background: white }
+#play-js { color: var(--muted); flex: none; max-width: 100% }
+#play-js:empty { display: none }
+#play-message:not(:empty) {
+  position: fixed;
+  inset: 1.25rem 50% auto auto;
+  transform: translateX(50%);
+  width: max-content;
+  max-width: 90vw;
+  overflow-wrap: anywhere;
+  border-radius: .6rem;
+  background: var(--ink);
+  color: white;
+  padding: .65rem 1.1rem;
+  font-size: .92rem;
+  box-shadow: 0 .4rem 1.5rem #143d3030;
+}
+
+@media (max-width: 69rem) {
+  #play-copy span { display: none }
+  #playground .play-heading { gap: 1.2rem }
+}
+@media (max-width: 55rem) {
+  #playground { --gutter: 3.1rem; --inset: 1rem }
+  #playground .play-workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: clamp(19rem, 44svh, 29rem) auto clamp(19rem, 48svh, 32rem) }
+  #playground .play-statusbar { grid-row: 2; flex-wrap: wrap; border-bottom: 1px solid var(--line) }
+  #playground #play-output pre { border: 0 }
+}
+@media (max-width: 38rem) {
+  #playground { --code: 1rem/1.55 var(--mono); --gutter: 3.2rem }
+  #playground .masthead { padding-block: .9rem }
+  #playground .primary { gap: .8rem }
+  #play-help { font-size: .92rem }
+  #playground .play-tools { width: 100%; gap: .4rem }
+  #playground .play-tools label { flex: 1; min-width: 0 }
+  #playground .play-tools span { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden }
+  #playground #play-reset { width: 2.8rem; padding: 0 }
+  #playground #play-share { padding-inline: .7rem }
+  #playground #play-example { width: 100%; font-size: 1rem; padding-left: .7rem }
+  #playground .play-toolbar { min-height: 3rem; padding-inline: .35rem; gap: 0; font-size: .81rem }
+  #playground [role="tablist"] { gap: 0 }
+  #playground [role="tab"] { padding-inline: clamp(.22rem, 1.7vw, .65rem) }
+  #playground .play-statusbar { font-size: .77rem }
+  #play-lines { padding-right: .7rem }
+}
+@media (forced-colors: active) {
+  #playground [aria-selected="true"] { text-decoration: underline }
+  #playground #play-input { color: CanvasText; -webkit-text-fill-color: currentColor; caret-color: auto }
+  #play-highlight { visibility: hidden }
+}

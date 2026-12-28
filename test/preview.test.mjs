@@ -54,6 +54,18 @@ test('offline preview keeps both pages, anchors, current navigation and a workin
   }
   visit('', '#main')
   visit('#guide', '#guide')
+  visit('#server', '#guide')
+  const example = document.querySelector('#server')
+  const ts = example.querySelector('code[data-syntax="ts"]')
+  const kiem = example.querySelector('code[data-syntax="kiem"]')
+  assert.equal(ts.querySelector('.tok-keyword').textContent, 'export')
+  assert.ok([...ts.querySelectorAll('.tok-type')].some(node => node.textContent === 'Request'))
+  assert.equal(kiem.querySelector('.tok-binding').textContent, '{{ name }}')
+  assert.equal(kiem.querySelector('.tok-attr').textContent, 'href')
+  assert.equal(example.querySelector('.tok-command').textContent, 'npm')
+  const colors = ['.tok-keyword', '.tok-type', '.tok-string', '.tok-function']
+    .map(selector => window.getComputedStyle(ts.querySelector(selector)).color)
+  assert.equal(new Set(colors).size, 4)
   const contents = guide.querySelectorAll('.toc a[href^="#"]')
   assert.ok(contents.length)
   for (const link of contents) {
@@ -61,7 +73,7 @@ test('offline preview keeps both pages, anchors, current navigation and a workin
     visit(link.hash, '#guide')
   }
   visit('#why', '#guide')
-  for (const name of ['all', 'js', 'css', 'server-trace']) {
+  for (const name of ['all', 'js', 'css', 'server-trace', 'links']) {
     document.getElementById(name).click()
     const active = onlyVisible('.why > div')
     assert.equal(active.className, name.replace('-trace', ''))

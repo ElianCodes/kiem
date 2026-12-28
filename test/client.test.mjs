@@ -107,3 +107,90 @@ test('a rejected scope can be corrected and mounted again', () => {
   doc.querySelector('button').click()
   assert.equal(out.textContent, '1')
 })
+
+test('select, radio and text controls share strings while ranges and number fields preserve numbers', () => {
+  const doc = documentFor(`<div data-state='{"kind":"Red","n":2}'>
+    <input type="search" data-model="kind">
+    <select data-model="kind"><option>Red</option><option>Green</option></select>
+    <input type="radio" name="color" value="Red" data-model="kind">
+    <input type="radio" name="color" value="Green" data-model="kind">
+    <input type="range" min="0" max="9" data-model="n">
+    <input type="number" data-model="n">
+    <output data-value="n"></output>
+    <button data-on-click="n++">Add</button>
+  </div>`)
+  mount(doc)
+  const [field, red, green, range, num] = doc.querySelectorAll('input')
+  const select = doc.querySelector('select')
+  assert.ok(red.checked)
+  select.value = 'Green'
+  select.dispatchEvent(new doc.defaultView.Event('change'))
+  assert.equal(field.value, 'Green')
+  assert.ok(green.checked)
+  red.click()
+  assert.equal(select.value, 'Red')
+  range.value = '4'
+  range.dispatchEvent(new doc.defaultView.Event('input'))
+  assert.equal(num.value, '4')
+  num.value = ''
+  num.dispatchEvent(new doc.defaultView.Event('input'))
+  assert.equal(doc.querySelector('output').textContent, '4')
+  num.dispatchEvent(new doc.defaultView.Event('change'))
+  assert.equal(num.value, '4')
+  doc.querySelector('button').click()
+  assert.equal(num.value, '5')
+  assert.equal(range.value, '5')
+})
+
+test('incompatible models fail during both validation and mounting', async () => {
+  const { validate } = await import('../lib/template.js')
+  for (const control of [
+    '<select multiple data-model="name"></select>',
+    '<input type="radio" data-model="name">',
+    '<input type="range" data-model="name">',
+    '<input type="email" data-model="seats">',
+  ]) {
+    const source = `<div data-state='{"name":"Sam","seats":2}'>${control}</div>`
+    assert.throws(() => validate(source, 'model.kiem'), /data-model/)
+    assert.throws(() => mount(documentFor(source)), /data-model/)
+  }
+})
+
+test('newly mounted markup exposes the same state error code as build validation', () => {
+  const doc = documentFor(`<div data-state='{"count":0}'><button data-on-click="cunot++">Add</button></div>`)
+  assert.throws(() => mount(doc), error => {
+    assert.equal(error.diagnostic.code, 'UNKNOWN_STATE_KEY')
+    assert.equal(error.diagnostic.phase, 'client')
+    assert.match(error.message, /cunot/)
+    return true
+  })
+})
+
+test('a native reset restores bound keys only for that form and respects cancellation', async () => {
+  const doc = documentFor(`<section data-state='{"name":"Sam","ok":true,"qty":2,"other":"Ada"}'>
+    <form id="first">
+      <input data-model="name"><input type="checkbox" data-model="ok">
+      <button type="reset">Reset</button>
+    </form>
+    <input form="first" type="number" data-model="qty">
+    <form><textarea data-model="other"></textarea></form>
+    <output data-value="name"></output><output data-value="qty"></output>
+  </section>`)
+  mount(doc)
+  const [name, ok, qty, other] = doc.querySelectorAll('input, textarea')
+  const form = doc.querySelector('form')
+  for (const [field, value] of [[name, 'Lee'], [qty, '5'], [other, 'Eli']]) {
+    field.value = value
+    field.dispatchEvent(new doc.defaultView.Event('input'))
+  }
+  ok.click()
+  form.addEventListener('reset', e => e.preventDefault(), { once: true })
+  form.reset()
+  await Promise.resolve()
+  const values = () => [name.value, ok.checked, qty.value, other.value,
+    ...Array.from(doc.querySelectorAll('output'), el => el.textContent)]
+  assert.deepEqual(values(), ['Lee', false, '5', 'Eli', 'Lee', '5'])
+  doc.querySelector('button').click()
+  await Promise.resolve()
+  assert.deepEqual(values(), ['Sam', true, '2', 'Eli', 'Sam', '2'])
+})

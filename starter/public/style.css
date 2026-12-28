@@ -114,8 +114,13 @@ p code, dd code { color: var(--ink); background: #143d3010; border-radius: .25re
 pre { padding: 1.9rem 1.8rem; overflow-x: auto }
 pre:focus-visible { outline-offset: -4px }
 pre code { font-size: clamp(.78rem, 1.18vw, .93rem); line-height: 1.85 }
-pre b { color: #a4d3e2; font-weight: 400 }
-pre i { color: var(--lime); font-style: normal }
+pre .tok-comment { color: #a3bdb2; font-style: italic }
+pre .tok-keyword, pre .tok-tag { color: #ffa78f }
+pre .tok-attr, pre .tok-type, pre .tok-flag { color: #98daf7 }
+pre .tok-string, pre .tok-command { color: var(--lime) }
+pre .tok-function, pre .tok-binding { color: #ffda84 }
+pre .tok-number { color: #d7bcff }
+pre .tok-operator { color: #a2cec0 }
 .preview {
   display: flex;
   flex-direction: column;
@@ -231,7 +236,7 @@ pre i { color: var(--lime); font-style: normal }
 .guide .note { border-left: 3px solid #609359; padding: .7rem 1rem; background: #ffffff60; font-size: .98rem }
 .guide pre, .example { border-radius: .75rem; margin-top: 1.2rem }
 .guide pre { padding: 1.05rem 1.4rem; white-space: pre-wrap }
-.guide pre code { color: var(--lime); font-size: .91rem; line-height: 1.75 }
+.guide pre code { color: #f2f7f2; font-size: .91rem; line-height: 1.75 }
 .example { background: #102e25; color: #f2f7f2; overflow: hidden }
 .example figcaption {
   font: .8rem/1.5 var(--mono);
@@ -273,7 +278,7 @@ pre i { color: var(--lime); font-style: normal }
 .why :focus-visible + label { outline: 3px solid #347ccd; outline-offset: 3px }
 .why label:hover { text-decoration: underline; text-underline-offset: .25em }
 .why > div { display: none }
-#all:checked ~ .all, #js:checked ~ .js, #css:checked ~ .css, #server-trace:checked ~ .server { display: block }
+#all:checked ~ .all, #js:checked ~ .js, #css:checked ~ .css, #server-trace:checked ~ .server, #links:checked ~ .links { display: block }
 
 /* More compact layouts */
 @media (max-width: 980px) {
@@ -325,4 +330,73 @@ pre i { color: var(--lime); font-style: normal }
 }
 @media (max-width: 440px) {
   .version { display: none }
+}
+
+/* Choose a tool or compare two builds with native radio groups. */
+.install, .route-trace {
+  min-width: 0;
+  margin: 1.4rem 0 0;
+  padding: 1rem 1.25rem 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: .9rem;
+  background: #ffffff70;
+}
+.install legend, .route-trace legend {
+  padding: 0 .45rem;
+  font: 600 .76rem/1.5 var(--mono);
+  color: #357455;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+}
+.install input, .route-trace input { position: absolute; width: 1px; height: 1px; clip-path: inset(50%) }
+.install label, .route-trace label {
+  display: inline-block;
+  padding: .56rem .8rem;
+  border-radius: .45rem;
+  font: .9rem/1.45 var(--mono);
+  cursor: pointer;
+}
+.install label:hover, .route-trace label:hover { text-decoration: underline; text-underline-offset: .25em }
+.install :focus-visible + label, .route-trace :focus-visible + label { outline: 3px solid #347ccd; outline-offset: 3px }
+.install :checked + label, .route-trace :checked + label { background: var(--ink); color: var(--lime) }
+.install > div, .route-trace > div { display: none }
+#setup-npm:checked ~ .setup-npm,
+#setup-pnpm:checked ~ .setup-pnpm,
+#setup-yarn:checked ~ .setup-yarn,
+#setup-bun:checked ~ .setup-bun,
+#setup-deno:checked ~ .setup-deno,
+#trace-home:checked ~ .trace-home,
+#trace-guide:checked ~ .trace-guide,
+#trace-hello:checked ~ .trace-hello { display: block }
+.guide .install p { font-size: .99rem }
+.guide .install pre, .route-trace pre { margin-top: .9rem; padding: 1rem 1.2rem }
+.route-proof { grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr) }
+.route-trace { margin: 0 }
+.route-trace pre { white-space: pre-wrap; border-radius: .75rem; color: #f2f7f2 }
+.route-trace p { margin: 1rem 0 0; font-size: .97rem }
+.route-trace strong { color: var(--ink); font-family: var(--mono) }
+.route-trace ol { margin: .75rem 0 0; padding: 0; list-style: none; font: .83rem/1.7 var(--mono); overflow-wrap: anywhere }
+.route-trace li + li { margin-left: .55rem }
+.route-trace li:last-child { padding-left: 1rem }
+.route-trace li + li::before { content: "↳ "; color: #357455 }
+.journey .actions a { font-size: .95rem; letter-spacing: normal }
+.journey .actions .action { color: white }
+.welcome-docs ul { list-style: none; display: grid; grid-template-columns: repeat(2, 1fr); column-gap: 2rem; padding: 0 }
+.welcome-docs a { color: var(--ink) }
+.welcome-docs li a { display: flex; justify-content: space-between; gap: .75rem; padding-block: .9rem; border-bottom: 1px solid var(--line); text-decoration: none }
+.welcome-docs li a:hover { text-decoration: underline }
+@media (max-width: 840px) {
+  .route-proof { grid-template-columns: 100%; gap: 1.4rem }
+}
+@media (max-width: 560px) {
+  .site-header { flex-wrap: wrap }
+  .site-header .version { display: inline }
+  .site-header .primary { flex-basis: 100%; justify-content: space-between; gap: .6rem; padding-inline: .5rem 0; flex-wrap: wrap }
+  .install, .route-trace { padding: .7rem .75rem .95rem }
+  .install legend, .route-trace legend { font-size: .69rem }
+  .install label, .route-trace label { padding: .65rem .42rem; font-size: .8rem }
+  .guide .install pre, .route-trace pre { padding-inline: .85rem }
+  .welcome-docs ul { grid-template-columns: 1fr }
+  .journey .actions { justify-content: space-between }
+  .journey .action { flex-basis: 100% }
 }

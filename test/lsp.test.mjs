@@ -1,0 +1,191 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync } from 'node:fs'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { PassThrough } from 'node:stream'
+import { receive, send } from '../lib/rpc.js'
+
+const bin = fileURLToPath(new URL('../bin/kiem.mjs', import.meta.url))
+const url = path => pathToFileURL(path).href
+
+test('LSP framing accepts partial UTF-8 bytes and multiple frames in one write', () => {
+  const stream = new PassThrough()
+  const messages = []
+  const invalid = []
+  receive(stream, packet => messages.push(packet), fatal => invalid.push(fatal))
+  const json = '{"value":"🌿 KIEM"}'
+  const body = Buffer.from('Content-Length: ' + Buffer.byteLength(json) + '\r\nContent-Type: application/vscode-jsonrpc; charset=utf-8\r\n\r\n' + json)
+  for (const byte of body) stream.write(Buffer.from([byte]))
+  stream.write(Buffer.concat([body, Buffer.from('Content-Length: 1\r\n\r\n{'), body]))
+  stream.end('Content-Length: 99999999999\r\n\r\n')
+  assert.deepEqual(messages, Array(3).fill(JSON.parse(json)))
+  assert.deepEqual(invalid, [false, true])
+})
+
+test('conflicting LSP frame lengths stop the reader', () => {
+  const stream = new PassThrough()
+  const failures = []
+  receive(stream, () => assert.fail('Unexpected frame'), fatal => failures.push(fatal))
+  stream.write('Content-Length: 2\r\nContent-Length: 3\r\n\r\n{}')
+  stream.end('Content-Length: 2\r\n\r\n{}')
+  assert.deepEqual(failures, [true])
+})
+
+test('stdio LSP diagnoses unsaved code, offers a checked fix and navigates to the local component', { timeout: 20000 }, async t => {
+  const root = mkdtempSync(join(tmpdir(), 'kiem lsp-'))
+  const project = join(root, 'site')
+  mkdirSync(join(project, 'src/pages'), { recursive: true })
+  mkdirSync(join(project, 'src/components'))
+  const sentinel = join(root, 'loader-ran')
+  const loader = join(project, 'src/pages/index.page.ts')
+  writeFileSync(loader, `import fs from 'node:fs'; fs.writeFileSync(${JSON.stringify(sentinel)}, 'ran')
+export function load() {
+  return {
+    posts: [
+      { title: "Test" }
+    ]
+  }
+}`)
+  const component = join(project, 'src/components/Counter.kiem')
+  writeFileSync(component, '<output>0</output>')
+  const uri = url(join(project, 'src/pages/index.kiem'))
+  const invocation = process.env.KIEM_TEST_SERVER ? [process.env.KIEM_TEST_SERVER] : [bin, 'lsp', '--stdio']
+  if (globalThis.Deno) invocation.unshift('run', '--allow-read', '--allow-env')
+  const child = spawn(process.execPath, invocation)
+  const done = once(child, 'close')
+  t.after(() => {
+    if (child.exitCode === null) child.kill()
+    rmSync(root, { force: true, recursive: true })
+  })
+  let stderr = ''
+  child.stderr.on('data', chunk => { stderr += String(chunk) })
+  const queue = []
+  let resume
+  function push(packet) {
+    if (resume) { const take = resume; resume = undefined; take(packet) }
+    else queue.push(packet)
+  }
+  receive(child.stdout, push, () => push({ failure: 'Unexpected stdout' }))
+  child.on('exit', () => push({ failure: 'Server exited early' }))
+  async function next() {
+    const packet = queue.length ? queue.shift() : await new Promise(resolve => { resume = resolve })
+    assert.equal(packet.failure, undefined, stderr || packet.failure)
+    assert.equal(packet.jsonrpc, '2.0')
+    return packet
+  }
+  let sequence = 0
+  async function call(method, params = {}) {
+    const id = ++sequence
+    send(child.stdin, { method, params, id })
+    const payload = await next()
+    assert.equal(payload.id, id, JSON.stringify(payload))
+    assert.ok(!payload.error, JSON.stringify(payload.error))
+    return payload.result
+  }
+  const notify = (method, params) => send(child.stdin, { method, params })
+  const textDocument = { uri }
+  async function diagnostics() {
+    const packet = await next()
+    assert.equal(packet.method, 'textDocument/publishDiagnostics', JSON.stringify(packet))
+    assert.equal(packet.params.uri, uri)
+    return packet.params.diagnostics
+  }
+  notify('textDocument/didOpen', { textDocument: { uri, text: '<Before />', version: 1 } })
+  send(child.stdin, { id: 'early', method: 'textDocument/formatting', params: { textDocument } })
+  assert.equal((await next()).error.code, -32002)
+  const init = await call('initialize', { workspaceFolders: [{ uri: url(root), name: 'monorepo' }], capabilities: {} })
+  assert.equal(init.capabilities.positionEncoding, 'utf-16')
+  assert.equal(init.capabilities.textDocumentSync.change, 1)
+  assert.equal(init.capabilities.documentFormattingProvider, true)
+  notify('initialized', {})
+  const draft = '<main>\r\n  🌱 <Coutner />\r\n</main>'
+  notify('textDocument/didOpen', { textDocument: { uri, text: draft, languageId: 'kiem', version: 1 } })
+  const [d] = await diagnostics()
+  assert.equal(d.code, 'UNKNOWN_COMPONENT')
+  assert.equal(d.severity, 1)
+  assert.equal(d.range.start.line, 1)
+  assert.equal(d.range.start.character, 6)
+  assert.equal(d.data.edit.before, 'Coutner')
+  const query = { textDocument, range: d.range, context: { diagnostics: [d] } }
+  assert.deepEqual(await call('textDocument/codeAction', { ...query, context: { only: ['source'] } }), [])
+  const [fix] = await call('textDocument/codeAction', query)
+  assert.equal(fix.kind, 'quickfix')
+  const [edit] = fix.edit.changes[uri]
+  assert.deepEqual(edit.range, d.range)
+  assert.equal(edit.newText, 'Counter')
+  const change = (version, text) => notify('textDocument/didChange', {
+    textDocument: { uri, version }, contentChanges: [{ text }],
+  })
+  change(2, draft.replace('Coutner', edit.newText))
+  assert.deepEqual(await diagnostics(), [])
+  change(1, '<Again />')
+  assert.deepEqual(await call('textDocument/codeAction', query), [])
+  const cursor = { textDocument, position: { line: 1, character: 9 } }
+  const target = await call('textDocument/definition', cursor)
+  assert.equal(target.uri, url(component))
+  assert.match((await call('textDocument/hover', cursor)).contents.value, /Counter.kiem/)
+  assert.ok((await call('textDocument/hover', cursor)).contents.value.includes(url(component) + '#L1,1'))
+  const choices = await call('textDocument/completion', cursor)
+  const item = choices.find(item => item.label === 'Counter')
+  assert.deepEqual(item.textEdit.range, edit.range)
+  change(3, '<div data-each="post of posts">{{ post.title }}</div>')
+  assert.deepEqual(await diagnostics(), [])
+  const follow = (character, feature = 'definition') => call('textDocument/' + feature,
+    { textDocument, position: { line: 0, character } })
+  const post = await follow(35)
+  assert.equal(post.uri, uri)
+  assert.deepEqual(post.range, { start: { line: 0, character: 16 }, end: { line: 0, character: 20 } })
+  for (const pos of [16, 25]) {
+    const source = await follow(pos)
+    assert.equal(source.uri, url(loader))
+    assert.deepEqual(source.range.start, { line: 3, character: 4 })
+  }
+  const title = await follow(41)
+  assert.equal(title.uri, url(loader))
+  assert.deepEqual(title.range.start, { line: 4, character: 8 })
+  const tip = await follow(36, 'hover')
+  assert.equal(tip.range.start.character, 34)
+  assert.ok(tip.contents.value.includes(uri + '#L1,17'))
+  assert.ok(tip.contents.value.includes(url(loader) + '#L4,5'))
+  const attr = { textDocument, position: { line: 0, character: 11 } }
+  const list = await call('textDocument/completion', attr)
+  assert.ok(list.some(item => item.label === 'data-each' && item.textEdit.range.start.character === 5))
+  assert.match((await call('textDocument/hover', attr)).contents.value, /data-each/)
+  change(4, '<div></p>')
+  assert.equal((await diagnostics())[0].code, 'MISMATCHED_TAG')
+  const format = (options = { tabSize: 4, insertSpaces: true }, version) =>
+    call('textDocument/formatting', { textDocument: { uri, version }, options })
+  assert.deepEqual(await format(), [])
+  const compact = '<main><p>🌱 {{title}}</p></main>'
+  change(5, compact)
+  assert.deepEqual(await diagnostics(), [])
+  assert.equal(await format(undefined, 4), null)
+  const [formatted] = await format()
+  assert.deepEqual(formatted.range, {
+    start: { line: 0, character: 0 }, end: { line: 0, character: compact.length },
+  })
+  assert.equal(formatted.newText, '<main>\n    <p>🌱 {{ title }}</p>\n</main>')
+  change(6, formatted.newText.replaceAll('\n', '\r\n') + '\r\n')
+  assert.deepEqual(await diagnostics(), [])
+  assert.deepEqual(await format(), [])
+  const [tabs] = await format({ tabSize: 2, insertSpaces: false })
+  assert.deepEqual(tabs.range.end, { line: 3, character: 0 })
+  assert.equal(tabs.newText, '<main>\r\n\t<p>🌱 {{ title }}</p>\r\n</main>\r\n')
+  change(7, '<img src="/logo.png">')
+  const [warning] = await diagnostics()
+  assert.equal(warning.code, 'MISSING_ALT')
+  assert.equal(warning.severity, 2)
+  assert.equal(warning.data.severity, 'warning')
+  notify('textDocument/didClose', { textDocument })
+  assert.deepEqual(await diagnostics(), [])
+  assert.equal(existsSync(sentinel), false)
+  assert.equal(await call('shutdown'), null)
+  send(child.stdin, { id: 'late', method: 'textDocument/formatting', params: { textDocument } })
+  assert.equal((await next()).error.code, -32600)
+  notify('exit')
+  assert.equal((await done)[0], 0, stderr)
+})

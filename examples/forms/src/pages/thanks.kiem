@@ -1,0 +1,5 @@
+<main>
+  <h1>Address accepted</h1>
+  <p>This demo saves nothing and sends no email.</p>
+  <a href="/signup/">Try another address</a>
+</main>

@@ -17,7 +17,12 @@ test('kiem.build uses the local Kiem compiler, route budgets and Cloudflare adap
   }
   const read = (file) => readFileSync(join(root, 'dist', file), 'utf8')
   const routes = await buildSite(root)
-  assert.deepEqual(routes.map((r) => r.path).sort(), ['/', '/guide'])
+  const topics = routes.filter((r) => r.path.startsWith('/docs/'))
+  assert.ok(topics.length >= 11)
+  assert.ok(topics.every((r) => r.jsBytes === 0 && r.components.includes('DocsShell')))
+  assert.ok(routes.some((r) => r.path === '/examples' && r.clientSources.includes('src/components/GuestPass.kiem')))
+  assert.ok(routes.some((r) => r.path === '/docs' && r.jsBytes > 0 && r.jsBytes <= 3000))
+  assert.ok(routes.some((r) => r.path === '/404'))
   assert.ok(routes.every((r) => r.mode === 'static' && !r.unmeasuredScripts))
   const home = routes.find((r) => r.path === '/')
   const guide = routes.find((r) => r.path === '/guide')
@@ -34,7 +39,14 @@ test('kiem.build uses the local Kiem compiler, route budgets and Cloudflare adap
 
   const app = createApp(join(root, 'dist/client'), async () => undefined)
   const pages = new Map()
-  for (const path of ['/', '/guide/']) {
+  const sitemap = read('client/sitemap.xml')
+  assert.match(read('client/robots.txt'), /Sitemap: https:\/\/kiem\.build\/sitemap\.xml/)
+  const missing = await app(new Request('https://kiem.build/nothing-here'))
+  assert.equal(missing.status, 404)
+  assert.match(await missing.text(), /Lost a/)
+  assert.ok(!sitemap.includes('/404'))
+  for (const route of routes.filter((r) => r.path !== '/404')) {
+    const path = route.path === '/' ? '/' : route.path + '/'
     const url = 'https://kiem.build' + path
     const response = await app(new Request(url))
     assert.equal(response.status, 200)
@@ -42,7 +54,11 @@ test('kiem.build uses the local Kiem compiler, route budgets and Cloudflare adap
     t.after(() => window.close())
     const doc = window.document
     assert.equal(doc.querySelector('link[rel=canonical]').href, url)
-    assert.equal(doc.querySelector('nav.primary a[aria-current=page]').href, url)
+    assert.ok(sitemap.includes('<loc>' + url + '</loc>'))
+    assert.equal(doc.querySelector('nav.primary a[aria-current=page]').href,
+      path.startsWith('/docs/') ? 'https://kiem.build/docs/' : url)
+    if (path.startsWith('/docs/') && path !== '/docs/')
+      assert.equal(doc.querySelector('.doc-nav [aria-current=page]').href, url)
     assert.equal(doc.querySelectorAll('h1').length, 1)
     assert.equal(doc.querySelector('[data-each],[data-text],[data-if]'), null)
     for (const asset of doc.querySelectorAll('link[rel=stylesheet],link[rel=icon],img,script[src]')) {
@@ -52,23 +68,91 @@ test('kiem.build uses the local Kiem compiler, route budgets and Cloudflare adap
     pages.set(path, doc)
   }
   for (const doc of pages.values()) {
+    assert.equal(doc.querySelector('nav.primary a[href="https://play.kiem.build/"]').textContent, 'Playground')
+    assert.equal(doc.querySelector('script[src*="play.js"],#playground'), null)
     for (const link of doc.links) {
+      if (link.href === 'https://play.kiem.build/') continue
       const target = pages.get(link.pathname)
       assert.ok(target, link.href)
       if (link.hash) assert.ok(target.getElementById(link.hash.slice(1)), link.href)
     }
   }
+  assert.ok(!existsSync(join(root, 'dist/client/play.js')))
+  assert.deepEqual(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).devDependencies, { kiem: 'file:..' })
+  const { tag } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).publishConfig
+  const availability = `npm view create-kiem@${tag} version`
+  const quickstart = `npm create kiem@${tag} my-site\ncd my-site\nnpm install\nnpm run dev`
+  for (const [path, selector] of [['/', '#get-started'], ['/guide/', '#start'], ['/docs/getting-started/', '#install']]) {
+    const section = pages.get(path).querySelector(selector)
+    assert.ok(section.textContent.includes(availability), path)
+    assert.equal(section.querySelector('pre code').textContent, quickstart)
+    assert.ok(section.querySelector('pre code .tok-command'))
+  }
+  for (const path of ['README.md', 'packages/create-kiem/README.md']) {
+    const readme = readFileSync(new URL('../' + path, import.meta.url), 'utf8')
+    assert.ok(readme.includes(availability), path)
+    assert.equal(readme.match(/```sh\n([\s\S]*?)\n```/)?.[1], quickstart, path)
+  }
+  const cli = pages.get('/docs/cli/')
+  assert.match(cli.querySelector('#lsp code').textContent, /kiem-lsp --stdio/)
+  assert.match(cli.querySelector('#ci code').textContent, /fmt --check[\s\S]+lint --deny-warnings/)
+  assert.equal(cli.querySelector('#navigation .tok-binding').textContent, '{{ post.title }}')
+  const signup = pages.get('/docs/forms/')
+  for (const [id, file] of Object.entries({ form: 'pages/signup.kiem', validate: 'shared/signup.ts',
+    action: 'pages/signup.page.ts', thanks: 'pages/thanks.kiem', api: 'pages/api/signup.ts' })) {
+    const section = signup.getElementById(id)
+    const code = section.querySelector('pre code')
+    assert.ok(code.querySelector('.tok-keyword, .tok-tag'))
+    assert.equal(section.querySelector('figcaption').textContent, 'src/' + file)
+    assert.equal(code.textContent, readFileSync(new URL('../examples/forms/src/' + file, import.meta.url), 'utf8').trimEnd())
+  }
   const source = pages.get('/').querySelector('#counter pre code').textContent
   assert.equal(source, pages.get('/guide/').querySelector('#state pre code').textContent)
   assert.equal(pages.get('/guide/').scripts.length, 0)
+  assert.match(pages.get('/docs/diagnostics/').querySelector('.doc-body').textContent, /npm run --silent kiem -- check --json/)
 
+  const diagnostics = pages.get('/docs/diagnostics/')
+  assert.equal(diagnostics.querySelector('#scope .tok-binding').textContent, '{{ posts.title }}')
+  assert.equal(diagnostics.querySelector('#loader .tok-keyword').textContent, 'export')
+  assert.equal(JSON.parse(diagnostics.querySelector('#edit pre code').textContent).edit.after, 'post.title')
+  assert.ok(pages.get('/examples/').querySelector('.example .tok-tag'))
   const preview = renderPreview(pathToFileURL(join(root, 'dist') + '/'))
-  const doc = JSDOM.fragment(preview)
+  const { window } = new JSDOM(preview, { url: 'https://kiem.build/preview.html', runScripts: 'outside-only' })
+  t.after(() => window.close())
+  const doc = window.document
+  const ids = [...doc.querySelectorAll('[id]')].map((node) => node.id)
+  assert.equal(new Set(ids).size, ids.length)
+  for (const link of doc.querySelectorAll('a[href^="#"]'))
+    assert.ok(doc.getElementById(link.hash.slice(1)), link.hash)
+  for (const tag of doc.scripts) window.eval(tag.textContent)
+  doc.dispatchEvent(new window.Event('DOMContentLoaded'))
+  const search = doc.querySelector('#find-doc')
+  assert.equal(doc.querySelector('.doc-search').hidden, false)
+  search.value = 'data-model'
+  search.dispatchEvent(new window.Event('input'))
+  assert.ok(doc.querySelector('li:not([hidden]) a[href="#docs-state"]'))
+  search.value = 'no-matching-topic-834'
+  search.dispatchEvent(new window.Event('input'))
+  assert.match(doc.querySelector('.doc-search [role=status]').textContent, /No entries/)
+  search.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape' }))
+  assert.equal(doc.querySelectorAll('.doc-group[hidden]').length, 0)
+  const pass = doc.querySelector('.guest-pass')
+  const seats = pass.querySelector('input[type=range]')
+  seats.value = '5'
+  seats.dispatchEvent(new window.Event('input'))
+  assert.equal(pass.querySelector('output').textContent, '5')
+  pass.querySelector('input[type=checkbox]').click()
+  assert.ok(pass.querySelector('small').hidden)
+  for (const [hash, id] of [['#docs', 'docs'], ['#docs-state-model', 'docs-state'], ['#pass', 'examples']]) {
+    window.location.hash = hash
+    const visible = [...doc.querySelectorAll('main > div')].filter((el) => window.getComputedStyle(el).display !== 'none')
+    assert.deepEqual(visible.map((page) => page.id), [id])
+  }
   assert.ok(doc.querySelector('#main #counter'))
   assert.ok(doc.querySelector('#guide #why'))
   assert.ok(doc.querySelector('a[href="#why"]'))
   assert.equal(doc.querySelector('script[src], link[rel="stylesheet"], a[href^="/"]'), null)
-  for (const file of ['preview.html', 'wrangler.jsonc', 'kiem-manifest.json', 'src/pages/guide.page.ts']) {
+  for (const file of ['play.js', 'play.css', 'play/index.html', 'preview.html', 'wrangler.jsonc', 'kiem-manifest.json', 'src/pages/guide.page.ts']) {
     assert.equal((await app(new Request('https://kiem.build/' + file))).status, 404)
   }
 })

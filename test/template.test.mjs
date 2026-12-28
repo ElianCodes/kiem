@@ -114,3 +114,17 @@ test('reports source errors and invalid HTML across component boundaries', () =>
   const html = render(page('<Link><Save /></Link>'), {}, { Link, Save })
   assert.throws(() => validate(html, 'test'), /test:2.*<button>.*<a>/)
 })
+
+test('data-syntax preserves authored markup and escapes all tokens in bound examples', () => {
+  const example = page('<code data-syntax="{{ file }}" data-text="snippet"></code>')
+  const snippet = '</code><script>doSomething()</script> {{ name }} &amp;'
+  const html = render(example, { file: 'demo.kiem', snippet })
+  assert.doesNotMatch(html, /<script>/)
+  assert.match(html, /tok-binding/)
+  assert.match(html, /&amp;amp;/)
+  assert.equal(example.interactive, false)
+  const nested = '<code data-syntax="ts"><b>const</b> x = 1</code>'
+  assert.equal(render(page(nested), {}), nested)
+  const plain = '<code data-text="snippet"></code>'
+  assert.equal(render(page(plain), { snippet: '<h1>' }), '<code>&lt;h1&gt;</code>')
+})

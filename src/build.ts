@@ -5,9 +5,12 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parse, type DefaultTreeAdapterTypes as DOM } from 'parse5'
 import { build, createServer, type InlineConfig } from 'vite'
-import { discover, files, type Route } from './project.js'
+import { contextualize, issue } from './diagnostic.js'
+import { fixLoaderStack } from './reporter.js'
+import { traceLinks, type LocalLink } from './links.js'
+import { discover, files, serverRoutes, type Route } from './project.js'
 import { match, renderPage } from './route.js'
-import { readConfig } from './scaffold.js'
+import { readConfig, readSite } from './scaffold.js'
 import { createApp, serve, type Handler } from './http.js'
 
 type Resource = { source: string; bytes: number | null }
@@ -17,6 +20,7 @@ export interface Report {
   mode: 'static' | 'request'
   file: string
   loader?: string
+  methods?: string[]
   components: string[]
   clientSources: string[]
   clientPaths?: string[][]
@@ -24,6 +28,7 @@ export interface Report {
   stylesheets: Resource[]
   jsBytes: number
   unmeasuredScripts: boolean
+  links?: LocalLink[]
 }
 
 type Assets = Map<string, Buffer>
@@ -49,6 +54,10 @@ async function bundleClient(root: string) {
       target: 'es2022',
       rolldownOptions: { input: here('client.js') },
     },
+  }).catch(error => {
+    throw contextualize(error, 'CLIENT_BUILD', 'build', {
+      hint: 'Check the Kiem installation and Vite build output. Run kiem doctor to inspect installed versions.',
+    })
   })
   const output = Array.isArray(result) ? result[0] : result
   if (!('output' in output)) throw new Error('Expected a Vite build')
@@ -62,18 +71,12 @@ async function bundleClient(root: string) {
 // Include only request loaders in the Node artifact. Build-time data never crosses the boundary.
 async function bundleServer(root: string, routes: Route[], files: string[], script: string) {
   const entry = 'virtual:kiem-server'
-  const imports = routes.map(
-    (route, i) => `import * as m${i} from ${JSON.stringify(join(root, route.loader!))}`,
-  )
-  const pages = routes.map(
-    ({ template, components, pattern, clientSources, tailwind }, i) =>
-      `[${JSON.stringify({ template, components, pattern, clientSources, tailwind })}, m${i}]`,
-  )
+  const { imports, entries } = serverRoutes(root, routes)
   const source = `
     import { requestHandler } from ${JSON.stringify(here('route.js'))}
     export { createApp, serve } from ${JSON.stringify(here('http.js'))}
-    ${imports.join('\n')}
-    export const handler = requestHandler([${pages.join(',')}], ${JSON.stringify(files)}, ${JSON.stringify(script)})
+    ${imports}
+    export const handler = requestHandler([${entries}], ${JSON.stringify(files)}, ${JSON.stringify(script)}, ${JSON.stringify(readSite(root))})
   `
   const result = await build({
     ...viteOptions(root),
@@ -99,6 +102,10 @@ async function bundleServer(root: string, routes: Route[], files: string[], scri
         output: { format: 'es', entryFileNames: 'entry.mjs', chunkFileNames: '[name]-[hash].mjs' },
       },
     },
+  }).catch(error => {
+    throw contextualize(error, 'SERVER_BUILD', 'build', {
+      hint: 'Check request loader imports and confirm their dependencies are installed.',
+    })
   })
   const out = Array.isArray(result) ? result[0] : result
   if (!('output' in out)) throw new Error('Cannot build the server entry')
@@ -190,42 +197,60 @@ function resources(html: string, path: string, assets: Assets) {
   }
 }
 
-async function prepare(root: string) {
+async function prepare(root: string, links = false) {
+  const pub = join(root, 'public')
+  if (lstatSync(pub, { throwIfNoEntry: false })?.isSymbolicLink())
+    throw issue('PUBLIC_SYMLINK', 'build', 'public cannot be a symlink', { hint: 'Use a regular public directory inside your project.' })
+  const publicFiles = [...files(pub)]
   const vite = await createServer({
     ...viteOptions(root),
+    // Vite reads its publicDir while preparing loaders. Deno rejects the empty
+    // path produced by false. Only Kiem copies assets into the final build.
+    publicDir: 'public',
     appType: 'custom',
     optimizeDeps: { noDiscovery: true },
-    server: { middlewareMode: true, watch: null, hmr: false, ws: false },
+    server: { host: '127.0.0.1', middlewareMode: true, watch: null, hmr: false, ws: false },
   })
   try {
     const routes = await discover(root, (file) => vite.ssrLoadModule(file))
     const assets: Assets = new Map()
-    const pub = join(root, 'public')
-    if (lstatSync(pub, { throwIfNoEntry: false })?.isSymbolicLink())
-      throw new Error('public cannot be a symlink')
-    for (const file of files(pub)) {
-      if (file.startsWith('_kiem/')) throw new Error('public/_kiem is reserved for Kiem')
+    for (const file of publicFiles) {
+      if (file.startsWith('_kiem/')) throw issue('RESERVED_ASSET_PATH', 'build', 'public/_kiem is reserved for Kiem', { file: 'public/' + file, hint: 'Move the asset outside public/_kiem/ and update its URL.' })
       assets.set('/' + file, readFileSync(join(pub, file)))
     }
     const config = readConfig(root)
     if (config.tailwind) {
       const { tailwind } = await import('./tailwind.js')
-      assets.set(tailwindPath, Buffer.from(await tailwind(root)))
+      try {
+        assets.set(tailwindPath, Buffer.from(await tailwind(root)))
+      } catch (error) {
+        throw contextualize(error, 'TAILWIND_FAILED', 'build', {
+          file: 'src/styles/tailwind.css', hint: 'Check the stylesheet and its imports, then run kiem check again.',
+        })
+      }
     }
-    const client = routes.some((route) => route.clientSources.length) ? await bundleClient(root) : undefined
+    const client = routes.some((route) => 'template' in route && route.clientSources.length) ? await bundleClient(root) : undefined
     const script = client?.path ?? ''
     if (client) assets.set(script, client.bytes)
     const reports: Report[] = []
     const requests: Route[] = []
     let needsClient = false
     for (const route of routes) {
-      if (route.mode === 'request') requests.push(route)
+      if (route.mode === 'request' || route.methods) requests.push(route)
+      if (!('template' in route)) {
+        reports.push({
+          path: route.pattern, mode: 'request', file: route.loader, loader: route.loader, methods: route.methods,
+          components: [], clientSources: [], scripts: [], stylesheets: [], jsBytes: 0, unmeasuredScripts: false,
+        })
+        continue
+      }
       for (const path of route.paths) {
         const meta = {
           path,
           mode: route.mode,
           file: route.template.file,
           loader: route.loader,
+          ...(route.methods && { methods: route.methods }),
           components: Object.keys(route.components),
           clientSources: route.clientSources,
         }
@@ -249,8 +274,12 @@ async function prepare(root: string) {
         }
         const trace = new Map<string, string[]>()
         const html = await renderPage(route, route.mod, match(route.pattern, path)!, script, undefined, trace)
-        const target = path === '/' ? '/index.html' : path + '/index.html'
-        if (assets.has(target)) throw new Error(`Public file conflicts with route: ${target}`)
+        if (typeof html !== 'string') throw new Error(`${route.loader}: static pages must render HTML`)
+        const target = path === '/' ? '/index.html' : path === '/404' ? '/404.html' : path + '/index.html'
+        if (assets.has(target)) throw issue('ASSET_CONFLICT', 'build', `Public file conflicts with route: ${target}`, {
+          route: path, file: meta.file, related: [{ file: 'public' + target, message: 'Conflicting file' }],
+          hint: 'Rename either the page or the public file so they have different output paths.',
+        })
         assets.set(target, Buffer.from(html))
         const active = !!script && html.includes(script)
         needsClient ||= active
@@ -262,15 +291,35 @@ async function prepare(root: string) {
         })
       }
     }
+    const site = readSite(root)
+    if (site) {
+      // Only include concrete, successful static routes. Preserve explicit public files.
+      const urls = reports.filter((r) => r.mode === 'static' && r.path !== '/404').map(({ path }) => {
+        const url = new URL(path === '/' ? '/' : path + '/', site)
+        return '  <url><loc>' + url.href + '</loc></url>'
+      })
+      if (!assets.has('/sitemap.xml') && urls.length)
+        assets.set('/sitemap.xml', Buffer.from([
+          '<?xml version="1.0" encoding="UTF-8"?>',
+          '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+          ...urls.sort(), '</urlset>', '',
+        ].join('\n')))
+      if (!assets.has('/robots.txt') && assets.has('/sitemap.xml'))
+        assets.set('/robots.txt', Buffer.from(`User-agent: *\nAllow: /\nSitemap: ${site}/sitemap.xml\n`))
+    }
     if (!needsClient) assets.delete(script)
+    if (links) traceLinks(reports, assets, site)
     return { reports, assets, requests, script, config }
+  } catch (error) {
+    fixLoaderStack(error, vite)
+    throw error
   } finally {
     await vite.close()
   }
 }
 
-export async function analyze(root: string): Promise<Report[]> {
-  return (await prepare(root)).reports
+export async function analyze(root: string, options: { links?: boolean } = {}): Promise<Report[]> {
+  return (await prepare(root, options.links)).reports
 }
 
 export async function buildSite(root: string): Promise<Report[]> {
@@ -282,7 +331,9 @@ export async function buildSite(root: string): Promise<Report[]> {
     existing &&
     (!existing.isDirectory() || (!existsSync(join(output, marker)) && (await readdir(output)).length))
   )
-    throw new Error('Refusing to overwrite an unrelated dist directory')
+    throw issue('DIST_NOT_OWNED', 'build', 'Refusing to overwrite an unrelated dist directory', {
+      file: 'dist', hint: 'Check --root. Move any files you need to keep out of dist before rebuilding.',
+    })
   const paths = reports.filter((r) => r.mode === 'static').map((r) => r.path)
   const server: Assets =
     requests.length && config.node ? await bundleServer(root, requests, paths, script) : new Map()
@@ -320,7 +371,9 @@ export async function buildSite(root: string): Promise<Report[]> {
 
 export async function preview(root: string, port: number) {
   const dir = join(root, 'dist')
-  if (!existsSync(join(dir, 'kiem-manifest.json'))) throw new Error('Run kiem build before preview')
+  if (!existsSync(join(dir, 'kiem-manifest.json'))) throw issue('BUILD_MISSING', 'server', 'Run kiem build before preview', {
+    file: 'dist/kiem-manifest.json', hint: 'Build this project first or select its directory with --root.',
+  })
   const entry = join(dir, 'server/entry.mjs')
   const workerEntry = join(dir, 'worker.mjs')
   let handler: Handler = async () => undefined
@@ -328,7 +381,7 @@ export async function preview(root: string, port: number) {
   else if (existsSync(workerEntry)) {
     const worker = (await import(pathToFileURL(workerEntry).href)).default
     const assets = createApp(join(dir, 'client'), handler)
-    handler = (req) => worker.fetch(req, { ASSETS: { fetch: assets } })
+    handler = Object.assign((req: Request) => worker.fetch(req, { ASSETS: { fetch: assets } }), { acceptsWrites: true })
   }
   const app = await serve(join(dir, 'client'), handler, port)
   const address = app.address()

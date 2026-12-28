@@ -5,61 +5,41 @@
 
 # Start with HTML. Grow from there.
 
-**0.0.1-alpha** · Build static documents, add state to one element, or render a route on each request. These are independent choices. Kiem handles the frontend itself.
+Kiem builds static HTML by default. Share a layout across pages, add state to a single component or render one route per request. Use `kiem why` to see which choices send JavaScript to the browser.
 
-[How Kiem works](docs/internals.md) · [Website and guide](site/README.md) · [Starter](starter/src/pages/index.kiem) · [Node example](examples/node) · [Cloudflare + Tailwind example](examples/cloudflare) · [Brand](brand)
+[Start a project](packages/create-kiem/README.md) · [Meetup tutorial](starter/src/components/Guide.kiem) · [Website](site/README.md) · [Compiler internals](docs/internals.md) · [Forms and APIs](examples/forms) · [Node](examples/node) · [Cloudflare + Tailwind](examples/cloudflare)
 
-## Monorepo
+## Create a site
 
-| Location | Responsibility |
-| --- | --- |
-| `src/`, `bin/` | The root `kiem` package contains the compiler, client runtime, CLI and adapters. TypeScript emits `lib/`. |
-| [packages/create-kiem](packages/create-kiem/) | The generator calls Kiem's scaffolding code. |
-| [site](site/README.md) | The `kiem-build` workspace runs the local Kiem CLI for the marketing homepage and the guide at `/guide/`. |
-| [starter](starter/) | The project template owns the shared guide, counter and styles. |
-| [docs](docs/) and [examples](examples/) | Compiler internals and runnable Node and Cloudflare projects. |
-
-Use `npm run site:dev` for the website. Run `npm run site:check` to enforce static output with 0 B of JS on the guide and a 5 kB homepage budget. Run `npm run site:build` for the Cloudflare assets, Wrangler configuration and `site/dist/preview.html`. These commands all use Kiem from this checkout.
-
-## Run the starter
-
-Use Node.js 22.18+ and npm in this checkout.
+Use **Node.js 22.18+** and npm. Check `npm view create-kiem@alpha version` first. If it prints a version, run these commands where you want to create `my-site`. Before the first npm release, or if the tag is missing, use the [source checkout](#run-from-a-source-checkout).
 
 ```sh
-npm ci
+npm create kiem@alpha my-site
+cd my-site
+npm install
 npm run dev
 ```
 
-Open the URL Vite prints. Edit [index.kiem](starter/src/pages/index.kiem) to change the homepage. The guide at `/guide` renders a TypeScript data source at build time. The homepage adds a single counter.
+Open the URL Vite prints. Edit `src/pages/index.kiem` to change the homepage. Visit `/guide/` to build a meetup schedule with reusable components. The homepage ships a counter. The guide runs its TypeScript loader at build time and sends 0 B of JavaScript. Compare them in a second terminal inside `my-site`.
 
 ```sh
-npm run demo
-npm run kiem -- why /
 npm run kiem -- why / --js --css
 npm run kiem -- why /guide --server
 npm run kiem -- inspect /guide --json
 npm run kiem -- check /guide --static --max-js 0
 npm run kiem -- doctor
-npm test
+npm run build
 ```
 
-`npm run build` compiles the framework. `npm run demo` also builds the starter and writes an offline tour to `starter/dist/preview.html`. The offline file combines two pages for convenience. Measure the independent production pages in `starter/dist/client`.
-
-## Create a site
-
-`kiem` and `create-kiem` are private workspace packages for this alpha. Use the local generator from the repo root after compiling the framework. It links the new project back to this checkout.
+Try the generators to add an about page, a component and a layout.
 
 ```sh
-npm run build
-node packages/create-kiem/index.mjs my-site
-cd my-site
-npm install
 npm run kiem -- make page about
 npm run kiem -- make component Card
-npm run dev
+npm run kiem -- make layout Shell
 ```
 
-Throughout this guide, `kiem …` means `npm run kiem -- …` from a generated project or the checkout. For scripts, `npm run --silent kiem -- inspect / --json` prints a single JSON result without npm's banner. The checkout defaults to the starter. Use `--root examples/node` to select another project.
+Throughout this guide, `kiem …` means `npm run kiem -- …`. For scripts, `npm run --silent kiem -- inspect / --json` prints a single JSON result without npm's banner.
 
 ## One file at a time
 
@@ -92,6 +72,22 @@ Run `kiem make page 'talks/[slug]'` to generate that route and its `paths()` loa
 - **Assets** in `public/` are copied to the site root. Reference them with root-relative URLs. Kiem reserves `/_kiem/`.
 - **Markdown** pages under `src/pages` require `kiem add markdown`. Use trusted author content only.
 
+## Reuse a layout
+
+`kiem make layout Shell` creates a full HTML document in `src/layouts/Shell.kiem`. It reads `{{ props.title }}` and includes one default `<slot />` in the body. Add `<slot name="head" />` just before `</head>` to accept optional metadata. Then replace `src/pages/about.kiem` with this page.
+
+```html
+<Shell title="About">
+  <template slot="head">
+    <meta name="description" content="Meet the team behind our events.">
+  </template>
+  <h1>About our meetup</h1>
+  <p>We meet in Gent on the first Thursday of every month.</p>
+</Shell>
+```
+
+Use the layout as the only root element of a page. Named slots also work in components. Put fallback content inside a slot, such as `<slot name="label">Details</slot>`. The [documentation layout](site/src/layouts/DocsShell.kiem) and [docs index](site/src/pages/docs/index.kiem) use a named slot to load search only on the index.
+
 ## Add a little state
 
 This is the complete [counter](starter/src/components/Counter.kiem). Each instance owns its state. Remove the component and the starter homepage drops its runtime.
@@ -104,24 +100,72 @@ This is the complete [counter](starter/src/components/Counter.kiem). Each instan
 </div>
 ```
 
-Use simple, flat JSON values. `data-model` binds text inputs, textareas and checkboxes. `data-show` toggles visibility. Click actions support numeric steps, boolean inversion and assigning a JSON literal of the same type. Kiem parses these operations without evaluating JavaScript strings.
+Use flat JSON state. `data-value` updates text and `data-show` toggles visibility. Click actions support numeric steps, boolean inversion and assigning a JSON literal of the same type. Kiem parses these operations without evaluating JavaScript strings.
+
+For two-way input, bind `data-model` to a key of the matching type. See the [interactive workshop pass](site/src/components/GuestPass.kiem) for a complete example.
+
+| State value | Controls |
+| --- | --- |
+| String | Text, search, email, telephone and URL inputs, textarea, single select, radio with an explicit value |
+| Number | Number and range inputs |
+| Boolean | Checkbox |
 
 ## Choose a deployment target
 
-Static builds need no adapter. Run `kiem build` and serve **only `dist/client/`**. Other files in `dist/` can contain server code or project metadata. `kiem preview` runs the last build locally.
+For a static host, run `kiem check --static`, then `kiem build` and serve **only `dist/client/`**. Request rendering, form submissions handled by Kiem and API endpoints need the Node or Cloudflare adapter. Keep server code and project metadata outside the public directory. Use `kiem preview` to try the last build locally.
+
+- Create a static `src/pages/404.kiem` to generate `dist/client/404.html`. Configure your static host to serve it for missing paths with status 404.
+- Add `"site": "https://example.com"` to `kiem.config.json` for a sitemap of static URLs and a `robots.txt` pointing to it. Request routes and the 404 page are excluded. Your own files in `public/` take precedence. See the [website configuration](site/kiem.config.json).
+
+### Render on request
 
 For request rendering, run `kiem add node` or `kiem add cloudflare`. A route opts in through its own loader. Leave the exports off every other page for static output.
 
 ```ts
 // src/pages/hello.page.ts
+import type { RequestContext } from 'kiem/types'
+
 export const render = 'request'
 
-export function load({ request }: { request: Request }) {
-  return { name: new URL(request.url).searchParams.get('name') || 'world' }
+export function load({ request, headers }: RequestContext) {
+  const query = new URL(request.url).searchParams
+  const name = query.get('name') || 'world'
+  if (query.get('format') === 'json') return Response.json({ name })
+  headers.set('Cache-Control', 'private, no-store')
+  return { name }
 }
 ```
 
-Pair this with `<h1>Hello, {{ name }}!</h1>` in `src/pages/hello.kiem`. Both examples work from the checkout after `npm run build`.
+Pair this with `<h1>Hello, {{ name }}!</h1>` in `src/pages/hello.kiem`. Visit `/hello/?name=Ada` for HTML and `/hello/?name=Ada&format=json` for JSON. GET and HEAD call the request loader. Returning data renders the page with the headers you set. Returning a Web `Response` bypasses the template and supplies its own status, headers and body. HEAD omits the body.
+
+### Handle a form on a static page
+
+Keep a blog static and handle a signup on the same URL. In a generated project, run `kiem add node` (or `kiem add cloudflare`), `kiem make page signup` and `kiem make action signup`. Add this to the body of `src/pages/signup.kiem`.
+
+```html
+<form method="post">
+  <label>Email <input type="email" name="email" required></label>
+  <button type="submit">Sign up</button>
+</form>
+```
+
+GET serves the generated HTML. POST calls the exported `POST` function in `src/pages/signup.page.ts`. The generated handler reads `request.formData()`, rejects an empty email with status 422 and returns a Web `Response`. Add your own storage before confirming a subscription. If the page already has a loader, add the export there. The generator leaves existing files intact.
+
+For a separate JSON endpoint, `kiem make api status` creates `src/pages/api/status.ts` with a `GET` handler. Visit `/api/status` to see `{"ok":true}`. Each method returns a `Response`. A standalone API needs no template.
+
+Try the [signup page](examples/forms/src/pages/signup.kiem), [page action](examples/forms/src/pages/signup.page.ts) and [API](examples/forms/src/pages/api/signup.ts) from the framework checkout. The page action redirects to `/thanks/` on success. The API accepts the same form data at `/api/signup` and responds with JSON. Both validate input without saving addresses.
+
+```sh
+npm run kiem -- why /signup --server --root examples/forms
+npm run kiem -- check /signup --max-js 0 --root examples/forms
+npm run kiem -- dev --root examples/forms
+```
+
+Open `/signup/` on the printed URL. The form works with browser JavaScript disabled. A zero-byte JS budget passes. A `--static` check fails because POST still needs a server.
+
+### Run the adapter examples
+
+Both projects below work from the framework checkout after `npm run build`.
 
 ```sh
 npm run kiem -- build --root examples/node
@@ -135,7 +179,7 @@ npm run kiem -- build --root examples/cloudflare
 npm run kiem -- preview --root examples/cloudflare
 ```
 
-The Cloudflare example submits a plain GET form to `/plant`. Set `"cloudflareDomain": "example.com"` alongside `"cloudflare": true` in `kiem.config.json` to configure a custom hostname. Kiem generates `dist/wrangler.jsonc` and adds `dist/worker.mjs` only for request routes. Preview runs the fetch handler in Node. With Wrangler installed, run `wrangler dev --config examples/cloudflare/dist/wrangler.jsonc` to exercise the Workers runtime locally. Review the generated name before any deployment. Kiem never deploys automatically.
+The Cloudflare example submits a plain GET form to `/plant`. Set `"cloudflareDomain": "example.com"` alongside `"cloudflare": true` in `kiem.config.json` to configure a custom hostname. Kiem generates `dist/wrangler.jsonc` and adds `dist/worker.mjs` for request rendering, APIs or page actions. Preview runs the fetch handler locally. With Wrangler installed, run `wrangler dev --config examples/cloudflare/dist/wrangler.jsonc` to exercise the Workers runtime locally. Review the generated name before any deployment. Kiem never deploys automatically.
 
 ### Tailwind CSS
 
@@ -149,23 +193,108 @@ Run `kiem add tailwind` in a project. Write full utility classes in markup. Kiem
 | `kiem add cloudflare tailwind` | Enable features in `kiem.config.json`. Also accepts `node` and `markdown` |
 | `kiem make page about` | Create a page without overwriting existing files |
 | `kiem make component Card` | Create a reusable component |
+| `kiem make layout Shell` | Create a document shell with a title prop and a default slot |
 | `kiem make loader about` | Add the neighboring TypeScript data loader |
+| `kiem make action signup` | Create a POST handler for an existing `.kiem` or `.html` page with no loader |
+| `kiem make api status` | Create a JSON endpoint at `/api/status` |
 | `kiem dev`, `kiem build`, `kiem preview` | Develop, generate production output or run the last build |
-| `kiem routes` | List route paths, rendering modes and JS bytes |
+| `kiem routes` | List route paths, rendering modes, declared methods and JS bytes |
 | `kiem inspect /` | Trace a route to its page, loader and components |
 | `kiem why`, `kiem why /` | Explain every route or focus on a single page |
 | `kiem why / --js` | Trace component paths, the shared client module and authored scripts |
 | `kiem why /guide --css` | Show direct stylesheets, inline style blocks and generated Tailwind CSS |
 | `kiem why /hello --server` | Explain which page or loader determines the render mode |
+| `kiem why /guide --links` | List local destinations from generated HTML with line numbers |
+| `kiem check --links` | Fail on broken local links, anchors or referenced files in static pages |
 | `kiem check /guide --static --max-js 0` | Fail on a rendering or script budget violation |
+| `kiem fmt --check` | Report unformatted templates without writing files |
+| `kiem lint --deny-warnings` | Fail on template warnings as well as errors |
+| `kiem lsp --stdio` | Start the Kiem language server on standard input and output |
 | `kiem doctor` | Show the active toolchain and feature switches without running project loaders |
 
 Combine filters such as `--js --css`. Run `kiem why --help` for examples. The JSON result includes `routes` with byte counts and `reasons` keyed by path. A failed budget check also suggests a matching `why` command.
 
 Use `--dry-run` on create, add and make. Non-server commands support `--json`. Failed checks exit with status 1. Builds replace Kiem's generated `dist` directory, including any manual edits inside it.
 
-## Alpha boundaries
+### Format and lint
 
-The template syntax and configuration may change. The compiler checks common structural errors, with no claim of full HTML conformance. The JS budget measures direct scripts before compression. Request-route checks use potential client code and skip calling the request loader. Read the [internals and trade-offs](docs/internals.md) before relying on the output. This checkout has no published release or cross-framework benchmark.
+`kiem fmt` rewrites `.kiem` files under `src/`. Narrow the selection with paths, for example `kiem fmt src/pages/index.kiem src/components`. The formatter keeps inline text boundaries, quoted values and whitespace-sensitive blocks such as `<pre>` intact.
 
-Run `npm run bench` to measure a 500-page build and the compiled Node request handler. The [benchmark notes](docs/internals.md#reproduce-the-first-benchmark) detail the fixture, measurements and exclusions.
+`kiem lint` checks templates without running page loaders. It warns about missing image alt text, repeated literal IDs and redundant roles. `kiem lint --fix` removes redundant roles where safe. Review component name suggestions in the editor. Warnings pass by default. For CI, run `kiem fmt --check` and `kiem lint --deny-warnings`.
+
+To include `.ts`, `.js` and `.mjs` files, install the optional tools in the project and opt in with `--scripts`. These commands run project-local tools and their configuration.
+
+```sh
+npm install -D oxfmt oxlint
+npm run kiem -- fmt --scripts --check
+npm run kiem -- lint --scripts
+```
+
+Remove `--check` to format files. Add `--fix` to lint to apply fixes. Use `kiem check` to verify loader data and rendered markup.
+
+### Diagnostics for people and agents
+
+Run `npm run kiem -- check` to see the error code, file and highlighted range. For example, if `UNKNOWN_PROPERTY` underlines `posts.title` inside `data-each="post of posts"`, use `post.title` to read the current item.
+
+Run `npm run --silent kiem -- check --json` for one JSON object on stdout. A failed check exits with 1. Read every entry in `diagnostics` when `diagnosticsVersion` is 1. Follow `related` locations to inspect the loader or template. A passing check exits with 0 and an empty array. A successful `lint --json` can still contain warnings. The `fmt` and `lint` reports list selected files in `files` and actual writes in `changed`.
+
+TypeScript integrations can import `Diagnostic` and `DiagnosticReport` from `kiem/types`. The [JSON Schema](diagnostics.schema.json) is packaged at `kiem/diagnostics.schema.json`. A failed constraint check keeps the summary code `CONSTRAINT`. Read the individual diagnostics for codes such as `JS_BUDGET` and `BROKEN_LINK`.
+
+Source positions use one-based lines and UTF-16 columns with an exclusive end. If `origin` is `source` and an `edit` is present, verify the current range matches `edit.before` before replacing it with `edit.after`. Recheck after each change. For `generated` output, fix the source and rebuild. In development, request `Accept: application/json` to inspect a failing route. See [Diagnostics](https://kiem.build/docs/diagnostics/) for a worked example.
+
+## Run from a source checkout
+
+Before publication or when contributing, start at the repository root. The [local generator](packages/create-kiem/README.md) links your project to that checkout with a relative `file:` dependency. Keep the two directories together.
+
+```sh
+npm ci
+npm run build
+node packages/create-kiem/index.mjs my-site
+cd my-site
+npm install
+npm run dev
+```
+
+In `my-site`, `npm run build` builds your site. In the repository root it compiles Kiem itself. The checkout defaults to the bundled starter. Run `npm run dev` there to skip generation, or use `npm run kiem -- dev --root examples/node` after building to select an example.
+
+Run `npm test` at the repository root for the framework suite. `npm run demo` builds the starter and writes an offline tour to `starter/dist/preview.html`. Measure the independent production pages in `starter/dist/client`. Maintainers can follow the [release checklist](docs/releasing.md).
+
+### Choose the runtime
+
+After `npm ci`, run these commands from the repository root. Bun and Deno are experimental. The [runtime notes](docs/internals.md#runtime-checks) cover permissions and remaining installation limits.
+
+| Runtime | Compile Kiem | Start the starter | Verify the actual runtime |
+| --- | --- | --- | --- |
+| Node | `npm run build` | `npm run dev` | `npm run kiem -- doctor` |
+| Bun | `bun --bun run build` | `bun --bun run dev` | `bun --bun run kiem doctor` |
+| Deno | `deno task build` | `deno task dev` | `deno task kiem doctor` |
+
+## Test the editor locally
+
+Run `npm run vscode:package` and `npm run ide -- ./starter` from the framework checkout after installing dependencies. This opens a separate VS Code profile. Try Go to Definition on `CounterDemo` in the homepage and change the name to `CoutnerDemo` to see a Quick Fix.
+
+The [VS Code extension](packages/vscode/README.md) includes the language server, syntax highlighting and snippets. Try **Format Document** or Cmd-click a component (Ctrl-click on Windows or Linux). In `{{ post.title }}`, follow `post` to the loop declaration or click the hover link to open the saved loader. A literal `title` can link directly to the key in the first item. In a trusted workspace, **Kiem: Check Project** and **Kiem: Why This Route** use the local CLI on saved files and can execute loaders.
+
+Other editors can start `./node_modules/.bin/kiem-lsp --stdio` in an installed project. Register `.kiem` with language ID `kiem`. The server provides completion, navigation, formatting, diagnostics and Quick Fixes on unsaved documents without executing loaders.
+
+## Work on kiem.build
+
+The [website](site/README.md) runs the framework in this monorepo. Use `npm run site:dev` to browse the homepage, `/guide/`, `/docs/` and `/examples/`. Use `npm run site:check` to verify static rendering and the JS budgets. `npm run site:build` writes the production files and `site/dist/preview.html`.
+
+| What to edit | Source |
+| --- | --- |
+| Browser playground for play.kiem.build | [Separate Kiem app](apps/playground/README.md) |
+| VS Code extension and language server | [Extension](packages/vscode/) and [LSP](src/lsp.ts) |
+| Compiler, CLI, runtime and adapters | [src](src/) and [bin](bin/) |
+| Generator and project template | [create-kiem](packages/create-kiem/) and [starter](starter/) |
+| Shared guide and snippets | [Guide.kiem](starter/src/components/Guide.kiem) and [guide.page.ts](starter/src/pages/guide.page.ts) |
+| Marketing and live examples | [Homepage](site/src/pages/index.kiem) and [examples](site/src/pages/examples.kiem) |
+| Searchable documentation and topic pages | [Templates](site/src/pages/docs/) and [reference data](site/src/shared/reference.ts) |
+
+Run `npm run build` after editing shared starter files. The [sync script](scripts/site.mjs) refreshes the generated copies used by the website.
+
+## Current limitations
+
+The template syntax and configuration may change. The compiler checks common structural errors, with no claim of full HTML conformance. The JS budget measures direct scripts before compression. Request-route checks use potential client code and skip calling the request loader. Read the [internals and trade-offs](docs/internals.md) before relying on the output. The [cross-framework measurements](docs/benchmarks.md) describe their test fixture and build snapshot.
+
+Run `npm run bench` to measure a 500-page build and the compiled Node request handler. The [benchmark notes](docs/internals.md#reproduce-the-benchmarks) detail the fixture, measurements and exclusions.

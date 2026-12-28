@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { JSDOM } from 'jsdom'
 import { buildSite } from '../lib/build.js'
+import { createApp } from '../lib/http.js'
 import { add, create, make } from '../lib/scaffold.js'
 
 test('the published guide builds a meetup, independent counters, talk links and a request page', async (t) => {
@@ -92,6 +93,23 @@ test('the published guide builds a meetup, independent counters, talk links and 
     assert.equal(detail.querySelector('script'), null)
   }
 
+  make(root, 'layout', 'Shell')
+  copy('layouts', 'src/layouts/Shell.kiem')
+  copy('layouts', page)
+  copy('layouts', 'src/pages/talks/[slug].kiem')
+  const withLayout = await buildSite(root)
+  assert.equal(withLayout.find((r) => r.path === '/meetup').jsBytes, interactive.jsBytes)
+  for (const link of links) {
+    const detail = new JSDOM(client(link.href + 'index.html')).window
+    t.after(() => detail.close())
+    const doc = detail.document
+    assert.equal(doc.title, link.textContent + ' · Gent meetup')
+    assert.ok(doc.head.querySelector('meta[name="description"]').content.startsWith(link.textContent + ' starts at '))
+    assert.equal(doc.querySelectorAll('main').length, 1)
+    assert.equal(doc.querySelector('a').href, '/meetup/')
+    assert.equal(doc.scripts.length, 0)
+  }
+
   add(root, ['node'])
   make(root, 'page', 'welcome')
   make(root, 'loader', 'welcome')
@@ -107,5 +125,60 @@ test('the published guide builds a meetup, independent counters, talk links and 
     assert.equal(doc.querySelector('h1').textContent, `Welcome, ${name}!`)
     assert.equal(doc.querySelector('a').href, '/meetup/')
     assert.equal(doc.querySelector('script'), null)
+  }
+
+  copy('server > details', 'src/pages/welcome.page.ts')
+  make(root, 'page', '404')
+  copy('deploy > details', 'src/pages/404.kiem')
+  const config = JSON.parse(read('kiem.config.json'))
+  writeFileSync(join(root, 'kiem.config.json'), JSON.stringify({ ...config, site: 'https://example.com' }))
+  await buildSite(root)
+  assert.match(client('sitemap.xml'), /https:\/\/example\.com\/talks\/html\//)
+  assert.doesNotMatch(client('sitemap.xml'), /\/404|\/welcome/)
+  assert.match(client('robots.txt'), /https:\/\/example\.com\/sitemap\.xml/)
+  const updated = await import(pathToFileURL(join(root, 'dist/server/entry.mjs')).href + '?updated')
+  const app = createApp(join(root, 'dist/client'), updated.handler)
+  const visit = (path) => app(new Request('https://example.com' + path))
+  const html = await visit('/welcome/')
+  assert.equal(html.headers.get('content-language'), 'en')
+  assert.match(await html.text(), /Welcome, guest!/)
+  assert.deepEqual(await (await visit('/welcome/?name=Elian&format=json')).json(), { name: 'Elian' })
+  const missing = await visit('/missing')
+  assert.equal(missing.status, 404)
+  assert.match(await missing.text(), /We couldn’t find that page/)
+})
+
+test('all five setup choices show public commands without browser scripts', async (t) => {
+  const parent = mkdtempSync(join(tmpdir(), 'kiem-setup-'))
+  t.after(() => rmSync(parent, { recursive: true, force: true }))
+  create(parent, 'site')
+  const root = join(parent, 'site')
+  const routes = await buildSite(root)
+  assert.equal(routes.find((r) => r.path === '/guide').jsBytes, 0)
+  const read = (file) => readFileSync(join(root, 'dist/client', file), 'utf8')
+  const { window } = new JSDOM(read('guide/index.html'))
+  t.after(() => window.close())
+  const doc = window.document
+  const style = doc.createElement('style')
+  style.textContent = read('style.css')
+  doc.head.append(style)
+  assert.equal(doc.scripts.length, 0)
+  const { tag } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).publishConfig
+  assert.ok(doc.querySelector('#start').textContent.includes(`npm view create-kiem@${tag} version`))
+  assert.match(doc.querySelector('#checkout pre code').textContent, /^npm ci\nnpm run build\nnode packages\/create-kiem\/index\.mjs my-site/)
+  for (const name of ['npm', 'pnpm', 'yarn', 'bun', 'deno']) {
+    doc.querySelector('label[for="setup-' + name + '"]').click()
+    const visible = [...doc.querySelectorAll('.install > div')].filter(
+      (panel) => window.getComputedStyle(panel).display !== 'none',
+    )
+    assert.equal(visible.length, 1)
+    assert.equal(visible[0].className, 'setup-' + name)
+    const commands = visible[0].querySelector('pre code').textContent
+    const generator = name === 'deno'
+      ? `deno run --allow-read --allow-write npm:create-kiem@${tag}`
+      : `npm create kiem@${tag}`
+    assert.ok(commands.startsWith(`${generator} my-site\ncd my-site\n`), name)
+    assert.doesNotMatch(commands, /npm ci|packages\/create-kiem/)
+    assert.ok(commands.split('\n').at(-1).startsWith(name))
   }
 })

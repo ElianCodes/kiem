@@ -81,6 +81,24 @@ test('checkout commands consistently target the starter while create uses the cw
   assert.equal(join(cli(0, 'create', 'demo-dry-run', '--dry-run').root, 'starter'), starter)
 })
 
+test('doctor and create identify the runtime executing the CLI', (t) => {
+  const name = globalThis.Deno ? 'deno' : globalThis.Bun ? 'bun' : 'node'
+  const version = globalThis.Deno?.version.deno ?? globalThis.Bun?.version ?? process.versions.node
+  const label = { node: 'Node', bun: 'Bun', deno: 'Deno' }[name]
+  assert.deepEqual(cli(0, 'doctor').runtime, { name, version })
+  assert.ok(run('doctor').stdout.includes(label + ' v' + version))
+  const root = emptyRoot(t)
+  const dry = cli(0, 'create', 'example', '--root', root, '--dry-run')
+  assert.equal(dry.nextSteps, undefined)
+  const created = cli(0, 'create', 'example', '--root', root)
+  assert.ok(created.nextSteps[0].includes(join(root, 'example')))
+  if (name === 'bun') assert.deepEqual(created.nextSteps.slice(1), ['bun install', 'bun --bun run dev'])
+  else if (name === 'deno') assert.deepEqual(created.nextSteps.slice(1), ['deno install', 'deno task dev'])
+  else assert.match(created.nextSteps[1], /^(npm|pnpm|yarn) install$/)
+  const layout = cli(0, 'make', 'layout', 'Shell', '--root', join(root, 'example'))
+  assert.deepEqual(layout.files, ['src/layouts/Shell.kiem'])
+})
+
 test('reports provenance and checks the requested route against a byte budget', () => {
   const reports = cli(0, 'routes').routes
   assert.ok(reports.some((r) => r.path === '/guide'))
@@ -180,4 +198,40 @@ test('request routes match concrete paths and unknown script sizes fail closed',
   assert.equal(local(1, 'check', '/post/abc', '--static').error.code, 'CONSTRAINT')
   assert.match(local(1, 'check', '/tracker', '--max-js=10kb').error.message, /unmeasured/)
   assert.equal(existsSync(join(root, 'dist')), false)
+})
+
+test('link diagnostics trace generated anchors, static assets and request routes without revealing query data', (t) => {
+  const root = emptyRoot(t)
+  const pages = join(root, 'src/pages')
+  mkdirSync(join(pages, 'users'), { recursive: true })
+  mkdirSync(join(root, 'public'))
+  writeFileSync(join(root, 'public/banner.svg'), '<svg></svg>')
+  writeFileSync(join(root, 'kiem.config.json'), '{"site":"https://example.test","node":true}')
+  writeFileSync(join(pages, 'users/[name].kiem'), 'Profile')
+  writeFileSync(join(pages, 'users/[name].page.ts'), "export const render='request'")
+  writeFileSync(join(pages, 'guide.kiem'), '<h1 id="hôtel">Welcome</h1><a href="../">Back</a>')
+  const source = `<a href="guide/#h%C3%B4tel">Guide</a>
+    <a href="https://example.test/guide#h%C3%B4tel">Also local</a>
+    <a href="https://elsewhere.test/#missing">External</a>
+    <a href="/users/sam?name=private">Sam</a>
+    <img src="/banner.svg" alt="">`
+  const file = join(pages, 'index.kiem')
+  writeFileSync(file, source)
+  const local = (status, ...args) => cli(status, ...args, '--links', '--root', root)
+  const good = local(0, 'check', '/')
+  assert.deepEqual(good.routes[0].links.map((link) => link.kind), ['page', 'page', 'request', 'file'])
+  assert.doesNotMatch(JSON.stringify(good), /private"|name=private|elsewhere/)
+  assert.match(local(1, 'check', '/users/sam').error.message, /no static HTML/)
+  writeFileSync(file, source + '\n<a href="/guide/#missing">Bad</a><img src="/lost.svg?key=private">')
+  const bad = local(1, 'check')
+  assert.equal(bad.error.code, 'CONSTRAINT')
+  assert.equal(bad.violations.length, 2)
+  assert.match(bad.hint, /why --links/)
+  assert.doesNotMatch(JSON.stringify(bad), /key=private/)
+  const reasons = local(0, 'why', '/').reasons['/'].join('\n')
+  assert.match(reasons, /missing anchor/)
+  assert.match(reasons, /missing page or file/)
+  assert.match(reasons, /HTML line 6/)
+  assert.doesNotMatch(reasons, /CSS ·|Static HTML generated/)
+  local(0, 'check', '/guide')
 })

@@ -1,0 +1,44 @@
+name: Prepare version
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Next version for both npm packages
+        type: choice
+        options: [alpha, stable, patch, minor, major]
+        default: alpha
+        required: true
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Update both versions, lockfile, badges and install commands
+        id: next
+        env:
+          BUMP: ${{ inputs.bump }}
+        run: node scripts/release.mjs version "$BUMP"
+      - name: Propose the version on a new branch
+        env:
+          VERSION: ${{ steps.next.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          branch="release/v$VERSION"
+          git switch -c "$branch"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Release Kiem v$VERSION"
+          git push origin "$branch"
+          gh pr create --base main --head "$branch" --title "Release Kiem v$VERSION" \
+            --body "Review the package versions and installation instructions. After merge, run Release on main and confirm $VERSION to publish."

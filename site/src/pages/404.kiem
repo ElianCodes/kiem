@@ -1,0 +1,8 @@
+<DocsShell data-bind-meta="meta">
+  <template slot="head"><meta name="robots" content="noindex"></template>
+  <header class="doc-intro">
+    <p class="eyebrow">404 / Page not found</p>
+    <h1>Lost a <em>link?</em></h1>
+    <p>There’s no page at this address. Find a topic in the <a href="/docs/">documentation</a> or go back to the <a href="/">homepage</a>.</p>
+  </header>
+</DocsShell>

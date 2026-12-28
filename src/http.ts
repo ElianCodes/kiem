@@ -1,11 +1,13 @@
 /// <reference lib="dom.asynciterable" />
 import { openAsBlob } from 'node:fs'
 import { realpath, stat } from 'node:fs/promises'
-import { createServer, type Server } from 'node:http'
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { extname, isAbsolute, join, relative } from 'node:path'
+import { Readable } from 'node:stream'
+import { isRead, methodNotAllowed, supported } from './endpoint.js'
 import { pipeline } from 'node:stream/promises'
 
-export type Handler = (req: Request) => Promise<Response | undefined>
+export type Handler = ((req: Request) => Promise<Response | undefined>) & { acceptsWrites?: boolean }
 
 const types: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -82,15 +84,18 @@ async function staticFile(directory: string, pathname: string): Promise<Response
 export function createApp(directory: string, handler: Handler): (req: Request) => Promise<Response> {
   return async (request) => {
     try {
-      if (request.method !== 'GET' && request.method !== 'HEAD') {
-        return new Response('Method Not Allowed', { status: 405, headers: { Allow: 'GET, HEAD' } })
-      }
+      if (!isRead(request.method) && (!handler.acceptsWrites || !supported(request.method))) return methodNotAllowed()
       const pathname = safePath(new URL(request.url).pathname)
-      const response =
-        pathname === undefined
-          ? missing()
-          : ((await handler(request)) ?? (await staticFile(directory, pathname)))
-      if (request.method === 'GET') return response
+      let response = pathname === undefined ? missing() : await handler(request)
+      if (!response) {
+        if (!isRead(request.method)) return methodNotAllowed()
+        response = await staticFile(directory, pathname!)
+        if (response.status === 404) {
+          const fallback = await staticFile(directory, '/404.html')
+          if (fallback.ok) response = new Response(fallback.body, { status: 404, headers: fallback.headers })
+        }
+      }
+      if (request.method !== 'HEAD') return response
       await response.body?.cancel()
       return new Response(null, response)
     } catch {
@@ -109,37 +114,62 @@ const hopHeaders = new Set([
   'upgrade',
 ])
 
+export async function sendResponse(response: Response, res: ServerResponse, head = false) {
+  const outgoing: Record<string, string | string[]> = Object.create(null)
+  for (const [name, value] of response.headers) {
+    if (!hopHeaders.has(name))
+      outgoing[name] = name === 'set-cookie' ? response.headers.getSetCookie() : value
+  }
+  res.writeHead(response.status, outgoing)
+  if (head) {
+    await response.body?.cancel()
+    res.end()
+  } else if (response.body) await pipeline(response.body, res)
+  else res.end()
+}
+
+// Build the origin from the socket. Allow only the literal localhost alias
+// on the same loopback listener so a native form can post back to its own URL.
+export function nodeRequest(req: IncomingMessage, origin: string): Request {
+  const url = new URL(origin)
+  const { localAddress, localPort } = req.socket
+  const host = req.headers.host?.toLowerCase()
+  if ((localAddress === '127.0.0.1' || localAddress === '::1') &&
+      url.protocol === 'http:' && localPort === Number(url.port || 80) &&
+      (host === 'localhost:' + localPort || (localPort === 80 && host === 'localhost'))) {
+    url.hostname = 'localhost'
+  }
+  const headers = new Headers({ host: url.host })
+  for (const [name, value] of Object.entries(req.headers)) {
+    if (!value || hopHeaders.has(name) || ['host', 'forwarded', 'x-forwarded-host'].includes(name)) continue
+    for (const item of Array.isArray(value) ? value : [value]) headers.append(name, item)
+  }
+  const init: RequestInit & { duplex?: 'half' } = { method: req.method, headers }
+  if (!isRead(req.method ?? 'GET') && (req.headers['content-length'] || req.headers['transfer-encoding'])) {
+    init.body = Readable.toWeb(req) as ReadableStream<Uint8Array>
+    init.duplex = 'half'
+  }
+  return new Request(url.origin + (req.url ?? '/'), init)
+}
+
 export function createNodeServer(directory: string, handler: Handler): Server {
   const app = createApp(directory, handler)
   return createServer(async (req, res) => {
     try {
-      if (req.method !== 'GET' && req.method !== 'HEAD') {
+      if (!supported(req.method ?? '') || (!handler.acceptsWrites && !isRead(req.method!))) {
         res.writeHead(405, { Allow: 'GET, HEAD' }).end('Method Not Allowed')
         return
       }
       const target = req.url ?? '/'
-      // Build the origin from the socket. Never let Host or a network-path reference select it.
+      // Use the listening socket as the authority, never a network-path reference.
       const ip = req.socket.localAddress ?? '127.0.0.1'
       const authority = (ip.includes(':') ? '[' + ip + ']' : ip) + ':' + req.socket.localPort
       if (safePath(target.split('?', 1)[0]) === undefined) {
         res.writeHead(400).end('Bad Request')
         return
       }
-      const headers = new Headers({ host: authority })
-      for (const [name, value] of Object.entries(req.headers)) {
-        if (!value || hopHeaders.has(name) || ['host', 'forwarded', 'x-forwarded-host'].includes(name))
-          continue
-        for (const item of Array.isArray(value) ? value : [value]) headers.append(name, item)
-      }
-      const response = await app(new Request('http://' + authority + target, { method: req.method, headers }))
-      const outgoing: Record<string, string | string[]> = Object.create(null)
-      for (const [name, value] of response.headers) {
-        if (!hopHeaders.has(name))
-          outgoing[name] = name === 'set-cookie' ? response.headers.getSetCookie() : value
-      }
-      res.writeHead(response.status, outgoing)
-      if (response.body) await pipeline(response.body, res)
-      else res.end()
+      const response = await app(nodeRequest(req, 'http://' + authority))
+      await sendResponse(response, res)
     } catch {
       if (res.headersSent) res.destroy()
       else res.writeHead(500).end('Internal Server Error')

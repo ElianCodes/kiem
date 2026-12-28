@@ -1,0 +1,5 @@
+<aside class="notice">
+  <p class="eyebrow"><slot name="label">Announcement</slot></p>
+  <h3>{{ props.title }}</h3>
+  <slot />
+</aside>

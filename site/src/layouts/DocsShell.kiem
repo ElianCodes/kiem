@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#eff5e7">
+    <title>{{ props.meta.title }} · Kiem</title>
+    <meta name="description" data-bind-content="props.meta.description">
+    <meta property="og:title" data-bind-content="props.meta.title">
+    <meta property="og:description" data-bind-content="props.meta.description">
+    <meta property="og:type" content="website">
+    <meta property="og:url" data-bind-content="props.meta.canonical">
+    <link rel="canonical" data-bind-href="props.meta.canonical">
+    <link rel="icon" href="/mark.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/style.css">
+    <link rel="stylesheet" href="/docs.css">
+    <slot name="head" />
+  </head>
+  <body>
+    <SiteHeader data-bind-home="props.meta.home" data-bind-guide="props.meta.guide" data-bind-docs="props.meta.docs" data-bind-examples="props.meta.examples" />
+    <main id="main" class="frame library">
+      <slot />
+    </main>
+    <SiteFooter />
+  </body>
+</html>

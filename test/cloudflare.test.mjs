@@ -120,5 +120,12 @@ test('Cloudflare rejects Node-only dependencies in a request loader', async (t) 
     export const load = () => ({ title: readFileSync('title.txt', 'utf8') })
   `,
   )
-  await assert.rejects(buildSite(root), /node:fs|Web APIs|Node module/)
+  await assert.rejects(buildSite(root), ({ diagnostic }) => {
+    assert.equal(diagnostic.code, 'WORKER_NODE_IMPORT')
+    assert.match(diagnostic.message, /node:fs/)
+    assert.equal(diagnostic.file, 'src/pages/index.page.ts')
+    assert.equal(diagnostic.line, 2)
+    assert.equal(diagnostic.route, '/')
+    return true
+  })
 })

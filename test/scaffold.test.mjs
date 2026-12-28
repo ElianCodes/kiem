@@ -76,6 +76,23 @@ test('dynamic pages get a matching paths() and typed loader', async (t) => {
   assert.deepEqual(loader.load({ params }), { title: 'hello' })
 })
 
+test('layouts scaffold a document and share their name with no other component', (t) => {
+  const root = scratch(t)
+  const preview = make(root, 'layout', 'Shell', true)
+  assert.deepEqual(preview.files, ['src/layouts/Shell.kiem'])
+  assert.deepEqual(readdirSync(root), [])
+  make(root, 'layout', 'Shell')
+  const source = readFileSync(join(root, preview.files[0]), 'utf8')
+  assert.match(source, /^<!doctype html>/)
+  assert.match(source, /<title>\{\{ props\.title \}\}<\/title>/)
+  assert.match(source, /<main>\s*<slot \/>\s*<\/main>/)
+  assert.throws(() => make(root, 'layout', 'Shell'), /already exists/)
+  assert.throws(() => make(root, 'component', 'Shell'), /already defined/)
+  assert.throws(() => make(root, 'layout', 'blog/Post'), /PascalCase/)
+  make(root, 'component', 'Card')
+  assert.throws(() => make(root, 'layout', 'Card'), /already defined/)
+})
+
 test('create copies the starter and links the framework checkout', (t) => {
   const root = scratch(t)
   const preview = create(root, 'my-site', true)
@@ -83,7 +100,14 @@ test('create copies the starter and links the framework checkout', (t) => {
   const created = create(root, 'my-site')
   assert.deepEqual(preview.files, created.files)
   const project = join(root, 'my-site')
-  assert.deepEqual(readdirSync(project).sort(), ['.gitignore', 'package.json', 'public', 'src'])
+  const expected = ['.gitignore', 'package.json', 'public', 'src']
+  if (globalThis.Deno) {
+    expected.push('deno.json')
+    const config = JSON.parse(readFileSync(join(project, 'deno.json')))
+    assert.match(config.tasks.kiem, /^deno run .*node_modules\/kiem\/bin\/kiem\.mjs$/)
+    assert.equal(config.tasks.build, 'deno task kiem build')
+  }
+  assert.deepEqual(readdirSync(project).sort(), expected.sort())
   const pkg = JSON.parse(readFileSync(join(project, 'package.json')))
   assert.deepEqual(pkg.scripts, {
     dev: 'kiem dev',

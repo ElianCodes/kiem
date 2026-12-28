@@ -1,0 +1,59 @@
+<DocsShell data-bind-meta="meta">
+  <header class="doc-intro">
+    <p class="eyebrow">Kiem / Examples</p>
+    <h1>Try the <em>components.</em></h1>
+    <p>These are working Kiem components. Each source panel reads the file that built the example.</p>
+  </header>
+  <section class="recipe" id="schedule">
+    <div>
+      <h2>01 / A meetup schedule</h2>
+      <p>Open a talk to see its abstract. A loader supplies the data at build time. Native disclosure controls do the rest.</p>
+      <a href="/docs/templates/">Learn about bindings →</a>
+    </div>
+    <div class="recipe-stage"><Timetable data-bind-talks="talks" /></div>
+    <details class="recipe-source">
+      <summary>View component, loader and page</summary>
+      <Example file="src/components/Timetable.kiem" data-bind-source="schedule" />
+      <Example file="src/pages/index.page.ts" data-bind-source="loader" />
+      <Example file="src/pages/index.kiem" data-bind-source="list" />
+    </details>
+  </section>
+  <section class="recipe" id="pass">
+    <div>
+      <h2>02 / A workshop pass</h2>
+      <p>Type your name, choose a workshop and change the seat count. The pass reads four fields from one local state object. Nothing is submitted or saved.</p>
+      <a href="/docs/state/#model">Explore form bindings →</a>
+    </div>
+    <div class="recipe-stage"><GuestPass /></div>
+    <details class="recipe-source">
+      <summary>View GuestPass.kiem</summary>
+      <Example file="src/components/GuestPass.kiem" data-bind-source="pass" />
+      <p>Place <code>&lt;GuestPass /&gt;</code> in any page. A second instance gets its own state.</p>
+    </details>
+  </section>
+  <section class="recipe" id="slots">
+    <div>
+      <h2>03 / A reusable notice</h2>
+      <p>Use a named slot to replace the label and the default slot for the message. Leave out the label to see the fallback.</p>
+      <a href="/docs/layouts/#fallback">Learn about slots →</a>
+    </div>
+    <div class="recipe-stage">
+      <MeetupNotice title="The workshop has moved">
+        <template slot="label">Room change</template>
+        <p>Join us in the greenhouse at 18:30.</p>
+      </MeetupNotice>
+    </div>
+    <details class="recipe-source">
+      <summary>View component and page</summary>
+      <Example file="src/components/MeetupNotice.kiem" data-bind-source="notice" />
+      <Example file="src/pages/index.kiem" data-bind-source="event" />
+    </details>
+  </section>
+  <section class="recipe more-recipes">
+    <div>
+      <h2>Build the whole meetup</h2>
+      <p>Connect a schedule to individual talk pages, add counters and check what reaches the browser.</p>
+    </div>
+    <a class="action" href="/guide/">Follow the guide <span aria-hidden="true">→</span></a>
+  </section>
+</DocsShell>

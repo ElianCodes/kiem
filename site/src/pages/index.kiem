@@ -4,10 +4,10 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Kiem · A static-first HTML framework</title>
-    <meta name="description" content="Build static pages with HTML and TypeScript. Add interactive components or render on Node and Cloudflare. Trace scripts and styles with the Kiem CLI.">
+    <meta name="description" content="Turn HTML and TypeScript into static pages. Add state to a single component, render a route on Node or Cloudflare, and trace every script with Kiem.">
     <meta name="theme-color" content="#eff5e7">
     <meta property="og:title" content="Kiem · Start with HTML. Grow from there.">
-    <meta property="og:description" content="A static-first HTML framework with local state, optional request rendering and a CLI that explains what ships.">
+    <meta property="og:description" content="Build static pages, add local state and see what each route sends to the browser.">
     <meta property="og:type" content="website">
     <link rel="canonical" href="https://kiem.build/">
     <meta property="og:url" content="https://kiem.build/">
@@ -15,15 +15,15 @@
     <link rel="stylesheet" href="/style.css">
   </head>
   <body>
-    <SiteHeader data-bind-home="home" data-bind-guide="guide" />
+    <SiteHeader data-bind-home="home" data-bind-guide="guide" data-bind-docs="docs" data-bind-examples="examples" />
 
     <main id="main" class="frame">
       <section class="hero">
         <div>
           <h1>Start with HTML.<br><em>Grow from there.</em></h1>
-          <p>Kiem is a static-first HTML framework. Add state to a component or render a page on request with Node or Cloudflare.</p>
+          <p>Kiem is a static-first HTML framework. Build pages with HTML and TypeScript. Add state to one component or render a route on Node or Cloudflare.</p>
           <div class="actions">
-            <a class="action" href="/guide/">Read the guide <span aria-hidden="true">→</span></a>
+            <a class="action" href="#get-started">Get started <span aria-hidden="true">↓</span></a>
             <a href="#counter">Try the counter <span aria-hidden="true">↓</span></a>
           </div>
         </div>
@@ -32,28 +32,69 @@
 
       <CounterDemo />
 
-      <section class="explain">
+      <section id="get-started" class="explain" aria-labelledby="create-site">
         <div>
-          <h2>What did that button cost?</h2>
-          <p>Run <code>kiem why</code> to trace a page back to its loader, scripts and styles. Compare the counter above with the guide. Both pages are static. Only one ships JavaScript.</p>
-          <a href="/guide/#why">Explore kiem why <span aria-hidden="true">→</span></a>
+          <h2 id="create-site">Start your own site</h2>
+          <p>Use Node.js 22.18 or newer and npm. Check <code>npm view create-kiem@alpha version</code> first. If the npm tag is available, run these commands in a new project’s parent directory.</p>
+          <a href="/docs/getting-started/">Installation and source checkout <span aria-hidden="true">→</span></a>
         </div>
-        <pre tabindex="0" aria-label="Inspect the guide in the terminal"><code><i>$</i> kiem why /guide --server --js
-<b>/guide  ·  static  ·  0 B JS</b>
-  Static HTML generated at build time
-  with src/pages/guide.page.ts.
-  No browser JavaScript required.</code></pre>
+        <pre tabindex="0" aria-label="Create a site with npm"><code data-syntax="shell">npm create kiem@alpha my-site
+cd my-site
+npm install
+npm run dev</code></pre>
       </section>
 
-      <section class="learn">
-        <h2>Build your first page</h2>
-        <p>Explore the private alpha with a working example. The local walkthrough requires access to the Kiem checkout.</p>
+      <section class="explain route-proof" aria-labelledby="cost">
+        <div>
+          <h2 id="cost">What did that button cost?</h2>
+          <p>Kiem built this site. The counter adds a single browser module to this page. The guide shows the same component as a code sample and sends 0 B of JavaScript.</p>
+          <p>Run these commands in <code>my-site</code> to compare the same routes in your starter. The server example follows the <a href="/guide/#server">request rendering tutorial</a>.</p>
+          <a href="/guide/#why">Explore <code>kiem why</code> <span aria-hidden="true">→</span></a>
+        </div>
+        <fieldset class="route-trace">
+          <legend>Compare routes</legend>
+          <input type="radio" name="route-trace" id="trace-home" checked>
+          <label for="trace-home">Home</label>
+          <input type="radio" name="route-trace" id="trace-guide">
+          <label for="trace-guide">Guide</label>
+          <input type="radio" name="route-trace" id="trace-hello">
+          <label for="trace-hello">SSR example</label>
+          <div class="trace-home">
+            <pre tabindex="0" aria-label="Trace the counter in the starter"><code data-syntax="shell">npm run kiem -- why / --js</code></pre>
+            <p><strong>/</strong> · Static HTML · One client module</p>
+            <ol>
+              <li>src/pages/index.kiem</li>
+              <li>src/components/CounterDemo.kiem</li>
+              <li>src/components/Counter.kiem</li>
+            </ol>
+          </div>
+          <div class="trace-guide">
+            <pre tabindex="0" aria-label="Trace the static guide"><code data-syntax="shell">npm run kiem -- why /guide --server --js</code></pre>
+            <p><strong>/guide</strong> · Static HTML · 0 B JS</p>
+            <p><code>guide.page.ts</code> loads the code samples at build time. The browser gets ordinary HTML, including the examples.</p>
+          </div>
+          <div class="trace-hello">
+            <pre tabindex="0" aria-label="Trace the welcome page"><code data-syntax="shell">npm run kiem -- why /welcome --server</code></pre>
+            <p><strong>/welcome</strong> · Rendered on request · 0 B JS</p>
+            <p>First <a href="/guide/#server">create the welcome page</a>. Its loader reads the visitor’s name from the URL. The server sends a personalized greeting as HTML.</p>
+          </div>
+        </fieldset>
+      </section>
+
+      <section class="learn journey">
+        <h2>Build a meetup schedule</h2>
+        <p>Start with a list of talks. Let organizers count raised hands and give every talk a page. Follow the walkthrough at <code>/guide/</code> in your starter or explore the examples here.</p>
         <ol>
           <li data-each="step of steps">
             <a data-bind-href="step.link">{{ step.label }} <span aria-hidden="true">→</span></a>
             <p data-text="step.detail"></p>
           </li>
         </ol>
+        <div class="actions">
+          <a class="action" href="/guide/">Read the guide <span aria-hidden="true">→</span></a>
+          <a href="/examples/">Browse examples</a>
+          <a href="/docs/">Read the reference</a>
+        </div>
       </section>
     </main>
     <SiteFooter />

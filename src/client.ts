@@ -1,3 +1,16 @@
+import type { Diagnostic } from './diagnostic.js'
+
+// Keep the browser entry self-contained. Programmatic mount() may also run
+// against newly inserted markup that the build never saw.
+export class StateError extends Error {
+  readonly diagnostic: Diagnostic
+  constructor(code: string, message: string) {
+    super(message)
+    this.name = 'Kiem[' + code + ']'
+    this.diagnostic = { code, message, phase: 'client', severity: 'error' }
+  }
+}
+
 // Shared by the build checks and the opt-in browser module.
 export type State = Record<string, string | boolean | number>
 
@@ -5,48 +18,54 @@ function readJSON(source: string, attribute: string): unknown {
   try {
     return JSON.parse(source)
   } catch {
-    throw new Error(`Invalid JSON in ${attribute}`)
+    throw new StateError(attribute === 'data-state' ? 'INVALID_STATE' : 'INVALID_ACTION', `Invalid JSON in ${attribute}`)
   }
 }
 
 export function parseState(json: string): State {
   const value = readJSON(json, 'data-state')
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    throw new Error('data-state requires a JSON object')
+    throw new StateError('INVALID_STATE', 'data-state requires a JSON object')
   }
   for (const [key, initial] of Object.entries(value)) {
     if (!/^[a-zA-Z_$][\w$]*$/.test(key) || ['__proto__', 'prototype', 'constructor'].includes(key)) {
-      throw new Error(`Invalid data-state key "${key}"`)
+      throw new StateError('INVALID_STATE', `Invalid data-state key "${key}"`)
     }
     if (typeof initial !== 'string' && typeof initial !== 'boolean' && !Number.isFinite(initial)) {
-      throw new Error(`Expected a string, boolean or number for data-state key "${key}"`)
+      throw new StateError('INVALID_STATE', `Expected a string, boolean or number for data-state key "${key}"`)
     }
   }
   return value as State
 }
 
 export function assertKey(state: State, key: string): void {
-  if (!Object.hasOwn(state, key)) throw new Error(`Unknown data-state key "${key}"`)
+  if (!Object.hasOwn(state, key)) throw new StateError('UNKNOWN_STATE_KEY', `Unknown data-state key "${key}"`)
 }
 
-export function assertModel(state: State, key: string, tag: string, type: string): void {
+export function assertModel(
+  state: State, key: string, tag: string, type: string, multiple = false, hasValue = false,
+): 'text' | 'checkbox' | 'radio' | 'number' {
   assertKey(state, key)
   const kind = type.toLowerCase()
-  const text = tag === 'textarea' || (tag === 'input' && (!kind || kind === 'text'))
-  const checkbox = tag === 'input' && kind === 'checkbox'
-  if ((text && typeof state[key] === 'string') || (checkbox && typeof state[key] === 'boolean')) return
-  throw new Error('data-model requires a text field with string state or a checkbox with boolean state')
+  const input = tag === 'input'
+  const text = tag === 'textarea' || (tag === 'select' && !multiple) ||
+    (input && ['', 'text', 'search', 'email', 'tel', 'url'].includes(kind))
+  if (text && typeof state[key] === 'string') return 'text'
+  if (input && kind === 'radio' && hasValue && typeof state[key] === 'string') return 'radio'
+  if (input && kind === 'checkbox' && typeof state[key] === 'boolean') return 'checkbox'
+  if (input && (kind === 'number' || kind === 'range') && typeof state[key] === 'number') return 'number'
+  throw new StateError('INVALID_MODEL', `data-model="${key}" does not match <${tag}${kind ? ' type="' + kind + '"' : ''}>. Use a string for text, single select or radio with a value, a number for number or range, and a boolean for checkbox.`)
 }
 
 // Parse once. No part of a directive is executed as JavaScript.
 export function parseAction(state: State, source: string): () => void {
   const match = /^([\w$]+)\s*(\+\+|--|=\s*(.+))$/.exec(source.trim())
-  if (!match) throw new Error(`Invalid data-on-click action "${source}"`)
+  if (!match) throw new StateError('INVALID_ACTION', `Invalid data-on-click action "${source}"`)
   const key = match[1]!
   const op = match[2]!
   assertKey(state, key)
   if (op === '++' || op === '--') {
-    if (typeof state[key] !== 'number') throw new Error(`Expected a number for "${key}"`)
+    if (typeof state[key] !== 'number') throw new StateError('INVALID_ACTION', `Expected a number for "${key}"`)
     const delta = op === '++' ? 1 : -1
     return () => {
       state[key] = Number(state[key]) + delta
@@ -54,14 +73,14 @@ export function parseAction(state: State, source: string): () => void {
   }
   const rhs = match[3]!.trim()
   if (rhs.startsWith('!') && rhs.slice(1).trim() === key) {
-    if (typeof state[key] !== 'boolean') throw new Error(`Expected a boolean for "${key}"`)
+    if (typeof state[key] !== 'boolean') throw new StateError('INVALID_ACTION', `Expected a boolean for "${key}"`)
     return () => {
       state[key] = !state[key]
     }
   }
   const literal = readJSON(rhs, 'data-on-click')
   if (typeof literal !== typeof state[key] || (typeof literal === 'number' && !Number.isFinite(literal))) {
-    throw new Error(`Invalid assignment to "${key}"`)
+    throw new StateError('INVALID_ACTION', `Invalid assignment to "${key}"`)
   }
   return () => {
     state[key] = literal as State[string]
@@ -74,6 +93,7 @@ const directives = '[data-value],[data-show],[data-model],[data-on-click]'
 function bind(scope: Element): void {
   if (mounted.has(scope)) return
   const state = parseState(scope.getAttribute('data-state')!)
+  const defaults = new Map<HTMLFormElement, Map<string, State[string]>>()
   const effects: Array<() => void> = []
   const listeners: Array<() => void> = []
   const update = () => effects.forEach((effect) => effect())
@@ -87,7 +107,7 @@ function bind(scope: Element): void {
     if (value !== null) {
       assertKey(state, value)
       if (node.childElementCount || node.matches('script,style')) {
-        throw new Error('data-value requires a text-only element')
+        throw new StateError('INVALID_STATE_BINDING', 'data-value requires a text-only element')
       }
       effects.push(() => {
         const text = String(state[value])
@@ -108,25 +128,45 @@ function bind(scope: Element): void {
       )
     }
     if (model !== null) {
-      assertModel(state, model, node.localName, node.getAttribute('type') ?? '')
+      const kind = assertModel(state, model, node.localName, node.getAttribute('type') ?? '',
+        node.hasAttribute('multiple'), node.hasAttribute('value'))
       const input = node as HTMLInputElement
-      const checkbox = input.type === 'checkbox'
+      const form = input.form
+      if (form) {
+        if (!defaults.has(form)) defaults.set(form, new Map())
+        defaults.get(form)!.set(model, state[model])
+      }
       effects.push(() => {
-        if (checkbox) input.checked = Boolean(state[model])
-        else if (input.value !== state[model]) input.value = String(state[model])
+        if (kind === 'checkbox') input.checked = Boolean(state[model])
+        else if (kind === 'radio') input.checked = input.value === state[model]
+        else if (input.value !== String(state[model])) input.value = String(state[model])
       })
-      listeners.push(() =>
-        input.addEventListener('input', () => {
-          state[model] = checkbox ? input.checked : input.value
-          update()
-        }),
-      )
+      const sync = () => {
+        if (kind === 'radio' && !input.checked) return
+        if (kind === 'number' && !Number.isFinite(input.valueAsNumber)) return
+        state[model] = kind === 'checkbox' ? input.checked : kind === 'number' ? input.valueAsNumber : input.value
+        update()
+      }
+      listeners.push(() => input.addEventListener('input', sync))
+      listeners.push(() => input.addEventListener('change', () => {
+        if (kind === 'number' && !Number.isFinite(input.valueAsNumber)) input.value = String(state[model])
+        else sync()
+      }))
     }
   }
 
   // Validate the entire scope before attaching any listeners, so a failed mount can be retried.
   update()
   for (const listen of listeners) listen()
+  for (const [form, values] of defaults) {
+    // The browser resets controls after dispatching this cancelable event.
+    // Restore only the model keys belonging to this form, once per scope.
+    form.addEventListener('reset', event => queueMicrotask(() => {
+      if (event.defaultPrevented) return
+      for (const [key, value] of values) state[key] = value
+      update()
+    }))
+  }
   mounted.add(scope)
 }
 

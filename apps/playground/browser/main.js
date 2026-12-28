@@ -1,0 +1,265 @@
+import { tokenize } from 'kiem/highlight'
+import { examples } from './examples.js'
+import { encodeShare, decodeShare } from './share.js'
+
+const byId = id => document.getElementById('play-' + id)
+const root = document.getElementById('playground')
+const input = byId('input')
+const overlay = byId('highlight')
+const frame = byId('frame')
+const result = byId('result')
+const menu = byId('example')
+const languages = { template: 'kiem', data: 'json', css: 'css' }
+const pretty = value => JSON.stringify(value, null, 2)
+const size = text => new TextEncoder().encode(text).length
+let draft, initial, messageTimeout, timer, watchdog, worker
+let current = 'template'
+let output = 'preview'
+let response
+let revision = 0
+
+function paint(code, text, language) {
+  // Keep the editor a plain textarea, with an inert token layer underneath.
+  if (text.length > 65000) { code.textContent = text; return }
+  const fragment = document.createDocumentFragment()
+  for (const { kind, text: value } of tokenize(text, language)) {
+    if (!kind) fragment.append(value)
+    else {
+      const token = document.createElement('span')
+      token.className = 'tok-' + kind
+      token.textContent = value
+      fragment.append(token)
+    }
+  }
+  code.replaceChildren(fragment)
+}
+
+function syncScroll() {
+  overlay.parentElement.scrollTop = input.scrollTop
+  overlay.parentElement.scrollLeft = input.scrollLeft
+}
+
+function paintEditor() {
+  const text = input.value
+  paint(overlay, text.endsWith('\n') ? text + ' ' : text, languages[current])
+  byId('lines').textContent = text.split('\n').map((_, i) => i + 1).join('\n')
+  syncScroll()
+}
+
+function message(text) {
+  byId('message').textContent = text
+  clearTimeout(messageTimeout)
+  messageTimeout = setTimeout(() => { byId('message').textContent = '' }, 3500)
+}
+
+function select(group, name) {
+  const buttons = root.querySelectorAll('[data-' + group + ']')
+  for (const button of buttons) {
+    const on = button.dataset[group] === name
+    button.setAttribute('aria-selected', String(on))
+    button.tabIndex = on ? 0 : -1
+  }
+  byId(group === 'input' ? 'source' : 'output').setAttribute('aria-labelledby', 'play-tab-' + name)
+  if (group === 'input') {
+    current = name
+    input.setAttribute('aria-label', byId('tab-' + name).textContent)
+    input.value = draft[name]
+    input.setSelectionRange(0, 0)
+    input.scrollTop = input.scrollLeft = 0
+    paintEditor()
+  } else {
+    output = name
+    result.parentElement.scrollTop = result.parentElement.scrollLeft = 0
+    paintOutput()
+  }
+}
+
+function outputText() {
+  if (!response) return ''
+  if (output === 'diagnostics') return pretty({
+    diagnosticsVersion: 1, ok: !response.diagnostics.length, command: 'playground',
+    diagnostics: response.diagnostics,
+    ...(response.diagnostics.length ? { error: { code: response.diagnostics[0].code, message: response.diagnostics[0].message } } : {}),
+  })
+  if (output === 'ast' && response.ast) return pretty(response.ast)
+  return response.html ?? pretty(response.diagnostics)
+}
+
+function paintOutput() {
+  const preview = output === 'preview'
+  frame.hidden = !preview
+  result.parentElement.hidden = preview
+  byId('copy').disabled = !response
+  if (!preview) paint(result, outputText(), output === 'html' && response?.html !== undefined ? 'html' : 'json')
+}
+
+function escape(text) {
+  return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+}
+
+function errorView(d) {
+  const source = d.file === 'data.json' ? draft.data : draft.template
+  const lines = source.split('\n')
+  const excerpt = d.line && d.origin !== 'generated' ? lines[d.line - 1] : ''
+  const marker = ' '.repeat(Math.min(40000, Math.max(0, (d.column ?? 1) - 1))) +
+    '^'.repeat(Math.max(1, (d.endColumn ?? 1) - (d.column ?? 1)))
+  return `<main style="color:#143d30;padding:clamp(16px,5vw,36px);font:16px/1.5 system-ui;overflow-wrap:anywhere">
+    <strong style="color:#9e371c">${escape(d.code)}</strong>
+    <h2>${escape(d.message)}</h2>
+    ${excerpt ? '<pre style="overflow:auto;padding:16px;background:#102e25;color:#eff5e7;border-radius:8px">' + escape(excerpt + '\n' + marker) + '</pre>' : ''}
+    <p>${escape(d.hint ?? 'Check the source and try again.')}</p>
+    </main>`
+}
+
+const fix = document.createElement('button')
+fix.type = 'button'
+fix.hidden = true
+fix.className = 'play-fix'
+byId('status').after(fix)
+fix.onclick = () => {
+  const d = response?.diagnostics[0]
+  if (!d?.edit || d.origin !== 'source') return
+  const parts = draft.template.split('\n')
+  const line = parts[d.line - 1]
+  if (line?.slice(d.column - 1, d.endColumn - 1) !== d.edit.before) return
+  parts[d.line - 1] = line.slice(0, d.column - 1) + d.edit.after + line.slice(d.endColumn - 1)
+  draft.template = parts.join('\n')
+  select('input', 'template')
+  input.focus()
+  compile()
+}
+
+function display(value) {
+  response = value
+  const d = response.diagnostics[0]
+  const location = d && [d.file, d.line, d.column].filter(Boolean).join(':')
+  root.dataset.error = String(!!d)
+  byId('status').textContent = d ? [d.code, location].filter(Boolean).join(' · ') :
+    'Compiled · ' + size(response.html).toLocaleString('en') + ' B HTML'
+  byId('js').textContent = d ? '' : (response.interactive ? size(__CLIENT__).toLocaleString('en') : '0') + ' B JS'
+  fix.hidden = !(d?.origin === 'source' && d.edit)
+  if (!fix.hidden) fix.textContent = 'Use ' + d.edit.after
+  // The iframe has an opaque origin. Only our own runtime can execute.
+  const nonce = Array.from(crypto.getRandomValues(new Uint8Array(16)), x => x.toString(16).padStart(2, '0')).join('')
+  const policy = `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'`
+  const style = d ? '' : draft.css.replaceAll('<', '\\3c ')
+  const runtime = response.interactive ? `<script nonce="${nonce}">${__CLIENT__}<\/script>` : ''
+  frame.srcdoc = `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}">
+    <style>body{margin:0;font:16px/1.5 system-ui;color:#143d30}${style}</style>${runtime}${d ? errorView(d) : response.html}`
+  paintOutput()
+}
+
+function failure(code, message) {
+  display({ diagnostics: [{ severity: 'error', phase: 'render', code, message }] })
+}
+
+const workerURL = URL.createObjectURL(new Blob([__COMPILER__], { type: 'text/javascript' }))
+function compile() {
+  clearTimeout(timer)
+  clearTimeout(watchdog)
+  const id = ++revision
+  if (size(draft.template + draft.data + draft.css) > 40000)
+    return failure('SOURCE_LIMIT', 'Keep the three source files below 40 KB in total.')
+  try {
+    if (!worker) worker = new Worker(workerURL)
+  } catch {
+    return failure('COMPILER_UNAVAILABLE', 'This browser blocked the compiler worker. Open the hosted playground or start the local dev server.')
+  }
+  const active = worker
+  const abort = () => {
+    if (id !== revision || worker !== active) return
+    active.terminate()
+    worker = undefined
+    failure('COMPILER_UNAVAILABLE', 'Compilation stopped. Reduce nested loops or reset the example.')
+  }
+  active.onerror = abort
+  watchdog = setTimeout(abort, 3000)
+  active.onmessage = ({ data }) => {
+    if (id !== revision || data.revision !== id) return
+    clearTimeout(watchdog)
+    display(data)
+  }
+  active.postMessage({ template: draft.template, data: draft.data, revision: id })
+}
+
+function load(value) {
+  initial = { template: value.template, data: value.data, css: value.css }
+  draft = { ...initial }
+  select('input', 'template')
+  select('output', 'preview')
+  compile()
+}
+
+if (location.protocol === 'file:') byId('share').lastChild.textContent = ' Copy fragment'
+
+function openHash() {
+  try {
+    const shared = decodeShare(location.hash)
+    if (shared) {
+      if (!menu.querySelector('[value="shared"]')) menu.add(new Option('Shared example', 'shared'))
+      menu.value = 'shared'
+      load(shared)
+      return
+    }
+  } catch {
+    message('This share link is invalid. The first example is open instead.')
+  }
+  menu.value = '0'
+  load(examples[0])
+}
+
+async function copy(text, success = 'Copied to clipboard') {
+  try {
+    await navigator.clipboard.writeText(text)
+    message(success)
+  } catch {
+    window.prompt('Copy this text', text)
+  }
+}
+
+byId('share').onclick = () => {
+  try {
+    const hash = encodeShare(draft)
+    try { history.replaceState(null, '', hash) } catch { /* Local files may not allow URL changes. */ }
+    // Never put local directory names on the clipboard.
+    if (location.protocol === 'file:') return copy(hash, 'Copied the fragment. Paste it after a playground URL.')
+    copy(location.href.split('#')[0] + hash)
+  } catch { message('This example is too large to share.') }
+}
+byId('copy').onclick = () => copy(outputText())
+byId('reset').onclick = () => load(initial)
+for (const [i, example] of examples.entries()) menu.add(new Option(example.name, String(i)))
+menu.onchange = () => {
+  if (menu.value === 'shared') return openHash()
+  load(examples[Number(menu.value)])
+}
+for (const group of ['input', 'output']) {
+  const tabs = [...root.querySelectorAll('[data-' + group + ']')]
+  for (const [index, tab] of tabs.entries()) {
+    tab.onclick = () => select(group, tab.dataset[group])
+    tab.onkeydown = event => {
+      const direction = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: tabs.length - 1 }[event.key]
+      if (direction === undefined) return
+      event.preventDefault()
+      const next = tabs[(direction + tabs.length) % tabs.length]
+      next.click()
+      next.focus()
+    }
+  }
+}
+input.onscroll = syncScroll
+input.oninput = () => {
+  draft[current] = input.value
+  paintEditor()
+  clearTimeout(timer)
+  fix.hidden = true
+  timer = setTimeout(compile, 140)
+}
+root.querySelector('a[href="#play-input"]').onclick = event => {
+  event.preventDefault()
+  input.focus()
+}
+window.addEventListener('hashchange', () => {
+  if (!location.hash || location.hash.startsWith('#code=')) openHash()
+})
+openHash()

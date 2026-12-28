@@ -5,17 +5,28 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#eff5e7">
     <title>Getting started · Kiem</title>
-    <meta name="description" content="Build a meetup schedule with Kiem. Add a loader, reusable components and local state, then trace what ships to the browser.">
+    <meta name="description" content="Build a meetup schedule with Kiem. Add a loader, reusable components, local state and layouts, then trace what ships to the browser.">
     <link rel="canonical" href="https://kiem.build/guide/">
     <meta property="og:url" content="https://kiem.build/guide/">
+    <meta property="og:title" content="Getting started with Kiem">
+    <meta property="og:description" content="Create a Kiem project, build a meetup schedule, generate a URL per talk and add a personalized welcome page.">
+    <meta property="og:type" content="article">
     <link rel="icon" href="/mark.svg" type="image/svg+xml">
     <link rel="stylesheet" href="/style.css">
   </head>
   <body>
-    <SiteHeader data-bind-home="home" data-bind-guide="guide" />
+    <SiteHeader data-bind-home="home" data-bind-guide="guide" data-bind-docs="docs" data-bind-examples="examplesPage" />
 
     <main class="frame guide" id="main">
-      <Guide data-bind-examples="examples" data-bind-commands="commands" />
+      <Guide data-bind-examples="examples" data-bind-commands="commands">
+        <section class="welcome-docs">
+          <h2>Where to go next</h2>
+          <p>Try a <a href="/examples/">working example</a> or open the <a href="/docs/">reference</a> for the part of your site you’re building.</p>
+          <ul>
+            <li data-each="topic of topics"><a data-bind-href="topic.link">{{ topic.label }} <span aria-hidden="true">→</span></a></li>
+          </ul>
+        </section>
+      </Guide>
     </main>
     <SiteFooter />
   </body>

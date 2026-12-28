@@ -1,6 +1,17 @@
-// The starter owns the examples and tutorial. Share only those files, never a
+// The starter owns the tutorial. Share only the listed files, never a
 // developer's extra pages, assets or local configuration. Kiem builds the site.
-import { copyFileSync, mkdirSync, readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+
+function sync(target, content) {
+  const to = new URL('../site/' + target, import.meta.url)
+  mkdirSync(new URL('.', to), { recursive: true })
+  try {
+    if (readFileSync(to, 'utf8') === content) return
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error
+  }
+  writeFileSync(to, content)
+}
 
 const files = [
   'public/kiem.svg',
@@ -17,12 +28,14 @@ const files = [
 for (const file of files) {
   const target = file === 'src/pages/guide.page.ts' ? 'src/shared/guide.ts' : file
   const from = new URL('../starter/' + file, import.meta.url)
-  const to = new URL('../site/' + target, import.meta.url)
-  mkdirSync(new URL('.', to), { recursive: true })
-  try {
-    if (readFileSync(to).equals(readFileSync(from))) continue
-  } catch (error) {
-    if (error.code !== 'ENOENT') throw error
-  }
-  copyFileSync(from, to)
+  sync(target, readFileSync(from, 'utf8'))
 }
+
+// Keep the docs identical to the form code exercised on Node and Workers.
+// Copy it as text so the docs build never imports a server handler.
+const signup = {}
+for (const file of ['pages/signup.kiem', 'shared/signup.ts', 'pages/signup.page.ts', 'pages/thanks.kiem', 'pages/api/signup.ts']) {
+  const from = new URL('../examples/forms/src/' + file, import.meta.url)
+  signup[file] = readFileSync(from, 'utf8').trimEnd()
+}
+sync('src/shared/signup.ts', 'export const signup = ' + JSON.stringify(signup, null, 2) + '\n')

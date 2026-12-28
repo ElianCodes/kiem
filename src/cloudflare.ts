@@ -1,10 +1,12 @@
+import { contextualize, DiagnosticError, issue } from './diagnostic.js'
+import { importRange, localFile } from './reporter.js'
 import { existsSync, readFileSync } from 'node:fs'
 import { isBuiltin } from 'node:module'
 import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build } from 'vite'
-import type { Route } from './project.js'
-import { readCloudflareDomain } from './scaffold.js'
+import { serverRoutes, type Route } from './project.js'
+import { readCloudflareDomain, readSite } from './scaffold.js'
 
 function customDomain(root: string) {
   const domain = readCloudflareDomain(root)
@@ -16,14 +18,26 @@ function customDomain(root: string) {
     !/\.[a-z][^.]*$/i.test(domain) ||
     !domain.split('.').every((part) => label.test(part))
   ) {
-    throw new Error('kiem.config.json: "cloudflareDomain" must be a bare hostname such as kiem.build')
+    throw issue('INVALID_DOMAIN', 'config', '"cloudflareDomain" must be a bare hostname such as kiem.build', {
+      file: 'kiem.config.json', hint: 'Remove the protocol, port, path and trailing slash.',
+    })
   }
   return domain.toLowerCase()
 }
 
 function workerName(root: string) {
   const pkg = join(root, 'package.json')
-  const name = existsSync(pkg) ? JSON.parse(readFileSync(pkg, 'utf8')).name : undefined
+  let name
+  if (existsSync(pkg)) {
+    const text = readFileSync(pkg, 'utf8')
+    try {
+      name = JSON.parse(text)?.name
+    } catch {
+      throw issue('INVALID_PACKAGE_JSON', 'config', 'Cannot read the Worker name from package.json.', {
+        file: 'package.json', hint: 'Use a valid JSON object with a string name field.',
+      })
+    }
+  }
   const base = typeof name === 'string' ? name : basename(root)
   return (
     base
@@ -39,16 +53,13 @@ const workerModule = `
   export default {
     async fetch(request, env) {
       const head = request.method === 'HEAD'
-      if (!head && request.method !== 'GET') {
-        return new Response('Method Not Allowed', { status: 405, headers: { Allow: 'GET, HEAD' } })
-      }
       try {
         decodeURIComponent(new URL(request.url).pathname)
       } catch {
         return new Response(head ? null : 'Bad Request', { status: 400 })
       }
       try {
-        const response = (await handler(request)) ?? (await env.ASSETS.fetch(request))
+        const response = (await handler(request, env)) ?? (await env.ASSETS.fetch(request))
         if (!head) return response
         await response.body?.cancel()
         return new Response(null, response)
@@ -61,37 +72,31 @@ const workerModule = `
 
 export async function cloudflare(
   root: string,
-  routes: Route[],
+  requests: Route[],
   staticPaths: string[],
   script: string,
 ): Promise<Map<string, Buffer>> {
   const files = new Map<string, Buffer>()
-  const requests = routes.filter((route) => route.mode === 'request')
+  const writes = requests.some(route => route.methods)
   const domain = customDomain(root)
   const config = {
     name: workerName(root),
     compatibility_date: '2026-10-01',
     ...(domain ? { routes: [{ pattern: domain, custom_domain: true }] } : {}),
     ...(requests.length ? { main: './worker.mjs' } : {}),
-    assets: { directory: './client', ...(requests.length ? { binding: 'ASSETS' } : {}) },
+    assets: { directory: './client', ...(requests.length ? { binding: 'ASSETS' } : {}), ...(writes && { run_worker_first: true }) },
   }
   files.set('wrangler.jsonc', Buffer.from(JSON.stringify(config, null, 2) + '\n'))
   if (!requests.length) return files
 
   // Keep the worker independent of both the development server and the Node HTTP adapter.
   const entry = 'virtual:kiem-worker'
-  const imports = requests.map(
-    (route, i) => `import * as m${i} from ${JSON.stringify(join(root, route.loader!))}`,
-  )
-  const pages = requests.map(
-    ({ template, components, pattern, clientSources, tailwind }, i) =>
-      `[${JSON.stringify({ template, components, pattern, clientSources, tailwind })}, m${i}]`,
-  )
+  const { imports, entries } = serverRoutes(root, requests)
   const runtime = fileURLToPath(new URL('./route.js', import.meta.url))
   const source = `
     import { requestHandler } from ${JSON.stringify(runtime)}
-    ${imports.join('\n')}
-    const handler = requestHandler([${pages.join(',')}], ${JSON.stringify(staticPaths)}, ${JSON.stringify(script)})
+    ${imports}
+    const handler = requestHandler([${entries}], ${JSON.stringify(staticPaths)}, ${JSON.stringify(script)}, ${JSON.stringify(readSite(root))})
     ${workerModule}
   `
   const result = await build({
@@ -110,10 +115,16 @@ export async function cloudflare(
       {
         name: 'kiem:cloudflare',
         enforce: 'pre',
-        resolveId(id) {
+        resolveId(id, importer) {
           if (id === entry) return '\0' + entry
-          if (isBuiltin(id))
-            throw new Error(`Kiem Cloudflare loaders require Web APIs. Found Node module "${id}".`)
+          if (isBuiltin(id)) {
+            const file = importer && localFile(root, importer)
+            throw issue('WORKER_NODE_IMPORT', 'build', `Kiem Cloudflare loaders require Web APIs. Found Node module "${id}".`, {
+              file, ...(file && importRange(file, root, id)),
+              route: requests.find(route => route.loader === file)?.pattern,
+              hint: 'Use a Web API, move this import to a static loader, or target the Node adapter.',
+            })
+          }
         },
         load(id) {
           if (id === '\0' + entry) return source
@@ -130,6 +141,13 @@ export async function cloudflare(
         output: { format: 'es', entryFileNames: 'worker.mjs', codeSplitting: false },
       },
     },
+  }).catch(error => {
+    // Rolldown wraps resolveId errors in a build failure.
+    const detail = error.errors?.find((item: unknown) => item instanceof DiagnosticError)
+    if (detail) throw detail
+    throw contextualize(error, 'WORKER_BUILD', 'build', {
+      hint: 'Check the imports of request loaders. Worker dependencies must be portable and bundle together.',
+    })
   })
   const output = Array.isArray(result) ? result[0] : result
   if (!('output' in output)) throw new Error('Cannot build the Cloudflare Worker')

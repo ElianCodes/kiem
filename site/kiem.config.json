@@ -1,4 +1,5 @@
 {
+  "site": "https://kiem.build",
   "cloudflare": true,
   "cloudflareDomain": "kiem.build"
 }

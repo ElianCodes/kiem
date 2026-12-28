@@ -1,12 +1,18 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { createServer, type ViteDevServer } from 'vite'
-import { readConfig } from './scaffold.js'
+import { readConfig, readSite } from './scaffold.js'
 import { discover } from './project.js'
+import { isRead, methodNotAllowed, runEndpoint, supported } from './endpoint.js'
+import { nodeRequest, sendResponse } from './http.js'
 import { match, renderPage } from './route.js'
+import { devError } from './dev-error.js'
+import { contextualize } from './diagnostic.js'
+import { fixLoaderStack } from './reporter.js'
 
 const clientPath = '/_kiem/client.js'
 const host = '127.0.0.1'
+const apiModule = /[/\\]src[/\\]pages[/\\]api[/\\].*\.[cm]?[jt]s$/i
 
 export async function createDevServer(
   root: string,
@@ -36,12 +42,20 @@ export async function createDevServer(
         name: 'kiem:pages',
         hotUpdate({ file }) {
           if (this.environment.name !== 'client') return
-          if (/\.(kiem|md|html|css|page\.[cm]?[jt]s)$|[/\\]kiem\.config\.json$/.test(file)) {
+          if (apiModule.test(file) || /\.(kiem|md|html|css|page\.[cm]?[jt]s)$|[/\\]kiem\.config\.json$/.test(file)) {
             this.environment.hot.send({ type: 'full-reload', path: '*' })
             return []
           }
         },
         configureServer(vite) {
+          // ssrLoadModule logs an unfiltered copy of every evaluation error before
+          // rethrowing it. Only report that failure through Kiem's dev diagnostics.
+          const logger = vite.environments.ssr.logger
+          const emit = logger.error.bind(logger)
+          logger.error = (message, options) => {
+            if (options?.error && message.includes('Error when evaluating SSR module')) return
+            emit(message, options)
+          }
           vite.middlewares.use(async (req, res, next) => {
             if (req.headers.accept === 'text/x-vite-ping') return next()
             const target = req.url ?? '/'
@@ -53,8 +67,14 @@ export async function createDevServer(
               res.writeHead(400).end('Bad Request')
               return
             }
+            const report = (error: unknown) => {
+              if (res.headersSent) return res.destroy()
+              fixLoaderStack(error, vite)
+              const response = devError(error, root, path, req.headers.accept, (message) => vite.config.logger.error(message))
+              return sendResponse(response, res, req.method === 'HEAD')
+            }
             // A loader is server code even during development. Do not serve its source as a JS asset.
-            if (/\.page\.[cm]?[jt]s$/i.test(path) || path === '/kiem.config.json') {
+            if (apiModule.test(path) || /\.page\.[cm]?[jt]s$/i.test(path) || path === '/kiem.config.json') {
               res.writeHead(404).end('Not Found')
               return
             }
@@ -66,7 +86,9 @@ export async function createDevServer(
                 res.writeHead(200, { 'Content-Type': 'text/css; charset=utf-8', 'Cache-Control': 'no-store' })
                 res.end(req.method === 'HEAD' ? undefined : css)
               } catch (error) {
-                next(error)
+                return report(contextualize(error, 'TAILWIND_FAILED', 'build', {
+                  file: 'src/styles/tailwind.css', hint: 'Check the stylesheet and its imports, then run kiem check again.',
+                }))
               }
               return
             }
@@ -87,40 +109,36 @@ export async function createDevServer(
                 .every((part) => /^[\p{L}\p{N}_-]+$/u.test(part))
             )
               return next()
-            if (req.method !== 'GET' && req.method !== 'HEAD') {
-              res.writeHead(405, { Allow: 'GET, HEAD' }).end('Method Not Allowed')
-              return
-            }
+            const method = req.method ?? 'GET'
+            if (!supported(method)) return sendResponse(methodNotAllowed(), res)
 
             try {
               // Discover on demand so new pages, components and config changes appear without restart.
               const routes = await discover(root, (file) => vite.ssrLoadModule(file))
-              for (const route of routes) {
-                if (route.mode === 'static' && !route.paths.includes(path)) continue
-                const params = match(route.pattern, path)
+              const exact = routes.find((r) => r.mode === 'static' && r.paths.includes(path))
+              const fallback = routes.find((r) => r.mode === 'static' && r.paths.includes('/404'))
+              const candidates = exact ? [exact] : routes.filter((r) => r.mode === 'request')
+              if (isRead(method) && !exact && fallback) candidates.push(fallback)
+              for (const route of candidates) {
+                const notFound = route === fallback && (!exact || path === '/404')
+                const params = match(route.pattern, notFound ? '/404' : path)
                 if (!params) continue
-                let request: Request | undefined
-                if (route.mode === 'request') {
-                  const headers = new Headers()
-                  for (const [name, value] of Object.entries(req.headers)) {
-                    if (!value || ['host', 'forwarded', 'x-forwarded-host'].includes(name)) continue
-                    for (const part of Array.isArray(value) ? value : [value]) headers.append(name, part)
-                  }
-                  headers.set('host', new URL(origin).host)
-                  request = new Request(origin + target, { method: req.method, headers })
+                if (!('template' in route) || !isRead(method)) {
+                  const response = await runEndpoint(route, route.mod, params, nodeRequest(req, origin), readSite(root))
+                  return await sendResponse(response, res, method === 'HEAD')
                 }
-                const html = await renderPage(route, route.mod, params, clientPath, request)
-                const body = await vite.transformIndexHtml(path, html, target)
-                res.writeHead(200, {
-                  'Content-Type': 'text/html; charset=utf-8',
-                  'Cache-Control': 'no-store',
-                })
-                res.end(req.method === 'HEAD' ? undefined : body)
-                return
+                const request = route.mode === 'request' ? nodeRequest(req, origin) : undefined
+                const headers = new Headers({ 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' })
+                const html = await renderPage(route, route.mod, params, clientPath, request, undefined, request ? headers : undefined)
+                const response = html instanceof Response ? html : new Response(
+                  await vite.transformIndexHtml(path, html, target), { status: notFound ? 404 : 200, headers },
+                )
+                return await sendResponse(response, res, req.method === 'HEAD')
               }
+              if (!isRead(method)) return await sendResponse(methodNotAllowed(), res)
               next()
             } catch (error) {
-              next(error)
+              return report(error)
             }
           })
         },

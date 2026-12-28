@@ -1,0 +1,36 @@
+{
+  "name": "kiem",
+  "displayName": "Kiem",
+  "description": "Kiem template highlighting, completions, diagnostics, navigation and project commands.",
+  "publisher": "kiem-build",
+  "version": "0.0.1",
+  "private": true,
+  "engines": { "vscode": "^1.94.0" },
+  "categories": ["Programming Languages", "Linters", "Snippets"],
+  "main": "./extension.cjs",
+  "activationEvents": ["onLanguage:kiem"],
+  "extensionKind": ["workspace"],
+  "capabilities": {
+    "untrustedWorkspaces": { "supported": "limited", "restrictedConfigurations": [] },
+    "virtualWorkspaces": false
+  },
+  "contributes": {
+    "languages": [{
+      "id": "kiem",
+      "aliases": ["Kiem", "kiem"],
+      "extensions": [".kiem"],
+      "configuration": "./language-configuration.json"
+    }],
+    "grammars": [{
+      "language": "kiem", "scopeName": "text.html.kiem", "path": "./syntaxes/kiem.tmLanguage.json"
+    }],
+    "snippets": [{ "language": "kiem", "path": "./snippets/kiem.json" }],
+    "commands": [
+      { "command": "kiem.check", "title": "Check Project", "category": "Kiem", "enablement": "isWorkspaceTrusted" },
+      { "command": "kiem.why", "title": "Why This Route", "category": "Kiem", "enablement": "isWorkspaceTrusted && editorLangId == kiem" },
+      { "command": "kiem.restart", "title": "Restart Language Server", "category": "Kiem" },
+      { "command": "kiem.output", "title": "Show Output", "category": "Kiem" }
+    ],
+    "configurationDefaults": { "[kiem]": { "editor.tabSize": 2, "editor.insertSpaces": true } }
+  }
+}

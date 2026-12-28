@@ -1,4 +1,5 @@
-// Merge the built pages into one offline file, including the bundled counter.
+// Build a standalone tour from Kiem's generated HTML. Use real links and
+// CSS targets so every section stays navigable even without scripting.
 import { readFileSync, writeFileSync } from 'node:fs'
 import { JSDOM } from 'jsdom'
 
@@ -6,60 +7,76 @@ export function renderPreview(dist) {
   const read = (file, encoding = 'utf8') =>
     readFileSync(new URL('client/' + file.replace(/^\//, ''), dist), encoding)
   const origin = 'https://kiem.invalid'
-  const home = new JSDOM(read('index.html'), { url: origin + '/' })
-  const { document } = home.window
-  const guide = new JSDOM(read('guide/index.html'), { url: origin + '/guide/' }).window.document
-
-  // Resolve each fragment in its original page before moving the nodes.
-  for (const page of [document, guide]) {
+  const { routes } = JSON.parse(readFileSync(new URL('kiem-manifest.json', dist), 'utf8'))
+  const pages = new Map()
+  const styles = new Set()
+  const scripts = new Set()
+  const rules = []
+  for (const { path, mode } of routes) {
+    if (mode !== 'static' || path === '/404') continue
+    const url = path === '/' ? '/' : path + '/'
+    const id = path === '/' ? 'main' : path.slice(1).replaceAll('/', '-')
+    const page = new JSDOM(read(url + 'index.html'), { url: origin + url }).window.document
+    // Namespace article anchors. For the starter, preserve existing deep links.
+    const prefix = path.startsWith('/docs/') ? id + '-' : ''
+    pages.set(path, { id, page, prefix })
+    for (const link of page.querySelectorAll('link[rel="stylesheet"]')) styles.add(link.getAttribute('href'))
+    for (const tag of page.querySelectorAll('script[src]')) scripts.add(tag.getAttribute('src'))
+  }
+  const document = pages.get('/').page
+  const main = document.querySelector('main')
+  const panels = []
+  const original = ['.skip', '.masthead nav', '.footer'].map((selector) => document.querySelector(selector))
+  for (const [path, { page, id, prefix }] of pages) {
     for (const link of page.querySelectorAll('a[href]')) {
-      if (link.origin !== origin || !['/', '/guide/', '/guide'].includes(link.pathname)) continue
-      const top = link.pathname === '/' ? '#main' : '#guide'
-      link.href = !link.hash || link.hash === '#main' ? top : link.hash
+      if (link.origin !== origin) continue
+      const dest = pages.get(link.pathname.replace(/\/$/, '') || '/')
+      if (!dest) throw new Error('Missing local preview route: ' + link.href)
+      const hash = link.hash.slice(1)
+      link.href = '#' + (hash && hash !== 'main' ? dest.prefix + hash : dest.id)
+    }
+    const source = page.querySelector('main')
+    if (prefix) {
+      for (const el of source.querySelectorAll('[id]')) el.id = prefix + el.id
+    }
+    const panel = document.createElement('div')
+    panel.className = source.className
+    panel.id = id
+    panel.dataset.page = id
+    panel.tabIndex = -1
+    panel.append(...source.childNodes)
+    panels.push(panel)
+    for (const [i, selector] of ['.skip', '.masthead nav', '.footer'].entries()) {
+      // Clone before inserting so a later copy of the home navigation is unambiguous.
+      const copy = (page === document ? original[i] : page.querySelector(selector)).cloneNode(true)
+      copy.dataset.page = id
+      original[i].before(copy)
+    }
+    if (path !== '/') {
+      const match = `:has(#${id}:target, #${id} :target)`
+      rules.push(`body${match} [data-page="main"], body:not(${match}) [data-page="${id}"] { display: none }`)
     }
   }
-
-  // Keep the original aria-current, skip link and footer for the visible page.
-  for (const selector of ['.skip', '.masthead nav', '.footer']) {
-    const first = document.querySelector(selector)
-    const second = guide.querySelector(selector)
-    first.dataset.page = 'home'
-    second.dataset.page = 'guide'
-    first.after(second)
-  }
-  const main = document.querySelector('main')
-  const panel = (page, id) => {
-    const section = document.createElement('div')
-    section.className = page.className
-    section.id = id
-    section.dataset.page = id === 'main' ? 'home' : 'guide'
-    section.tabIndex = -1
-    section.append(...page.childNodes)
-    return section
-  }
-  const front = panel(main, 'main')
-  main.append(front, panel(guide.querySelector('main'), 'guide'))
+  for (const element of original) element.remove()
+  main.append(...panels)
   main.removeAttribute('id')
   main.removeAttribute('class')
-
   const style = document.createElement('style')
-  style.textContent =
-    read('style.css') +
-    `
-body:has(#guide:target, #guide :target) [data-page="home"],
-body:not(:has(#guide:target, #guide :target)) [data-page="guide"] { display: none }
-#main, #guide { scroll-margin-top: 12rem }
-`
-  document.querySelector('link[rel="stylesheet"]').replaceWith(style)
+  style.textContent = [...styles].map((src) => read(src)).join('\n') +
+    '\nmain > [data-page] { scroll-margin-top: 12rem }\n' + rules.join('\n')
+  for (const link of document.querySelectorAll('link[rel="stylesheet"],script[src]')) link.remove()
+  document.head.append(style)
   for (const image of document.querySelectorAll('img,link[rel="icon"]')) {
     const prop = image.tagName === 'IMG' ? 'src' : 'href'
     image[prop] = 'data:image/svg+xml;base64,' + read(image.getAttribute(prop), 'base64')
   }
-  const runtime = document.querySelector('script[src]')
-  runtime.textContent = read(runtime.getAttribute('src'))
-  runtime.removeAttribute('src')
-  runtime.removeAttribute('type')
-  return home.serialize()
+  // Keep the shared runtime once, after all panels, including interactive examples.
+  for (const src of scripts) {
+    const tag = document.createElement('script')
+    tag.textContent = read(src)
+    document.body.append(tag)
+  }
+  return '<!DOCTYPE html>\n' + document.documentElement.outerHTML
 }
 
 if (import.meta.main) {

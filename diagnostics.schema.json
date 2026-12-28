@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Kiem diagnostic report v1",
+  "description": "Common fields of CLI JSON responses and development server error responses. Commands can add result fields.",
+  "type": "object",
+  "required": ["ok", "command", "diagnosticsVersion", "diagnostics"],
+  "properties": {
+    "ok": { "type": "boolean" },
+    "command": { "type": "string" },
+    "diagnosticsVersion": { "const": 1 },
+    "diagnostics": { "type": "array", "items": { "$ref": "#/$defs/diagnostic" } }
+  },
+  "if": { "properties": { "ok": { "const": true } } },
+  "then": { "properties": { "diagnostics": { "type": "array", "items": { "properties": { "severity": { "const": "warning" } } } } } },
+  "else": {
+    "required": ["error"],
+    "properties": {
+      "diagnostics": { "type": "array", "minItems": 1 },
+      "error": {
+        "type": "object",
+        "required": ["code", "message"],
+        "properties": {
+          "code": { "type": "string" },
+          "message": { "type": "string" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "position": { "type": "integer", "minimum": 1 },
+    "diagnostic": {
+      "type": "object",
+      "required": ["code", "phase", "severity", "message"],
+      "properties": {
+        "code": { "type": "string", "pattern": "^[A-Z][A-Z_0-9]*$" },
+        "phase": { "enum": ["parse", "compile", "render", "validate", "loader", "project", "config", "build", "server", "scaffold", "cli", "check", "client", "lint", "format"] },
+        "severity": { "enum": ["error", "warning"] },
+        "message": { "type": "string" },
+        "route": { "type": "string" },
+        "file": { "type": "string", "description": "Relative to the project root." },
+        "line": { "$ref": "#/$defs/position" },
+        "column": { "$ref": "#/$defs/position", "description": "One-based UTF-16 column." },
+        "origin": { "enum": ["source", "generated"] },
+        "endLine": { "$ref": "#/$defs/position" },
+        "endColumn": { "$ref": "#/$defs/position", "description": "Exclusive. Defaults to the start line when endLine is absent." },
+        "hint": { "type": "string" },
+        "suggestion": { "type": "string" },
+        "edit": {
+          "type": "object",
+          "description": "Optional candidate replacement. Verify the source range still matches before applying, then recheck.",
+          "required": ["before", "after"],
+          "properties": { "before": { "type": "string" }, "after": { "type": "string" } }
+        },
+        "related": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["file", "message"],
+            "properties": {
+              "file": { "type": "string" },
+              "line": { "$ref": "#/$defs/position" },
+              "column": { "$ref": "#/$defs/position" },
+              "message": { "type": "string" }
+            }
+          }
+        }
+      },
+      "dependentSchemas": {
+        "edit": {
+          "required": ["origin", "file", "line", "column", "endColumn"],
+          "properties": {
+            "origin": { "const": "source" },
+            "file": true,
+            "line": true,
+            "column": true,
+            "endColumn": true
+          }
+        }
+      }
+    }
+  }
+}

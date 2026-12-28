@@ -1,0 +1,105 @@
+name: Kiem
+on:
+  push:
+  pull_request:
+  workflow_call:
+    inputs:
+      release:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    name: ${{ matrix.runtime }} ${{ matrix.version }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runtime: node
+            version: '22.18.0'
+            run: node
+            task: npm run
+            suite: node --test
+            install: npm install
+          - runtime: node
+            version: '24'
+            run: node
+            task: npm run
+            suite: node --test
+            install: npm install
+          - runtime: bun
+            version: '1.5.0'
+            run: bun
+            task: bun --bun run
+            suite: bun test --timeout 30000
+            install: bun install
+          - runtime: deno
+            version: '2.9.10'
+            run: deno run -A
+            task: deno task
+            suite: deno test -A
+            install: deno install
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.runtime == 'node' && matrix.version || '24' }}
+          cache: npm
+      - uses: oven-sh/setup-bun@v2
+        if: matrix.runtime == 'bun'
+        with:
+          bun-version: ${{ matrix.version }}
+      - uses: denoland/setup-deno@v2
+        if: matrix.runtime == 'deno'
+        with:
+          deno-version: v${{ matrix.version }}
+      - run: npm ci
+      - run: ${{ matrix.task }} build
+      - run: ${{ matrix.suite }} test/*.test.mjs
+      - run: ${{ matrix.run }} scripts/runtime-smoke.mjs ${{ matrix.runtime }}
+      - run: ${{ matrix.run }} scripts/live-smoke.mjs
+      - run: ${{ matrix.task }} site:check
+      - run: ${{ matrix.task }} site:build
+      - name: Test the browser playground and package the editor extension
+        if: matrix.runtime == 'node' && matrix.version == '24'
+        run: |
+          npm run play:test
+          npm run vscode:package
+          unzip -q packages/vscode/dist/kiem-*.vsix -d "$RUNNER_TEMP/kiem-vsix"
+          KIEM_TEST_SERVER="$RUNNER_TEMP/kiem-vsix/extension/server.mjs" node --test test/lsp.test.mjs
+      - name: Install and build a standalone starter
+        run: |
+          ${{ matrix.run }} packages/create-kiem/index.mjs my-site --root "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP/my-site"
+          ${{ matrix.install }}
+          ${{ matrix.task }} build
+          ${{ matrix.task }} check
+      - name: Test the packed npm installer in isolation
+        if: matrix.runtime == 'node' && matrix.version == '24'
+        run: |
+          npm run release:check
+          channel=$(node -p "require('./package.json').publishConfig.tag")
+          for file in .kiem/artifacts/*.tgz; do
+            npm publish "$file" --dry-run --offline --ignore-scripts --access public --tag "$channel"
+          done
+      - name: Collect tested release files
+        if: inputs.release && matrix.runtime == 'node' && matrix.version == '24'
+        run: |
+          mkdir "$RUNNER_TEMP/kiem-release"
+          cp .kiem/artifacts/*.tgz packages/vscode/dist/*.vsix "$RUNNER_TEMP/kiem-release/"
+          cd "$RUNNER_TEMP/kiem-release"
+          shasum -a 512 ./*.tgz ./*.vsix > SHA512SUMS
+      - uses: actions/upload-artifact@v7
+        if: inputs.release && matrix.runtime == 'node' && matrix.version == '24'
+        with:
+          name: kiem-release
+          path: ${{ runner.temp }}/kiem-release/
+          if-no-files-found: error
+          retention-days: 7

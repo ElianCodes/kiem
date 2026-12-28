@@ -1,0 +1,22 @@
+<section class="guest-pass" data-state='{"name":"Sam","track":"HTML","seats":2,"notes":true}'>
+  <label>First name
+    <input type="text" data-model="name" value="Sam" maxlength="32">
+  </label>
+  <label>Workshop
+    <select data-model="track">
+      <option>HTML</option>
+      <option>CSS</option>
+      <option>TypeScript</option>
+    </select>
+  </label>
+  <label>Seats
+    <input type="range" min="1" max="6" value="2" data-model="seats">
+  </label>
+  <label><input type="checkbox" checked data-model="notes"> Include notes</label>
+  <div class="pass" aria-live="polite">
+    <strong data-value="name">Sam</strong>
+    <p><span data-value="track">HTML</span> workshop</p>
+    <p>Seats · <output data-value="seats">2</output></p>
+    <small data-show="notes">Printed notes included</small>
+  </div>
+</section>

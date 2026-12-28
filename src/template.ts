@@ -6,22 +6,27 @@ import {
   type DefaultTreeAdapterTypes as DOM,
   type Token,
 } from 'parse5'
-import { parseAction, parseState, assertKey, assertModel, type State } from './client.js'
+import { tokenize } from './highlight.js'
+import { DiagnosticError, issue, suggest } from './diagnostic.js'
+import { parseAction, parseState, assertKey, assertModel, StateError, type State } from './client.js'
 
 type Data = Record<string, unknown>
-type Expression = { path: string; line?: number }
+type Point = { line: number; column: number }
+type Expression = Point & { path: string; decoded?: true }
 type Text = Array<string | Expression>
 type Attribute = { name: string; value: Text; bind: boolean }
-type Element = {
+type Fill = Point & { name: string; children: Part[] }
+type Element = Point & {
   tag: string
-  line: number
   component: boolean
   end: string
   attrs: Attribute[]
   children: Part[]
-  each?: { alias: string; path: string }
-  when?: string
-  text?: string
+  fills?: Fill[]
+  outlet?: string
+  each?: Expression & { alias: string }
+  when?: Expression
+  text?: Expression
 }
 type Part = string | Expression | Element
 
@@ -31,6 +36,7 @@ export interface Template {
   components: string[]
   interactive: boolean
   body: Part[]
+  slots?: string[]
 }
 
 const voidTags = new Set('area base br col embed hr img input link meta param source track wbr'.split(' '))
@@ -45,35 +51,174 @@ const booleanAttrs = new Set(
 const clientAttrs = new Set(['data-state', 'data-on-click', 'data-value', 'data-show', 'data-model'])
 const identifier = /^[a-zA-Z_$][\w$]*$/
 const forbidden = new Set(['__proto__', 'prototype', 'constructor'])
+const documentTags = ['!doctype', 'html', 'head', 'body']
+const slotName = /^[\w-]+$/
 
-function pathOf(source: string, at: string): string {
-  const path = source.trim()
-  if (!path.split('.').every((key) => identifier.test(key) && !forbidden.has(key))) {
-    throw new Error(`${at}: expected a property path, got "${source}"`)
+// Index by UTF-16 offsets, including CRLF as a single newline. HTML token
+// columns count astral characters differently from editor positions.
+function positions(source: string) {
+  const starts = [0]
+  for (const match of source.matchAll(/\r\n?|\n/g)) starts.push(match.index + match[0].length)
+  return (offset: number): Point => {
+    let lo = 0, hi = starts.length
+    while (lo + 1 < hi) {
+      const mid = (lo + hi) >>> 1
+      if (starts[mid] <= offset) lo = mid
+      else hi = mid
+    }
+    return { line: lo + 1, column: offset - starts[lo] + 1 }
   }
-  return path
 }
 
-function parts(source: string, at: string): Text {
-  if (!source.includes('{{')) return [source]
-  const out: Text = []
-  let offset = 0
-  for (const match of source.matchAll(/\{\{([\s\S]*?)\}\}/g)) {
-    if (match.index > offset) out.push(source.slice(offset, match.index))
-    out.push({ path: pathOf(match[1], at) })
-    offset = match.index + match[0].length
+function span(file: string, { line, column }: Point, width = 1) {
+  return {
+    file, line, column, endColumn: column + Math.max(1, width),
+    ...(file.endsWith('.md') ? { origin: 'generated' as const } : {}),
   }
-  const tail = source.slice(offset)
-  if (tail.includes('{{')) throw new Error(`${at}: unterminated interpolation`)
-  if (tail) out.push(tail)
-  return out
+}
+
+function tagSpan(file: string, node: Element) {
+  return span(file, node, node.tag.length)
+}
+
+/** The first use in this file, including components inside named slots. */
+function componentReference(template: Template, name: string) {
+  function find(parts: Part[]): Element | undefined {
+    for (const item of parts) {
+      if (typeof item === 'string' || !('tag' in item)) continue
+      if (item.component && item.tag === name) return item
+      const child = find(item.children)
+      if (child) return child
+      for (const fill of item.fills ?? []) {
+        const nested = find(fill.children)
+        if (nested) return nested
+      }
+    }
+  }
+  const node = find(template.body)
+  if (node) return { location: tagSpan(template.file, node), selfClosing: !node.end }
+}
+
+export function componentLocation(template: Template, name: string) {
+  return componentReference(template, name)?.location
+}
+
+export function unknownComponent(template: Template, name: string, files: ReadonlyMap<string, string>, route?: string) {
+  const reference = componentReference(template, name)
+  const suggestion = suggest(name, files.keys())
+  const create = name.includes('_') ? `create src/components/${name}.kiem` : `run "kiem make component ${name}"`
+  return issue('UNKNOWN_COMPONENT', 'compile', `Unknown component <${name}>.`, {
+    file: template.file, route, ...reference?.location, suggestion,
+    edit: suggestion && reference?.selfClosing && !reference.location.origin ? { before: name, after: suggestion } : undefined,
+    hint: suggestion ? `Did you mean <${suggestion}>?` : `Check the spelling or ${create}.`,
+    related: suggestion ? [{ file: files.get(suggestion)!, message: `<${suggestion}> is defined here.` }] : undefined,
+  })
+}
+
+// Keep author locations available during builds and development without
+// embedding source text or binding maps in a serialized Worker render plan.
+type StateBinding = { tag: string; key: string; value?: string; location: ReturnType<typeof span> }
+const stateBindings = new WeakMap<Template, StateBinding[]>()
+
+function htmlError(file: string, input: string, error: { startOffset: number; code: string }, generated = false) {
+  const { startOffset, code } = error
+  const point = positions(input)
+  const origin = generated || file.endsWith('.md') ? 'generated' : 'source'
+  const phase = generated ? 'validate' : 'parse'
+  if (code === 'duplicate-attribute') {
+    const name = input.slice(0, startOffset).match(/[^\s<>/=]+$/)?.[0] ?? ''
+    return issue('DUPLICATE_ATTRIBUTE', phase, `duplicate attribute "${name}" (duplicate-attribute)`, {
+      ...span(file, point(startOffset - name.length), name.length), origin,
+      hint: 'Keep one attribute with this name. Merge its values if needed.',
+    })
+  }
+  return issue('HTML_PARSE_ERROR', phase, `HTML syntax error: ${code.replaceAll('-', ' ')}`, {
+    ...span(file, point(startOffset)), origin,
+    hint: code === 'eof-in-tag' ? 'Finish the opening tag. Check the quotes around its attributes and the final >.'
+      : 'Check the surrounding HTML for missing quotes and mismatched tags.',
+  })
+}
+
+type CompileOptions = {
+  kind?: 'page' | 'component' | 'layout'
+  layouts?: ReadonlySet<string>
 }
 
 /** Read HTML tokens before browser tree repair so PascalCase and self-closing components survive. */
-export function compile(source: string, file: string): Template {
+export function compile(source: string, file: string, { kind, layouts }: CompileOptions = {}): Template {
+  const point = positions(source)
+  const bindings: StateBinding[] = []
+  function expression(raw: string, start: number): Expression {
+    const path = raw.trim()
+    // Whitespace in decoded attributes may have normalized CRLF to LF.
+    let first = start
+    while (first < source.length && /\s/.test(source[first])) first++
+    const at = point(first)
+    if (!path.split('.').every((key) => identifier.test(key) && !forbidden.has(key))) {
+      throw issue('INVALID_EXPRESSION', 'compile', `expected a property path, got "${path}"`, {
+        ...span(file, at, path.split(/\r?\n/)[0].length),
+        hint: 'Use a name or dotted path like post.title. Compute expressions in the page loader.',
+      })
+    }
+    return source.startsWith(path, first) ? { path, ...at } : { path, ...at, decoded: true }
+  }
+  function parts(input: string, start: number, attributeEnd?: number): Text {
+    if (!input.includes('{{')) return [input]
+    const out: Text = []
+    let offset = 0
+    // parse5 decodes entities and normalizes newlines inside attributes.
+    // Look up each delimiter in the original spelling, not the decoded prefix.
+    let cursor = start
+    const locate = (index: number) => {
+      if (attributeEnd === undefined) return start + index
+      const found = source.indexOf('{{', cursor)
+      if (found < 0 || found >= attributeEnd) return start + index
+      cursor = found + 2
+      return found
+    }
+    for (const match of input.matchAll(/\{\{([\s\S]*?)\}\}/g)) {
+      if (match.index > offset) out.push(input.slice(offset, match.index))
+      out.push(expression(match[1], locate(match.index) + 2))
+      offset = match.index + match[0].length
+    }
+    const tail = input.slice(offset)
+    const open = tail.indexOf('{{')
+    if (open !== -1) throw issue('UNTERMINATED_INTERPOLATION', 'parse', 'unterminated interpolation', {
+      ...span(file, point(locate(offset + open)), 2), hint: 'Close this interpolation with }}.',
+    })
+    if (tail) out.push(tail)
+    return out
+  }
   const body: Part[] = []
-  const stack: Array<{ node: Element; start: number }> = []
+  const stack: Array<{ node: Element; start: number; fill?: boolean }> = []
   const components = new Set<string>()
+  const slots = new Set<string>()
+  let layoutRoot: Element | undefined
+  let hasDefaultSlot = false
+  let part = 0
+  // Check explicit document boundaries before the browser can repair misplaced tags.
+  function documentPart(name: string, at: ReturnType<typeof span>) {
+    if (layoutRoot && documentTags.includes(name))
+      throw issue('LAYOUT_SHELL', 'compile', `layout <${layoutRoot.tag}> already supplies the document shell`, {
+        ...at, hint: 'Remove the extra document tags from the page.',
+      })
+    if (kind === 'component' && documentTags.includes(name))
+      throw issue('COMPONENT_SHELL', 'compile', `unexpected <${name}> in a component`, {
+        ...at, hint: 'Move the document shell to src/layouts/ and keep only the reusable markup here.',
+      })
+    if (kind !== 'layout') return
+    const parent = stack.at(-1)?.node.tag
+    if (parent && parent !== 'html' && !documentTags.includes(name)) return
+    const expected = documentTags[part]
+    const expectedParent = part < 2 ? undefined : 'html'
+    if (name !== expected || parent !== expectedParent) {
+      const hint = expected ? '<' + expected + '>' : 'one document'
+      throw issue('INVALID_LAYOUT', 'compile', `unexpected <${name}> in layout. Expected ${hint}`, {
+        ...at, hint: 'Use one <!doctype html>, <html>, <head> and <body> in that order.',
+      })
+    }
+    part++
+  }
   let interactive = false
   let offset = 0
   const children = () => stack.at(-1)?.node.children ?? body
@@ -81,23 +226,22 @@ export function compile(source: string, file: string): Template {
   // them without traversing each tag or allocating an attributes object.
   const close = (node: Element, start: number) => {
     if (node.component || node.tag === 'slot' || node.each || node.when || node.text) return
+    if (node.tag === 'code' && node.attrs.some(a => a.name === 'data-syntax')) return
     if (!node.children.every((c) => typeof c === 'string')) return
     if (node.attrs.some((a) => a.value.some((v) => typeof v !== 'string'))) return
     const siblings = children()
     siblings[siblings.length - 1] = source.slice(start, offset)
   }
   const before = (token: Token.Token) => {
-    const { startOffset, endOffset, startLine } = token.location!
+    const { startOffset, endOffset } = token.location!
     const text = source.slice(offset, startOffset)
     if (text) {
+      if (kind === 'layout' && (!stack.length || stack.at(-1)?.node.tag === 'html') && text.trim())
+        throw issue('INVALID_LAYOUT', 'compile', 'layout content belongs inside <head> or <body>', {
+          ...span(file, point(offset + text.search(/\S/))), hint: 'Move this content inside the document body or head.',
+        })
       if (rawTags.has(stack.at(-1)?.node.tag ?? '')) children().push(text)
-      else {
-        const values = parts(text, `${file}:${startLine}`)
-        for (const value of values) {
-          if (typeof value !== 'string') value.line = startLine
-          children().push(value)
-        }
-      }
+      else for (const value of parts(text, offset)) children().push(value)
     }
     offset = endOffset
   }
@@ -112,53 +256,130 @@ export function compile(source: string, file: string): Template {
       onNullCharacter() {},
       onWhitespaceCharacter() {},
       onComment: literal,
-      onDoctype: literal,
+      onDoctype(token) {
+        const at = span(file, point(token.location!.startOffset), token.location!.endOffset - token.location!.startOffset)
+        documentPart('!doctype', at)
+        if (kind === 'layout' && token.name !== 'html')
+          throw issue('INVALID_LAYOUT', 'compile', 'expected <!doctype html> in layout', {
+            ...at, hint: 'Start the layout with <!doctype html>.',
+          })
+        literal(token)
+      },
       onParseError(error) {
-        throw new Error(`${file}:${error.startLine}: ${error.code}`)
+        throw htmlError(file, source, error)
       },
       onStartTag(token) {
         before(token)
         const { tagName: name, selfClosing } = token
-        const { startOffset, startLine: line, attrs } = token.location!
-        const at = `${file}:${line}`
+        const { startOffset, attrs } = token.location!
+        const position = point(startOffset + 1)
+        const at = span(file, position, name.length)
         const tag = source.slice(startOffset + 1, startOffset + 1 + name.length)
         const component = /^[A-Z][A-Za-z0-9_]*$/.test(tag)
+        documentPart(component ? tag : name, at)
         if (component) components.add(tag)
         const element: Element = {
           tag,
-          line,
+          ...position,
           component,
           end: selfClosing || (!component && voidTags.has(name)) ? '' : `</${tag}>`,
           attrs: [],
           children: [],
         }
+        const valueStart = (key: string) => {
+          const attr = attrs![key]
+          const start = attr.startOffset + key.length
+          const prefix = source.slice(start, attr.endOffset).match(/^\s*=\s*['"]?/)
+          return prefix ? start + prefix[0].length : attr.startOffset
+        }
+        const parent = stack.at(-1)?.node
+        const fill = parent?.component && tag === 'template' && token.attrs.find((a) => a.name === 'slot')
+        if (fill) {
+          const place = point(valueStart('slot'))
+          const where = span(file, place, fill.value.length)
+          if (selfClosing || token.attrs.length !== 1 || !slotName.test(fill.value))
+            throw issue('INVALID_SLOT', 'compile', 'invalid named slot', {
+              ...where, hint: 'Use <template slot="name">…</template> for a named slot.',
+            })
+          const fills = (parent.fills ??= [])
+          const previous = fills.find((f) => f.name === fill.value)
+          if (previous)
+            throw issue('DUPLICATE_SLOT', 'compile', `duplicate slot "${fill.value}" for <${parent.tag}>`, {
+              ...where, hint: 'Combine the content in a single template for this slot.',
+              related: [{ file, line: previous.line, column: previous.column, message: 'First slot here.' }],
+            })
+          fills.push({ name: fill.value, ...place, children: element.children })
+          stack.push({ node: element, start: startOffset, fill: true })
+          return
+        }
+        if (tag === 'slot' && kind !== 'page') {
+          const outlet = token.attrs.find((a) => a.name === 'name')
+          if ((outlet && !slotName.test(outlet.value)) || token.attrs.some((a) => a.name === 'data-bind-name'))
+            throw issue('INVALID_SLOT', 'compile', 'use a literal name on <slot>', {
+              ...at, hint: 'Use <slot name="heading" /> and fill it with <template slot="heading">.',
+            })
+          if (outlet) {
+            element.outlet = outlet.value
+            slots.add(outlet.value)
+          } else if (kind === 'layout') {
+            if (hasDefaultSlot || !stack.some(({ node }) => node.tag === 'body'))
+              throw issue('LAYOUT_SLOT', 'compile', 'a layout needs exactly one default <slot /> in <body>', {
+                ...at, hint: 'Keep one unnamed slot in the body. Give other slots a name.',
+              })
+            hasDefaultSlot = true
+          }
+        }
         for (const attr of token.attrs) {
           const { name: key, value } = attr
+          const { startOffset: start, endOffset: end } = attrs![key]
+          const startOfValue = valueStart(key)
           if (key === 'data-each') {
             const match = /^(\S+)\s+of\s+(\S+)$/.exec(value.trim())
             if (!match || !identifier.test(match[1]) || forbidden.has(match[1]))
-              throw new Error(`${at}: expected data-each="item of items"`)
-            element.each = { alias: match[1], path: pathOf(match[2], at) }
-          } else if (key === 'data-if') element.when = pathOf(value, at)
+              throw issue('INVALID_EACH', 'compile', 'expected data-each="item of items"', {
+                ...span(file, point(startOfValue), value.length), hint: 'Choose a local name, followed by of and the array path.',
+              })
+            const index = source.slice(startOfValue, end).lastIndexOf(match[2])
+            element.each = { alias: match[1], ...expression(match[2], startOfValue + Math.max(0, index)) }
+          } else if (key === 'data-if') element.when = expression(value, startOfValue)
           else if (key === 'data-text') {
             if (rawTags.has(name) || voidTags.has(name) || component)
-              throw new Error(`${at}: data-text is not supported on <${tag}>`)
-            element.text = pathOf(value, at)
+              throw issue('INVALID_TEXT_TARGET', 'compile', `data-text is not supported on <${tag}>`, {
+                ...span(file, point(start), key.length), hint: 'Use data-text on a regular element such as <span>.',
+              })
+            element.text = expression(value, startOfValue)
           } else {
             const bind = key.startsWith('data-bind-')
-            const start = attrs![key].startOffset
             const spelling = source.slice(start, start + key.length)
             const target = bind ? spelling.slice(10) : spelling
             if (bind && !/^[a-zA-Z_][\w:.-]*$/.test(target))
-              throw new Error(`${at}: invalid binding target "${target}"`)
-            if (clientAttrs.has(target.toLowerCase())) interactive = true
+              throw issue('INVALID_BINDING', 'compile', `invalid binding target "${target}"`, {
+                ...span(file, point(start), key.length), hint: 'Name the target attribute, for example data-bind-href="post.url".',
+              })
+            if (clientAttrs.has(target.toLowerCase())) {
+              interactive = true
+              bindings.push({
+                tag: name, key: target.toLowerCase(), value: bind || value.includes('{{') ? undefined : value,
+                location: span(file, point(startOfValue), value.length || key.length),
+              })
+            }
             element.attrs.push({
-              name: target,
-              bind,
-              value: bind ? [{ path: pathOf(value, at) }] : parts(value, at),
+              name: target, bind,
+              value: bind ? [expression(value, startOfValue)] : parts(value, startOfValue, end),
             })
           }
         }
+        if (component && layouts?.has(tag)) {
+          if (kind !== 'page' || stack.length || element.each || element.when)
+            throw issue('LAYOUT_ROOT', 'compile', `layout <${tag}> must be the only page root, without data-each or data-if`, {
+              ...at, hint: 'Wrap the page once. Move loops and conditions inside the layout.',
+            })
+          layoutRoot = element
+        }
+        if (kind === 'layout' && documentTags.includes(tag) && (element.when || element.each || element.text || selfClosing))
+          throw issue('INVALID_LAYOUT', 'compile', `layout <${name}> must be an unconditional element with a closing tag`, {
+            ...at, hint: `Write an explicit <${name}>…</${name}> pair and put directives on its children.`,
+          })
         children().push(element)
         if (!element.end) {
           if (selfClosing && !component && name !== 'slot' && !voidTags.has(name)) element.end = '/'
@@ -176,28 +397,81 @@ export function compile(source: string, file: string): Template {
         const top = stack.pop()
         if (!top || top.node.tag.toLowerCase() !== token.tagName) {
           const expected = top ? `expected </${top.node.tag}>, ` : ''
-          throw new Error(`${file}:${token.location!.startLine}: ${expected}unexpected </${token.tagName}>`)
+          const closeTag = `</${token.tagName}>`
+          const where = span(file, point(token.location!.startOffset), closeTag.length)
+          if (!top) throw issue('UNEXPECTED_CLOSING_TAG', 'parse', `unexpected ${closeTag}`, {
+            ...where, hint: `Remove this closing tag or add its opening <${token.tagName}>.`,
+          })
+          const opening = top.node
+          throw issue('MISMATCHED_TAG', 'parse', expected + 'unexpected ' + closeTag, {
+            ...where, hint: stack.some(({ node }) => node.tag.toLowerCase() === token.tagName)
+              ? `Insert ${opening.end} before ${closeTag}.` : `Close <${opening.tag}> with ${opening.end}.`,
+            related: [{ file, line: opening.line, column: opening.column, message: `<${opening.tag}> opens here.` }],
+          })
         }
-        close(top.node, top.start)
+        if (!top.fill) close(top.node, top.start)
       },
       onEof(token) {
         before(token)
         const node = stack.at(-1)?.node
-        if (node) throw new Error(`${file}:${node.line}: unclosed <${node.tag}>`)
+        if (node) throw issue('UNCLOSED_TAG', 'parse', `unclosed <${node.tag}>`, {
+          ...tagSpan(file, node), hint: `Add ${node.end} after this element’s content.`,
+        })
       },
     },
   )
   tokenizer.write(source, true)
-  return { file, body, components: [...components], interactive }
+  if (kind === 'layout' && part !== documentTags.length)
+    throw issue('INVALID_LAYOUT', 'compile', `expected <${documentTags[part]}> in layout document`, {
+      ...span(file, point(source.length)), hint: 'Use one <!doctype html>, <html>, <head> and <body> in that order.',
+    })
+  if (kind === 'layout' && !hasDefaultSlot)
+    throw issue('LAYOUT_SLOT', 'compile', 'a layout needs exactly one default <slot /> in <body>', {
+      file, hint: 'Add <slot /> inside <body> where the page content belongs.',
+    })
+  if (layoutRoot) {
+    for (const node of body) {
+      if (node === layoutRoot || (typeof node === 'string' && /^\s*(?:<!--[\s\S]*?-->\s*)*$/.test(node))) continue
+      throw issue('LAYOUT_ROOT', 'compile', `layout <${layoutRoot.tag}> must be the only page root`, {
+        ...tagSpan(file, layoutRoot), hint: 'Move sibling elements inside the layout.',
+      })
+    }
+  }
+  const template = { file, body, components: [...components], interactive, ...(slots.size && { slots: [...slots] }) }
+  if (bindings.length) stateBindings.set(template, bindings)
+  return template
 }
 
-function lookup(data: Data, path: string, at: string, optional = false): unknown {
+function propertyError(file: string, expr: Expression, obj: unknown, keys: string[], index: number, scope: Data) {
+  const name = keys[index]
+  const choices = obj && typeof obj === 'object' && !Array.isArray(obj) ? Object.keys(obj) : []
+  const candidate = suggest(name, choices.filter((key) => identifier.test(key) && !forbidden.has(key)))
+  let replacement = candidate && keys.with(index, candidate).join('.')
+  // An array is frequently used in place of its current data-each item.
+  if (!replacement && Array.isArray(obj)) {
+    const aliases = Object.keys(scope).filter((key) => {
+      const item = Object.getOwnPropertyDescriptor(scope, key)?.value
+      return item != null && Object.hasOwn(item, name) && identifier.test(key) && obj.includes(item)
+    })
+    if (aliases.length === 1) replacement = [aliases[0], ...keys.slice(index)].join('.')
+  }
+  return issue('UNKNOWN_PROPERTY', 'render', `unknown property "${expr.path}"`, {
+    ...span(file, expr, expr.path.length), suggestion: replacement,
+    edit: replacement && !expr.decoded && !file.endsWith('.md') ? { before: expr.path, after: replacement } : undefined,
+    hint: replacement ? `Did you mean "${replacement}"?`
+      : Array.isArray(obj) ? `"${keys.slice(0, index).join('.')}" is an array. Read this property from the data-each item.`
+      : keys[0] === 'props' ? 'Check the prop name and the attributes passed by the caller.'
+      : 'Check the names returned by load() and any local data-each bindings.',
+  })
+}
+
+function lookup(data: Data, expr: Expression, file: string, optional = false): unknown {
   let obj: unknown = data
-  const keys = path.split('.')
+  const keys = expr.path.split('.')
   for (const [i, key] of keys.entries()) {
     if (obj == null || !Object.hasOwn(obj, key) || forbidden.has(key)) {
       if (optional && i === keys.length - 1 && obj != null) return undefined
-      throw new Error(`${at}: unknown property "${path}"`)
+      throw propertyError(file, expr, obj, keys, i, data)
     }
     obj = (obj as Data)[key]
   }
@@ -212,25 +486,47 @@ function escape(value: unknown): string {
     .replaceAll('"', '&quot;')
 }
 
-function safeAttribute(name: string, value: unknown, at: string) {
+// Highlight plain, escaped text only. Keep authored markup intact.
+function highlightLiteral(html: string, language: string) {
+  if (!/[<&]/.test(html)) return highlight(html, language)
+  let text = ''
+  for (const node of parseFragment(html).childNodes) {
+    if (!('value' in node)) return html
+    text += node.value
+  }
+  return highlight(text, language)
+}
+
+export function highlight(text: string, language: string) {
+  return tokenize(text, language).map(({ kind, text }) =>
+    kind ? `<span class="tok-${kind}">${escape(text)}</span>` : escape(text),
+  ).join('')
+}
+
+function safeAttribute(name: string, value: unknown, file: string, expr: Expression) {
   if (/^(on|style$|srcdoc$|srcset$|imagesrcset$|ping$)/.test(name))
-    throw new Error(`${at}: unsafe dynamic attribute "${name}"`)
+    throw issue('UNSAFE_ATTRIBUTE', 'render', `unsafe dynamic attribute "${name}"`, {
+      ...span(file, expr, expr.path.length), hint: 'Use a literal attribute or move this behavior into a separate script.',
+    })
   if (/^(href|xlink:href|src|action|formaction|poster|cite|data|background)$/.test(name)) {
     const url = String(value).replace(/[\x00-\x20]/g, '')
     if (/^[a-z][a-z\d+.\-]*:/i.test(url) && !/^(?:https?|mailto|tel):/i.test(url))
-      throw new Error(`${at}: unsafe URL in ${name}`)
+      throw issue('UNSAFE_URL', 'render', `unsafe URL in ${name}`, {
+        ...span(file, expr, expr.path.length), hint: 'Use a relative URL or an http, https, mailto or tel URL.',
+      })
   }
 }
 
-function attributes(node: Element, data: Data, at: string) {
+function attributes(node: Element, data: Data, file: string) {
   const values: Data = Object.create(null)
   const bound = new Set(node.attrs.filter((attr) => attr.bind).map((attr) => attr.name.toLowerCase()))
   for (const { name, value, bind } of node.attrs) {
     const key = name.toLowerCase()
     if (!bind && bound.has(key)) continue
-    const resolved = value.map((v) => (typeof v === 'string' ? v : lookup(data, v.path, at)))
+    const resolved = value.map((v) => (typeof v === 'string' ? v : lookup(data, v, file)))
     const result = resolved.length === 1 ? resolved[0] : resolved.join('')
-    if (!node.component && value.some((part) => typeof part !== 'string')) safeAttribute(key, result, at)
+    const expr = value.find((part) => typeof part !== 'string')
+    if (!node.component && expr) safeAttribute(key, result, file, expr)
     values[name] = result
   }
   return values
@@ -255,7 +551,7 @@ export function render(
   components: Record<string, Template> = {},
   trace?: ClientTrace,
 ): string {
-  function expand(t: Template, scope: Data, stack: string[], slot?: () => string): string {
+  function expand(t: Template, scope: Data, stack: string[], slot?: (name?: string) => string | undefined): string {
     // Record one path per source, only for components we actually expand.
     if (trace && t.interactive && !trace.has(t.file)) {
       trace.set(t.file, [template.file, ...stack.map((name) => components[name].file)])
@@ -264,32 +560,75 @@ export function render(
       let html = ''
       for (const node of nodes) {
         if (typeof node === 'string') html += node
-        else if ('path' in node) html += escape(lookup(locals, node.path, `${t.file}:${node.line}`))
+        else if ('path' in node) html += escape(lookup(locals, node, t.file))
         else {
-          const at = `${t.file}:${node.line}`
           if (node.each) {
             const { path, alias } = node.each
-            const items = lookup(locals, path, at)
-            if (!Array.isArray(items)) throw new Error(`${at}: "${path}" must be an array`)
-            for (const item of items) html += element(node, { ...locals, [alias]: item }, at)
-          } else html += element(node, locals, at)
+            const items = lookup(locals, node.each, t.file)
+            if (!Array.isArray(items)) throw issue('EXPECTED_ARRAY', 'render', `"${path}" must be an array`, {
+              ...span(t.file, node.each, path.length), hint: 'Pass an array to data-each or select an array property.',
+            })
+            for (const item of items) html += element(node, { ...locals, [alias]: item })
+          } else html += element(node, locals)
         }
       }
       return html
     }
-    function element(node: Element, locals: Data, at: string): string {
-      if (node.when && !lookup(locals, node.when, at, true)) return ''
-      if (node.tag === 'slot' && stack.length) return slot ? slot() : block(node.children, locals)
-      const props = attributes(node, locals, at)
+    function element(node: Element, locals: Data): string {
+      if (node.when && !lookup(locals, node.when, t.file, true)) return ''
+      if (node.tag === 'slot' && stack.length) return slot?.(node.outlet) ?? block(node.children, locals)
+      const props = attributes(node, locals, t.file)
       if (node.component) {
-        if (!Object.hasOwn(components, node.tag)) throw new Error(`${at}: unknown component <${node.tag}>`)
-        if (stack.includes(node.tag)) throw new Error(`${at}: component cycle via <${node.tag}>`)
-        const children = node.children.length ? () => block(node.children, locals) : undefined
-        return expand(components[node.tag], { props }, [...stack, node.tag], children)
+        if (!Object.hasOwn(components, node.tag)) {
+          const suggestion = suggest(node.tag, Object.keys(components))
+          throw issue('UNKNOWN_COMPONENT', 'render', `unknown component <${node.tag}>`, {
+            ...tagSpan(t.file, node), suggestion,
+            hint: suggestion ? `Did you mean <${suggestion}>?` : `Create it with "kiem make component ${node.tag}" or check the tag name.`,
+          })
+        }
+        if (stack.includes(node.tag)) throw issue('COMPONENT_CYCLE', 'render', `component cycle via <${node.tag}>`, {
+          ...tagSpan(t.file, node), hint: `Break the cycle ${[...stack, node.tag].join(' → ')}.`,
+        })
+        const target = components[node.tag]
+        for (const fill of node.fills ?? []) {
+          if (!target.slots?.includes(fill.name)) {
+            const suggestion = suggest(fill.name, target.slots ?? [])
+            throw issue('UNKNOWN_SLOT', 'render', `unknown slot "${fill.name}" on <${node.tag}> (${target.file})`, {
+              ...span(t.file, fill, fill.name.length), suggestion,
+              hint: suggestion ? `Did you mean "${suggestion}"?` : `Declare <slot name="${fill.name}" /> in ${target.file}.`,
+              related: [{ file: target.file, message: `<${node.tag}> is defined here.` }],
+            })
+          }
+        }
+        // Project both default and named content in the caller's lexical scope.
+        try {
+          return expand(target, { props }, [...stack, node.tag], (name) => {
+            if (name) {
+              const fill = node.fills?.find((f) => f.name === name)
+              return fill && block(fill.children, locals)
+            }
+            if (node.children.some((c) => typeof c !== 'string' || c.trim())) return block(node.children, locals)
+          })
+        } catch (error) {
+          if (error instanceof DiagnosticError) {
+            const trace = (error.diagnostic.related ??= [])
+            trace.push({ file: t.file, line: node.line, column: node.column, message: `Called <${node.tag}> here.` })
+          }
+          throw error
+        }
+      }
+      const syntax = node.tag === 'code' && props['data-syntax']
+      if (typeof syntax === 'string' && syntax) {
+        const language = syntax.split('.').at(-1)!.toLowerCase()
+        props['data-syntax'] = language
+        const content = node.text
+          ? highlight(String(lookup(locals, node.text, t.file) ?? ''), language)
+          : highlightLiteral(block(node.children, locals), language)
+        return `<code${attrString(props)}>${content}</code>`
       }
       const start = `<${node.tag}${attrString(props)}`
       if (node.end === '/') return start + '/>'
-      const content = node.text ? escape(lookup(locals, node.text, at)) : block(node.children, locals)
+      const content = node.text ? escape(lookup(locals, node.text, t.file)) : block(node.children, locals)
       return start + '>' + content + node.end
     }
     return block(t.body, scope)
@@ -298,12 +637,12 @@ export function render(
 }
 
 /** Check the composed document, including nested components, after rendering. */
-export function validate(html: string, file: string): void {
+export function validate(html: string, file: string, page?: { template: Template; components: Record<string, Template> }): void {
   const doc = /^\s*(?:<!--[\s\S]*?-->\s*)*(?:<!doctype\b|<html\b)/i.test(html)
   const root = (doc ? parse : parseFragment)(html, {
     sourceCodeLocationInfo: true,
     onParseError(err) {
-      throw new Error(`${file}:${err.startLine}: ${err.code}`)
+      throw htmlError(file, html, err, true)
     },
   })
   const ids = new Set<string>()
@@ -312,11 +651,19 @@ export function validate(html: string, file: string): void {
       if (!('tagName' in child)) continue
       const tag = child.tagName
       const attrs = new Map(child.attrs.map((a) => [a.name, a.value]))
-      const at = `${file}:${child.sourceCodeLocation?.startLine ?? 1}`
+      const generated = (key?: string) => {
+        const attr = key && child.sourceCodeLocation?.attrs?.[key]
+        const start = attr ? attr.startOffset : (child.sourceCodeLocation?.startOffset ?? 0) + 1
+        return { ...span(file, positions(html)(start), key?.length ?? tag.length), origin: 'generated' as const }
+      }
       const id = attrs.get('id')
       if (id !== undefined) {
-        if (!id || /\s/.test(id)) throw new Error(`${at}: invalid id "${id}"`)
-        if (ids.has(id)) throw new Error(`${at}: duplicate id "${id}"`)
+        if (!id || /\s/.test(id)) throw issue('INVALID_ID', 'validate', `invalid id "${id}"`, {
+          ...generated('id'), hint: 'Use a nonempty id without whitespace.',
+        })
+        if (ids.has(id)) throw issue('DUPLICATE_ID', 'validate', `duplicate id "${id}"`, {
+          ...generated('id'), hint: 'Give each rendered element a unique id. Check repeated components and loops.',
+        })
         ids.add(id)
       }
       const link = tag === 'a'
@@ -326,21 +673,28 @@ export function validate(html: string, file: string): void {
         !child.sourceCodeLocation?.endTag &&
         child.namespaceURI === 'http://www.w3.org/1999/xhtml'
       )
-        throw new Error(`${at}: unclosed or nested <${tag}>`)
+        throw issue('UNCLOSED_CONTROL', 'validate', `unclosed or nested <${tag}>`, {
+          ...generated(), hint: `Close the first <${tag}> before opening another one.`,
+        })
       const control =
         link ||
         ['button', 'details', 'select', 'textarea', 'label', 'iframe'].includes(tag) ||
         (tag === 'input' && attrs.get('type') !== 'hidden')
       if (interactive && (control || attrs.has('tabindex')))
-        throw new Error(`${at}: <${tag}> cannot be inside <${interactive}>`)
+        throw issue('NESTED_CONTROL', 'validate', `<${tag}> cannot be inside <${interactive}>`, {
+          ...generated(), hint: 'Move the inner interactive element next to its parent.',
+        })
       let local = state
+      let attribute = 'data-state'
       try {
         if (attrs.has('data-state')) local = parseState(attrs.get('data-state')!)
         for (const [name, value] of attrs) {
           if (!clientAttrs.has(name) || name === 'data-state') continue
+          attribute = name
           if (!local) throw new Error(`${name} requires data-state`)
           if (name === 'data-on-click') parseAction(local, value)
-          else if (name === 'data-model') assertModel(local, value, tag, attrs.get('type') ?? '')
+          else if (name === 'data-model')
+            assertModel(local, value, tag, attrs.get('type') ?? '', attrs.has('multiple'), attrs.has('value'))
           else {
             assertKey(local, value)
             if (
@@ -351,7 +705,39 @@ export function validate(html: string, file: string): void {
           }
         }
       } catch (error) {
-        throw new Error(`${at}: ${(error as Error).message}`)
+        // A composed document may contain many instances of the same
+        // component. Only link to a source attribute if the match is unique.
+        const value = attrs.get(attribute)!
+        const matches = page ? [page.template, ...Object.values(page.components)]
+          .flatMap((t) => stateBindings.get(t) ?? [])
+          .filter((b) => b.tag === tag && b.key === attribute && (b.value === value || b.value === undefined)) : []
+        const where = matches.length === 1 && matches[0].value !== undefined
+          ? matches[0].location : generated(attribute)
+        const message = (error as Error).message
+        if (attribute === 'data-state') throw issue('INVALID_STATE', 'validate', message, {
+          ...where, hint: 'Use a JSON object with string, boolean or number values, for example data-state=\'{"count":0}\'.',
+        })
+        if (!local) throw issue('MISSING_STATE', 'validate', message, {
+          ...where, hint: `Define data-state on this element or its parent before using ${attribute}.`,
+        })
+        const key = attribute === 'data-on-click' ? value.trim().match(/^[\w$]+/)?.[0] : value
+        if (key && !Object.hasOwn(local, key) && error instanceof StateError && error.diagnostic.code === 'UNKNOWN_STATE_KEY') {
+          const candidate = suggest(key, Object.keys(local))
+          const suggestion = candidate && value.replace(key, () => candidate)
+          throw issue('UNKNOWN_STATE_KEY', 'validate', message, {
+            ...where, suggestion,
+            hint: suggestion ? `Did you mean "${suggestion}"?` : 'Declare this key in the nearest data-state object.',
+          })
+        }
+        if (attribute === 'data-on-click') throw issue('INVALID_ACTION', 'validate', message, {
+          ...where, hint: 'Use a supported state update such as count++, count = 0 or open = !open.',
+        })
+        if (attribute === 'data-model') throw issue('INVALID_MODEL', 'validate', message, {
+          ...where, hint: 'Match the data-state value type to the form control.',
+        })
+        throw issue('INVALID_STATE_BINDING', 'validate', message, {
+          ...where, hint: `Use a state key in ${attribute} on a text-only element such as <span>.`,
+        })
       }
       visit(child, link || tag === 'button' ? tag : interactive, local)
     }

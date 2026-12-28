@@ -1,0 +1,111 @@
+.library { margin-top: clamp(2.4rem,5vw,4.6rem) }
+.library [hidden] { display: none }
+.library :is(h1,h2,h3) { text-wrap: balance }
+.library h1 { font-size: clamp(2.4rem,4.75vw,4.15rem); line-height: 1.04; letter-spacing: -.055em }
+.library h2 { font-size: clamp(1.45rem,2.4vw,2rem); letter-spacing: -.035em; line-height: 1.18 }
+.library p { line-height: 1.68 }
+.library .eyebrow, .library nav h2, .doc-group h2, .library figcaption {
+  font: 500 .77rem/1.5 var(--mono);
+  color: #325f46;
+  text-transform: uppercase;
+  letter-spacing: .07em;
+}
+.library .eyebrow { margin-bottom: .85rem }
+.doc-intro { max-width: 46rem }
+.doc-intro > p:last-child { font-size: 1.12rem; margin-top: 1rem; max-width: 62ch }
+.doc-index { max-width: 61rem; margin: auto }
+.doc-search { margin-block: 1.8rem; position: relative; max-width: 42rem }
+.doc-search label { display: block; font-size: .9rem; font-weight: 600; margin-bottom: .35rem }
+.doc-search input {
+  font: inherit;
+  color: var(--ink);
+  background: #ffffffc9;
+  width: 100%;
+  border: 1px solid #143d3066;
+  padding: .8rem 3.2rem .8rem 1rem;
+  border-radius: .65rem;
+}
+.doc-search input::placeholder { color: #537063 }
+.doc-search kbd { position: absolute; right: 1rem; top: 2.45rem; border: 1px solid var(--line); padding: .1rem .5rem; border-radius: .25rem }
+.doc-search p:not(:empty) { font-size: .95rem; padding-top: .75rem }
+.doc-group { display: grid; grid-template-columns: minmax(8rem,1fr) 4fr; gap: 1.5rem; margin-top: 2.2rem; border-top: 1px solid var(--ink) }
+.library .doc-group h2 { margin-top: 1.45rem; font: 600 .8rem/1.5 var(--mono); letter-spacing: .06em }
+.doc-group ul { list-style: none; margin: 0; padding: 0 }
+.doc-group li + li { border-top: 1px solid var(--line) }
+.doc-group a { display: grid; grid-template-columns: minmax(9rem,1fr) 2fr 1.2rem; align-items: baseline; gap: 1.25rem; padding: 1.2rem 0; text-decoration: none }
+.doc-group a:hover strong { text-decoration: underline }
+.doc-group strong { font-weight: 600; letter-spacing: -.025em; font-size: 1.1rem }
+.doc-group span { color: var(--muted); font-size: .96rem }
+.doc-group b { font-size: 1.2rem; font-weight: normal; transition: transform .15s ease-out }
+.doc-group a:hover b { transform: translate(.15rem, -.15rem) }
+
+.reference { display: grid; grid-template-columns: minmax(10rem, 1fr) minmax(0, 3.6fr) minmax(9.5rem, 1fr); gap: clamp(1.8rem,3.8vw,3rem); align-items: start }
+.reference > nav { position: sticky; top: 1rem; max-height: calc(100dvh - 2rem); overflow: auto; font-size: .9rem }
+.reference > nav a { display: block; text-decoration: none; padding-block: .28rem; line-height: 1.45; color: var(--muted) }
+.reference > nav a:hover, .doc-body h2 a:hover { color: var(--ink); text-decoration: underline }
+.reference > nav h2 { font-size: .69rem; letter-spacing: .045em; margin-bottom: .5rem }
+.doc-nav h2 { margin-top: 1.5rem }
+.reference > .doc-nav > a { color: var(--ink); font-weight: 600; padding-top: 0 }
+.doc-nav [aria-current] { color: var(--ink); font-weight: 600; background: linear-gradient(transparent 62%, #b8ef80a8 62% 86%, transparent 86%); width: fit-content }
+.doc-toc { padding-left: 1.2rem; border-left: 1px solid var(--line) }
+.doc-body { min-width: 0 }
+.doc-body section { border-top: 1px solid var(--line); margin-top: 2rem; padding-top: 2rem; scroll-margin-top: 1.4rem }
+.doc-body h2 a { text-decoration: none }
+.doc-body section p { margin-top: 1rem; color: #365747; overflow-wrap: anywhere }
+.library figure { margin: 1.3rem 0 0; border-radius: .8rem; overflow: hidden; background: #102e25; color: #f2f7f2 }
+.library figcaption { font-size: .8rem; text-transform: none; letter-spacing: normal; padding: .85rem 1.25rem; color: var(--lime); border-bottom: 1px solid #ffffff26; overflow-wrap: anywhere }
+.library pre { padding: 1.15rem 1.25rem; line-height: 1.45 }
+.library pre code { font-size: .84rem; line-height: 1.6 }
+.library .doc-tip { font-size: .94rem; padding: .25rem 0 .25rem 1rem; border-left: 3px solid #72af58 }
+.doc-pager { margin-top: 3.2rem; padding-top: 1.2rem; border-top: 1px solid var(--line); display: flex; gap: 1rem; justify-content: space-between }
+.doc-pager a { text-decoration: none; font-weight: 600 }
+.doc-pager a:last-child { text-align: right }
+.doc-pager a:hover { text-decoration: underline }
+.doc-pager small { display: block; font-weight: 400; color: var(--muted) }
+
+.recipe { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.25fr); gap: 1.5rem 5%; border-top: 1px solid var(--line); margin-top: 3rem; padding-top: 2.1rem; scroll-margin-top: 1rem }
+.recipe > div:first-child p { margin: .75rem 0 }
+.recipe-stage { padding: clamp(1rem, 3vw, 2rem); border: 1px solid #143d303d; border-radius: .9rem; background: #fbfff7a8 }
+.recipe summary { cursor: pointer; font-weight: 500; padding-block: .55rem }
+.timetable time { font: .9em var(--mono); color: #357455; margin-right: .55rem }
+.timetable details + details { border-top: 1px solid var(--line); margin-top: .6rem; padding-top: .6rem }
+.timetable p, .notice p { margin-top: .55rem }
+.recipe-source { min-width: 0; grid-column: 2 }
+.recipe-source > summary { font: 500 .87rem/1.5 var(--mono); text-decoration: underline; text-underline-offset: .3em }
+.recipe-source p { margin-top: 1rem }
+.guest-pass { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1rem; align-items: center }
+.guest-pass label { font-weight: 500; font-size: .91rem }
+.guest-pass :is(input:not([type="checkbox"]),select) { display: block; width: 100%; margin-top: .35rem }
+.guest-pass :is(input[type="text"],select) { font: inherit; color: var(--ink); background: white; border: 1px solid #143d3055; border-radius: .4rem; padding: .55rem }
+.guest-pass input { accent-color: #22734b }
+.pass { grid-column: 1/-1; background: #12392e; color: white; border-radius: .6rem; padding: 1.4rem; overflow-wrap: anywhere }
+.pass strong { font-size: 2.1rem; line-height: 1.12; color: var(--lime); letter-spacing: -.035em }
+.pass p { color: #f4fcf4 }
+.pass small { color: #c4dfcd }
+.notice h3 { font-size: 1.55rem; line-height: 1.2; letter-spacing: -.03em }
+.more-recipes { align-items: center }
+@media (max-width: 970px) {
+  .reference { grid-template-columns: 11rem minmax(0, 1fr) }
+  .reference > .doc-toc { display: none }
+  .doc-group a { grid-template-columns: minmax(0,1fr) 1.3rem; gap: .3rem .75rem }
+  .doc-group span { grid-area: 2 / 1 }
+  .doc-group b { grid-area: 1 / 2 }
+}
+@media (max-width: 740px) {
+  .reference, .recipe, .doc-group { grid-template-columns: minmax(0, 1fr) }
+  .reference > .doc-nav { position: static; grid-row: 3; max-height: none; border-top: 1px solid var(--line); padding-top: 1.5rem }
+  .reference > .doc-toc { display: block; position: static; grid-row: 1; padding-left: .95rem }
+  .doc-toc a { display: inline-block !important; margin-right: .9rem }
+  .doc-group { gap: 0 }
+  .recipe-source { grid-column: 1 }
+  .library pre, .library figcaption { padding-inline: .85rem }
+  .library pre code { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .78rem }
+  .doc-intro > p:last-child { font-size: 1rem }
+  .library h1 { font-size: clamp(2rem, 10.1vw, 3.2rem); overflow-wrap: anywhere }
+  .doc-pager { font-size: .9rem }
+}
+@media (max-width: 450px) {
+  .guest-pass { grid-template-columns: 1fr }
+  .doc-search kbd { display: none }
+  .doc-search input { padding-right: .75rem; font-size: .92rem }
+}

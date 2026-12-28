@@ -1,0 +1,69 @@
+{
+  "Kiem page": {
+    "prefix": "kiem-page",
+    "description": "Start a complete HTML page in src/pages.",
+    "body": [
+      "<!doctype html>",
+      "<html lang=\"${1:en}\">",
+      "\t<head>",
+      "\t\t<meta charset=\"utf-8\">",
+      "\t\t<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">",
+      "\t\t<title>${2:My page}</title>",
+      "\t</head>",
+      "\t<body>",
+      "\t\t<main>",
+      "\t\t\t<h1>$2</h1>",
+      "\t\t\t$0",
+      "\t\t</main>",
+      "\t</body>",
+      "</html>"
+    ]
+  },
+  "Loop over items": {
+    "prefix": "kiem-each",
+    "description": "Render a list using an array returned by load().",
+    "body": [
+      "<ul>",
+      "\t<li data-each=\"${1:item} of ${2:items}\">{{ $1.${3:title} }}</li>",
+      "</ul>$0"
+    ]
+  },
+  "Conditional section": {
+    "prefix": "kiem-if",
+    "description": "Render a section when a property is truthy.",
+    "body": [
+      "<section data-if=\"${1:visible}\">",
+      "\t$0",
+      "</section>"
+    ]
+  },
+  "Bind an attribute": {
+    "prefix": "kiem-bind",
+    "description": "Pass a value to an HTML attribute or component prop.",
+    "body": "data-bind-${1:href}=\"${2:item.url}\"$0"
+  },
+  "Local counter": {
+    "prefix": "kiem-state",
+    "description": "Add local numeric state with a live output and a click action.",
+    "body": [
+      "<div data-state='{\"${1:count}\":${2:0}}'>",
+      "\t<output data-value=\"$1\">$2</output>",
+      "\t<button type=\"button\" data-on-click=\"$1++\">${3:Add one}</button>",
+      "</div>$0"
+    ]
+  },
+  "Named slot": {
+    "prefix": "kiem-slot",
+    "description": "Declare a named slot in a component or layout.",
+    "body": "<slot name=\"${1:heading}\" />$0"
+  },
+  "Paired component tags": {
+    "prefix": "kiem-tag",
+    "description": "Insert a matching pair of tags with room for children.",
+    "body": [
+      "<${1:Card}>",
+      "\t$0",
+      "</$1>"
+    ]
+  }
+}

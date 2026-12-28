@@ -1,0 +1,112 @@
+import assert from 'node:assert/strict'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import test from 'node:test'
+import { nextVersion, publishPair, versionFiles } from '../scripts/release.mjs'
+
+test('versions distinguish a fresh alpha, another alpha and a stable release', () => {
+  assert.equal(nextVersion('0.0.1-alpha', 'current'), '0.0.1-alpha')
+  assert.equal(nextVersion('0.0.1-alpha', 'alpha'), '0.0.1-alpha.1')
+  assert.equal(nextVersion('0.0.1-alpha.9', 'alpha'), '0.0.1-alpha.10')
+  assert.equal(nextVersion('0.0.1-alpha.10', 'stable'), '0.0.1')
+  assert.equal(nextVersion('0.0.1', 'alpha'), '0.0.2-alpha')
+  assert.equal(nextVersion('1.2.3', 'patch'), '1.2.4')
+  assert.equal(nextVersion('1.2.3', 'minor'), '1.3.0')
+  assert.equal(nextVersion('1.2.3', 'major'), '2.0.0')
+  assert.throws(() => nextVersion('1.2.3', 'stable'))
+  assert.throws(() => nextVersion('1.2.3', 'latest'))
+  for (const invalid of ['01.2.3', '1.0.0-rc', '0.0.1-alpha.03', '1.2.3\nfoo=bar'])
+    assert.throws(() => nextVersion(invalid, 'alpha'))
+})
+
+function fixture(t) {
+  const dir = mkdtempSync(join(tmpdir(), 'kiem-version-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const badges = ['starter/src/pages/index.kiem', 'starter/src/pages/guide.kiem', 'site/src/components/SiteHeader.kiem']
+  const guides = ['README.md', 'packages/create-kiem/README.md', 'starter/src/components/Guide.kiem',
+    'site/src/pages/index.kiem', 'site/src/shared/reference.ts']
+  for (const file of ['package.json', 'packages/create-kiem/package.json', 'package-lock.json', ...badges, ...guides]) {
+    mkdirSync(dirname(join(dir, file)), { recursive: true })
+    copyFileSync(new URL('../' + file, import.meta.url), join(dir, file))
+  }
+  const read = path => readFileSync(join(dir, path), 'utf8')
+  return { dir, read, json: path => JSON.parse(read(path)), badges, guides }
+}
+
+test('the release PR updates both manifests, the lock, badges and all installation examples together', t => {
+  const { dir, read, json, badges, guides } = fixture(t)
+  let previous = json('package.json').version
+  for (const bump of ['alpha', 'stable', 'alpha']) {
+    const { version, tag } = versionFiles(dir, bump)
+    assert.equal(version, nextVersion(previous, bump))
+    assert.equal(tag, bump === 'stable' ? 'latest' : 'alpha')
+    const lock = json('package-lock.json')
+    const generator = json('packages/create-kiem/package.json')
+    for (const pkg of [json('package.json'), generator, lock, lock.packages[''], lock.packages['packages/create-kiem']])
+      assert.equal(pkg.version, version)
+    for (const pkg of [generator, lock.packages['packages/create-kiem']])
+      assert.equal(pkg.dependencies.kiem, version)
+    assert.equal(lock.packages['apps/playground'].devDependencies.kiem, 'file:../..')
+    assert.equal(lock.packages.site.devDependencies.kiem, 'file:..')
+    for (const path of badges) assert.ok(read(path).includes('>' + version + '</span>'))
+    for (const path of guides) {
+      assert.ok(read(path).includes('npm create kiem@' + tag + ' my-site'))
+      assert.ok(!read(path).includes('kiem@' + (tag === 'latest' ? 'alpha' : 'latest')))
+    }
+    assert.deepEqual(versionFiles(dir), { version, tag })
+    previous = version
+  }
+})
+
+test('inconsistent release inputs fail before changing any version', t => {
+  const { dir, json, read } = fixture(t)
+  const original = read('package.json')
+  const generator = json('packages/create-kiem/package.json')
+  generator.dependencies.kiem = 'file:../..'
+  writeFileSync(join(dir, 'packages/create-kiem/package.json'), JSON.stringify(generator))
+  assert.throws(() => versionFiles(dir, 'alpha'), /pin the matching/)
+  assert.equal(read('package.json'), original)
+})
+
+const pair = ['kiem', 'create-kiem'].map(name => ({ name, version: '0.0.1-alpha', integrity: name + '-hash' }))
+
+test('publishing waits for registry visibility and resumes after a failed generator upload', async () => {
+  const calls = []
+  const registry = new Map()
+  let lag = 0
+  const lookup = async name => lag-- > 0 ? null : registry.get(name) ?? null
+  const upload = async pkg => {
+    calls.push(pkg.name)
+    if (calls.length === 2) throw new Error('upload interrupted')
+    registry.set(pkg.name, pkg.integrity)
+    lag = 2
+  }
+  const retry = () => publishPair(pair, lookup, upload, async () => {})
+  await assert.rejects(retry(), /interrupted/)
+  assert.deepEqual([...registry.keys()], ['kiem'])
+  await retry()
+  await retry()
+  assert.deepEqual(calls, ['kiem', 'create-kiem', 'create-kiem'])
+})
+
+test('a conflicting second package or a registry failure blocks the first upload', async () => {
+  const uploads = []
+  const publish = lookup => publishPair(pair, lookup, pkg => uploads.push(pkg))
+  await assert.rejects(publish(name => name === 'kiem' ? null : 'different'), /different contents/)
+  await assert.rejects(publish(() => { throw new Error('npm unavailable') }), /npm unavailable/)
+  assert.deepEqual(uploads, [])
+})
+
+test('an unverifiable framework upload blocks the generator', async () => {
+  const uploads = []
+  await assert.rejects(publishPair(pair, () => null, pkg => uploads.push(pkg.name), async () => {}), /Cannot verify/)
+  assert.deepEqual(uploads, ['kiem'])
+})
+
+test('matching immutable versions with a stale install tag cannot complete a release', async () => {
+  const lookup = (name, version, ref) => name === 'create-kiem' && ref === 'alpha' ? null : name + '-hash'
+  const uploads = []
+  await assert.rejects(publishPair(pair, lookup, pkg => uploads.push(pkg), async () => {}), /create-kiem@alpha/)
+  assert.deepEqual(uploads, [])
+})

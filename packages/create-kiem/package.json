@@ -1,11 +1,29 @@
 {
   "name": "create-kiem",
   "version": "0.0.1-alpha",
-  "private": true,
+  "homepage": "https://kiem.build/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ElianCodes/kiem.git",
+    "directory": "packages/create-kiem"
+  },
+  "publishConfig": {
+    "access": "public",
+    "tag": "alpha",
+    "registry": "https://registry.npmjs.org/"
+  },
   "description": "Create a Kiem project with a static guide and a native interactive component.",
   "type": "module",
-  "bin": { "create-kiem": "index.mjs" },
-  "engines": { "node": ">=22.18.0" },
-  "dependencies": { "kiem": "file:../.." },
-  "files": ["index.mjs"]
+  "bin": {
+    "create-kiem": "index.mjs"
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "dependencies": {
+    "kiem": "0.0.1-alpha"
+  },
+  "files": [
+    "index.mjs"
+  ]
 }

@@ -12,6 +12,7 @@ import {
 } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { issue, suggest } from './diagnostic.js'
 
 const framework = fileURLToPath(new URL('../', import.meta.url))
 const featuresList = ['node', 'markdown', 'cloudflare', 'tailwind']
@@ -25,16 +26,24 @@ function destination(root: string, file: string): string {
   for (const segment of ['', ...file.split('/')]) {
     path = join(path, segment)
     if (lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) {
-      throw new Error(`Refusing to follow symlink: ${path}`)
+      throw issue('SYMLINK', 'scaffold', `Refusing to follow symlink: ${relative(root, path) || '.'}`, {
+        hint: 'Use a real directory and regular files inside the project.',
+      })
     }
   }
   return path
 }
 
+function conflict(file: string, kind = 'File') {
+  return issue('ALREADY_EXISTS', 'scaffold', `${kind} already exists: ${file}`, {
+    file, hint: 'Edit the existing file or choose another name. Kiem will not overwrite it.',
+  })
+}
+
 function generate(root: string, plan: Files, dryRun: boolean) {
   const files = Object.keys(plan).sort()
   for (const file of files) {
-    if (existsSync(destination(root, file))) throw new Error(`File already exists: ${file}`)
+    if (existsSync(destination(root, file))) throw conflict(file)
   }
   if (!dryRun) {
     for (const file of files) {
@@ -46,21 +55,45 @@ function generate(root: string, plan: Files, dryRun: boolean) {
   return { files, dryRun }
 }
 
+function configLocation(text: string, offset: number) {
+  const lines = text.slice(0, offset).split(/\r\n?|\n/)
+  return { line: lines.length, column: lines.at(-1)!.length + 1 }
+}
+
 function config(root: string): Record<string, unknown> {
   const path = destination(root, configFile)
   if (!existsSync(path)) return {}
+  const text = readFileSync(path, 'utf8')
   let value
   try {
-    value = JSON.parse(readFileSync(path, 'utf8'))
+    value = JSON.parse(text)
   } catch (error) {
-    throw new Error(`Cannot read ${configFile}: ${error}`)
+    // Use the parser's coordinates, but do not echo user-supplied values that
+    // some JS runtimes include in the SyntaxError.
+    const message = error instanceof Error ? error.message : ''
+    const position = /at position (\d+)/.exec(message)
+    const coords = /line (\d+) column (\d+)/.exec(message)
+    const location = position ? configLocation(text, Number(position[1]))
+      : coords ? { line: Number(coords[1]), column: Number(coords[2]) } : {}
+    throw issue('INVALID_CONFIG_JSON', 'config', 'Invalid JSON in the project configuration.', {
+      file: configFile, ...location,
+      hint: 'Check the braces, quote property names with double quotes and remove trailing commas.',
+    })
   }
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    throw new Error(`${configFile} must contain a JSON object`)
+    throw issue('INVALID_CONFIG', 'config', 'The configuration must contain a JSON object.', {
+      file: configFile, ...configLocation(text, text.search(/\S/)), hint: 'Start with {} for the default settings.',
+    })
   }
   for (const name of featuresList) {
     if (Object.hasOwn(value, name) && typeof value[name] !== 'boolean') {
-      throw new Error(`${configFile}: "${name}" must be a boolean`)
+      // Avoid pointing at a nested key if a plugin uses the same name.
+      const keys = [...text.matchAll(new RegExp(`"${name}"\\s*:`, 'g'))]
+      const location = keys.length === 1 ? configLocation(text, keys[0].index!) : undefined
+      throw issue('INVALID_FEATURE_FLAG', 'config', `"${name}" must be a boolean.`, {
+        file: configFile, ...location, endColumn: location && location.column + name.length + 2,
+        hint: `Use "${name}": true or "${name}": false.`,
+      })
     }
   }
   return value
@@ -81,11 +114,16 @@ export function readCloudflareDomain(root: string) {
 }
 
 export function add(root: string, features: string[], dryRun = false) {
-  if (!features.length) throw new Error('Usage: kiem add node | markdown | cloudflare | tailwind')
+  if (!features.length) throw issue('USAGE', 'scaffold', 'Usage: kiem add node | markdown | cloudflare | tailwind')
   const current = config(root)
   for (const name of features) {
-    if (!featuresList.includes(name))
-      throw new Error(`Unknown feature "${name}". Choose node, markdown, cloudflare or tailwind.`)
+    if (!featuresList.includes(name)) {
+      const suggestion = suggest(name, featuresList)
+      throw issue('UNKNOWN_FEATURE', 'scaffold', `Unknown feature "${name}".`, {
+        suggestion,
+        hint: suggestion ? `Did you mean "kiem add ${suggestion}"?` : 'Choose node, markdown, cloudflare or tailwind.',
+      })
+    }
   }
   const added = [...new Set(features)].filter((name) => current[name] !== true)
   if (!added.length) return { files: [], added, dryRun }
@@ -118,13 +156,40 @@ export function load({ params }: { params: { ${param}: string } }) {
 }
 
 export function make(root: string, kind: string, name: string, dryRun = false) {
-  if (!name) throw new Error('Usage: kiem make <page|loader|component> <name>')
-  if (kind === 'component') {
-    if (!/^[A-Z][A-Za-z0-9]*$/.test(name)) throw new Error('Use a PascalCase component name, e.g. Card')
-    return generate(root, { [`src/components/${name}.kiem`]: '<div>\n  <slot />\n</div>\n' }, dryRun)
+  if (!name) throw issue('USAGE', 'scaffold', 'Usage: kiem make <page|loader|component|layout|api|action> <name>')
+  if (kind === 'component' || kind === 'layout') {
+    if (!/^[A-Z][A-Za-z0-9]*$/.test(name))
+      throw issue('INVALID_COMPONENT_NAME', 'scaffold', `Use a PascalCase ${kind} name.`, {
+        hint: `Try "kiem make ${kind} ${kind === 'layout' ? 'Shell' : 'Card'}".`,
+      })
+    const file = `src/${kind}s/${name}.kiem`
+    const other = `src/${kind === 'layout' ? 'components' : 'layouts'}/${name}.kiem`
+    if (existsSync(destination(root, other))) throw issue('DUPLICATE_COMPONENT', 'scaffold', `${name} is already defined by ${other}`, {
+      file: other, hint: 'Choose a unique name. Components and layouts share names.',
+    })
+    const markup = kind === 'component' ? '<div>\n  <slot />\n</div>\n' : `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ props.title }}</title>
+  </head>
+  <body>
+    <main>
+      <slot />
+    </main>
+  </body>
+</html>
+`
+    return generate(root, { [file]: markup }, dryRun)
   }
-  if (kind !== 'page' && kind !== 'loader')
-    throw new Error(`Unknown generator "${kind}". Choose page, loader or component.`)
+  if (kind !== 'page' && kind !== 'loader' && kind !== 'api' && kind !== 'action') {
+    const suggestion = suggest(kind, ['page', 'loader', 'component', 'layout', 'api', 'action'])
+    throw issue('UNKNOWN_GENERATOR', 'scaffold', `Unknown generator "${kind}".`, {
+      suggestion,
+      hint: suggestion ? `Did you mean "kiem make ${suggestion}"?` : 'Choose page, loader, component, layout, api or action.',
+    })
+  }
   const segments = name.split('/')
   const leaf = segments.pop()!
   const param = /^\[([a-zA-Z][a-zA-Z0-9_]*)\]$/.exec(leaf)?.[1]
@@ -135,18 +200,46 @@ export function make(root: string, kind: string, name: string, dryRun = false) {
     param === 'constructor' ||
     param === 'prototype'
   ) {
-    throw new Error('Use a relative route name, e.g. hello or blog/[slug]')
+    throw issue('INVALID_ROUTE', 'scaffold', 'Use a relative route name.', {
+      hint: `Try "kiem make ${kind} hello" or "kiem make ${kind} 'blog/[slug]'".`,
+    })
   }
+  if (kind === 'api' && !name.startsWith('api/')) name = 'api/' + name
   const prefix = 'src/pages/' + name
   const sidecar = prefix + '.page.ts'
   const existing = (suffix: string) => existsSync(destination(root, prefix + suffix))
   const existingLoader = ['.page.ts', '.page.js', '.page.mjs'].find(existing)
+  if (kind === 'api') {
+    const other = ['.ts', '.js', '.mjs', '.kiem', '.html', '.md'].find(existing)
+    if (other) throw conflict(prefix + other, 'Route')
+    return generate(root, { [prefix + '.ts']: `export function GET() {
+  return Response.json({ ok: true })
+}
+` }, dryRun)
+  }
+  if (kind === 'action') {
+    if (existingLoader) throw conflict(prefix + existingLoader, 'Loader')
+    if (!['.kiem', '.html'].some(existing))
+      throw issue('MISSING_PAGE', 'scaffold', 'A form action needs a matching page.', {
+        file: prefix + '.kiem', hint: `Run "kiem make page ${name}" first.`,
+      })
+    return generate(root, { [sidecar]: `import type { RequestContext } from 'kiem/types'
+
+${param ? loader(param) + '\n' : ''}export async function POST({ request }: RequestContext) {
+  const data = await request.formData()
+  const email = data.get('email')
+  if (typeof email !== 'string' || !email.trim()) return new Response('Email required', { status: 422 })
+  // Add your application logic here before returning a response.
+  return new Response('Form received')
+}
+` }, dryRun)
+  }
   if (kind === 'loader') {
-    if (existingLoader) throw new Error(`Loader already exists: ${prefix}${existingLoader}`)
+    if (existingLoader) throw conflict(prefix + existingLoader, 'Loader')
     return generate(root, { [sidecar]: loader(param) }, dryRun)
   }
   const existingPage = ['.kiem', '.html', '.md'].find(existing)
-  if (existingPage) throw new Error(`Page already exists: ${prefix}${existingPage}`)
+  if (existingPage) throw conflict(prefix + existingPage, 'Page')
   const title = param ? '{{ title }}' : leaf[0].toUpperCase() + leaf.slice(1).replace(/[-_]/g, ' ')
   const files: Files = {
     [prefix + '.kiem']: `<!doctype html>
@@ -169,9 +262,14 @@ export function make(root: string, kind: string, name: string, dryRun = false) {
 }
 
 export function create(root: string, name: string, dryRun = false) {
-  if (!name || !/^[a-z0-9][a-z0-9_-]*$/.test(name)) throw new Error('Choose a directory name like my-site')
+  if (!name || !/^[a-z0-9][a-z0-9_-]*$/.test(name))
+    throw issue('INVALID_PROJECT_NAME', 'scaffold', 'Choose a directory name like my-site.', {
+      hint: 'Start with a lowercase letter or digit and use only lowercase letters, digits, hyphens and underscores.',
+    })
   const project = destination(root, name)
-  if (existsSync(project)) throw new Error(`Directory already exists: ${name}`)
+  if (existsSync(project)) throw issue('ALREADY_EXISTS', 'scaffold', `Directory already exists: ${name}`, {
+    file: name, hint: 'Choose a new directory name so the existing project stays intact.',
+  })
   const local = existsSync(join(framework, 'src', 'scaffold.ts'))
   // npm resolves relative dependencies against the physical path (e.g. /private/var on macOS).
   const dependency = local
@@ -196,6 +294,24 @@ export function create(root: string, name: string, dryRun = false) {
     }),
     [name + '/.gitignore']: 'node_modules/\n.kiem/\ndist/\n.env*\n*.log\n',
   }
+  if (process.versions.deno) {
+    // Deno links local file: dependencies without creating node_modules/.bin/kiem.
+    // Invoke Deno explicitly so an installed Node cannot take over a task.
+    const run = 'deno run --allow-read --allow-write --allow-env --allow-ffi'
+    const bin = './node_modules/kiem/bin/kiem.mjs'
+    // Vite probes both wildcard addresses for port conflicts before binding loopback.
+    const dev = run + " '--allow-net=127.0.0.1,localhost,0.0.0.0,[::]' --allow-sys " + bin
+    files[name + '/deno.json'] = json({
+      nodeModulesDir: 'manual',
+      tasks: {
+        kiem: run + ' ' + bin,
+        dev: dev + ' dev',
+        build: 'deno task kiem build',
+        check: 'deno task kiem check',
+        preview: run + ' --allow-net=127.0.0.1,localhost --allow-sys ' + bin + ' preview',
+      },
+    })
+  }
   function collect(dir: string) {
     const from = join(framework, 'starter', dir)
     for (const entry of readdirSync(from, { withFileTypes: true })) {
@@ -208,4 +324,17 @@ export function create(root: string, name: string, dryRun = false) {
   collect('src')
   collect('public')
   return { ...generate(root, files, dryRun), name }
+}
+
+/** An explicit production origin opts a project into static discovery files. */
+export function readSite(root: string): string | undefined {
+  const value = config(root).site
+  if (value === undefined) return
+  const url = typeof value === 'string' && URL.parse(value)
+  if (!url || !['https:', 'http:'].includes(url.protocol) || url.username || url.password ||
+      url.pathname !== '/' || url.search || url.hash)
+    throw issue('INVALID_SITE', 'config', 'site must be an HTTP(S) origin, e.g. https://example.com', {
+      file: configFile, hint: 'Use the origin only. Remove any path, query, fragment and credentials.',
+    })
+  return url.origin
 }

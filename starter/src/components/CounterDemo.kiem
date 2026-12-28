@@ -1,10 +1,10 @@
 <section id="counter" class="demo" aria-label="A Kiem component in action">
   <div class="source">
     <h2><span aria-hidden="true">&lt;/&gt;</span> Counter.kiem</h2>
-    <pre tabindex="0" aria-label="Counter component source"><code>&lt;div <b>class</b>=<i>"counter"</i> <b>data-state</b>=<i>'{"count":0}'</i>&gt;
-  &lt;output <b>data-value</b>=<i>"count"</i> <b>aria-label</b>=<i>"Count"</i>&gt;0&lt;/output&gt;
-  &lt;button <b>data-on-click</b>=<i>"count++"</i>&gt;Add one&lt;/button&gt;
-  &lt;button <b>data-on-click</b>=<i>"count = 0"</i>&gt;Reset&lt;/button&gt;
+    <pre tabindex="0" aria-label="Counter component source"><code data-syntax="kiem">&lt;div class="counter" data-state='{"count":0}'&gt;
+  &lt;output data-value="count" aria-label="Count"&gt;0&lt;/output&gt;
+  &lt;button data-on-click="count++"&gt;Add one&lt;/button&gt;
+  &lt;button data-on-click="count = 0"&gt;Reset&lt;/button&gt;
 &lt;/div&gt;</code></pre>
   </div>
   <div class="preview">

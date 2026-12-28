@@ -1,0 +1,18 @@
+# Kiem for Visual Studio Code
+
+Open a folder with Kiem pages, then open a `.kiem` file. The extension includes the Kiem language server and a TextMate grammar. No global installation is needed.
+
+- Start typing `<Cou` or `data-e` and use completion.
+- Cmd-click a component on macOS, Ctrl-click on Windows or Linux, or use F12. The hover also contains a clickable file link.
+- In `data-each="post of posts"`, follow `post` in `{{ post.title }}` to its local declaration. Follow `posts` to the adjacent page loader. Literal fields can go straight to their key in the first array item. For computed data Kiem falls back to the closest source it can identify. Save loader changes before navigating.
+- Use Format Document to format a template. Set `editor.formatOnSave` for `[kiem]` to format on save.
+- Try a misspelling such as `<Coutner />`. Use Quick Fix to review a suggested correction.
+- Type `kiem-page`, `kiem-each`, `kiem-if`, `kiem-bind`, `kiem-state`, `kiem-tag` or `kiem-slot` to insert a snippet.
+
+The bundled language server checks open documents without running your loaders. Use **Kiem: Show Output** to inspect startup and **Kiem: Restart Language Server** to reconnect. **Kiem: Check Project** and **Kiem: Why This Route** run the locally installed CLI on saved files in a trusted workspace. These commands may execute project code, including static loaders.
+
+## Local development
+
+From the framework checkout, run `npm run vscode:package` with Node and zip. Use `npm run ide -- /path/to/your-site` for an isolated VS Code installation. Reinstall after a rebuild with `npm run ide -- --install-only` and reload the editor window.
+
+Other LSP clients can start the local executable `node_modules/.bin/kiem-lsp --stdio` from the project directory. Register it for `.kiem` files with language ID `kiem`. Diagnostics cover syntax and static template checks. Run `kiem check --json` for loader and render diagnostics.

@@ -1,35 +1,57 @@
 {
   "name": "kiem",
   "version": "0.0.1-alpha",
-  "private": true,
+  "homepage": "https://kiem.build/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ElianCodes/kiem.git"
+  },
+  "publishConfig": {
+    "access": "public",
+    "tag": "alpha",
+    "registry": "https://registry.npmjs.org/"
+  },
   "description": "A static-first HTML framework with opt-in reactivity and Node rendering.",
   "type": "module",
   "bin": {
-    "kiem": "bin/kiem.mjs"
+    "kiem": "bin/kiem.mjs",
+    "kiem-lsp": "bin/kiem-lsp.mjs"
   },
   "files": [
     "bin",
     "lib",
     "starter/src",
     "starter/public",
+    "diagnostics.schema.json",
     "README.md"
   ],
   "engines": {
     "node": ">=22.18.0"
   },
   "scripts": {
+    "build:framework": "tsc -p tsconfig.json",
     "build": "tsc -p tsconfig.json && node scripts/site.mjs",
     "dev": "npm run build && node bin/kiem.mjs dev --root starter",
     "demo": "npm run build && node bin/kiem.mjs build --root starter && node scripts/preview.mjs",
-    "site:build": "npm run build && npm run build -w site && node scripts/preview.mjs site",
+    "site:build": "npm run build && cd site && npm run build && cd .. && node scripts/preview.mjs site",
     "site:preview": "node bin/kiem.mjs preview --root site",
     "test": "npm run build && node --test test/*.test.mjs",
     "check": "npm run build && node bin/kiem.mjs check --root starter",
+    "release:version": "node scripts/release.mjs version",
+    "release:pack": "npm run build && node scripts/release.mjs pack",
+    "release:check": "npm run release:pack && node scripts/release-smoke.mjs .kiem/artifacts",
     "prepack": "npm run build",
     "kiem": "node bin/kiem.mjs",
+    "vscode:package": "npm run build:framework && node scripts/vscode.mjs",
+    "ide": "node scripts/ide.mjs",
     "bench": "npm run build && node scripts/bench.mjs",
-    "site:dev": "npm run build && npm run dev -w site",
-    "site:check": "npm run build && npm run check -w site"
+    "play:dev": "npm run build:framework && npm run dev --workspace apps/playground",
+    "play:build": "npm run build:framework && npm run build --workspace apps/playground",
+    "play:test": "npm run play:build && npm test --workspace apps/playground",
+    "deploy:check": "npm run site:check && npm run site:build && npm run play:test && node scripts/deploy-sites.mjs",
+    "deploy:sites": "npm run deploy:check && node scripts/deploy-sites.mjs --publish",
+    "site:dev": "npm run build && cd site && npm run dev",
+    "site:check": "npm run build && cd site && npm run check"
   },
   "dependencies": {
     "@tailwindcss/node": "4.3.5",
@@ -37,20 +59,27 @@
     "marked": "18.1.0",
     "parse5": "7.3.0",
     "tailwindcss": "4.3.5",
+    "typescript": "5.9.3",
     "vite": "8.4.0"
   },
   "devDependencies": {
     "@types/node": "26.6.11",
-    "jsdom": "20.0.3",
-    "typescript": "5.9.3"
+    "jsdom": "20.0.3"
   },
   "exports": {
+    "./types": {
+      "types": "./lib/route.d.ts",
+      "default": "./lib/route.js"
+    },
     "./cli": "./lib/cli.js",
+    "./diagnostics.schema.json": "./diagnostics.schema.json",
+    "./highlight": "./lib/highlight.js",
     "./template": "./lib/template.js",
     "./client": "./lib/client.js"
   },
   "workspaces": [
     "packages/create-kiem",
+    "apps/playground",
     "site"
   ]
 }

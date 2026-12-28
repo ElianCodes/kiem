@@ -110,9 +110,11 @@ export class SeoAudit {
     }
 
     const og = new Map<string, DOM.Element>()
+    const images: DOM.Element[] = []
     for (const tag of meta) {
       const property = attr(tag, 'property').toLowerCase()
       const key = property === 'og:image:url' ? 'og:image' : property
+      if (key === 'og:image' && attr(tag, 'content')) images.push(tag)
       if (key.startsWith('og:') && attr(tag, 'content') && !og.has(key)) og.set(key, tag)
     }
     const missing = ['og:title', 'og:type', 'og:url', 'og:image'].filter(key => !og.has(key))
@@ -128,9 +130,10 @@ export class SeoAudit {
         warn('SEO_OG_URL_MISMATCH', 'og:url and the canonical link point to different URLs.',
           'Use the same preferred URL for search and sharing.', link)
     }
-    const image = og.get('og:image')
-    if (image && !absolute(attr(image, 'content')))
-      warn('SEO_INVALID_OG_IMAGE', 'Invalid og:image URL.', 'Use an absolute HTTP(S) image URL for the preview.', image)
+    for (const image of images) {
+      if (!absolute(attr(image, 'content')))
+        warn('SEO_INVALID_OG_IMAGE', 'Invalid og:image URL.', 'Use an absolute HTTP(S) image URL for the preview.', image)
+    }
     for (const position of invalidJson)
       findings.push(warning(page, position, 'SEO_INVALID_JSON_LD', 'A JSON-LD script contains invalid JSON.',
         'Check the rendered script with JSON.parse. Kiem preserves template expressions inside scripts as raw text.'))

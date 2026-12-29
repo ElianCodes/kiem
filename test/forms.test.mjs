@@ -156,7 +156,7 @@ test('the native signup, correction and JSON paths work in dev, Node and a Worke
     export const render = 'request'
     export function load({ request }) {
       if (new URL(request.url).searchParams.has('fail')) throw Error('Unavailable')
-      return new Response('Open', { status: 202 })
+      return new Response('Open', { status: 202, headers: { 'Content-Type': 'text/plain; charset=utf-8' } })
     }`)
   const reports = await buildSite(root)
   for (const path of ['/', '/signup', '/thanks']) {

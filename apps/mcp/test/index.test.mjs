@@ -9,14 +9,18 @@ test('a late retry cannot promote an older snapshot or leak main', () => {
   const lookup = catalog([...indexes].reverse())
   const args = { query: 'data-show' }
   const latest = lookup('search_docs', args)
-  assert.equal(latest.version, '0.0.1-alpha.7')
+  assert.equal(latest.version, '0.0.1-alpha.8')
   for (const [query, id] of [
     ['generator', 'deployment#generator'], ['generate social cards', 'routing#collection'],
     ['POST JSON body', 'forms#json'], ['boolean props', 'templates#props'],
     ['kiem add motion', 'cli#motion'], ['data-scroll', 'styling#presets'],
     ['--motion --source', 'cli#why'], ['motion css', 'styling#motion-css'],
     ['scroll-driven animations', 'styling#motion'],
+    ['executionContext waitUntil', 'rendering#bindings'], ['local contact mock', 'forms#mock'],
   ]) assert.equal(lookup('search_docs', { query }).results[0]?.id, id, query)
+  const alpha7 = lookup('search_docs', { query: 'kiem add motion', version: '0.0.1-alpha.7' })
+  assert.equal(alpha7.version, '0.0.1-alpha.7')
+  assert.equal(alpha7.results[0]?.id, 'cli#motion')
   const previous = lookup('search_docs', { query: 'kiem add motion', version: '0.0.1-alpha.6' })
   assert.equal(previous.status, 'no_documented_match')
   assert.deepEqual(lookup('search_docs', args), latest)

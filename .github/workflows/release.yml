@@ -28,6 +28,7 @@ jobs:
       version: ${{ steps.plan.outputs.version }}
       tag: ${{ steps.plan.outputs.tag }}
       extension: ${{ steps.plan.outputs.extension }}
+      examples: ${{ steps.targets.outputs.repos }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -47,6 +48,10 @@ jobs:
           else
             node scripts/release.mjs version current
           fi
+
+      - id: targets
+        if: github.event_name == 'push' && steps.plan.outputs.publish == 'true'
+        run: echo "repos=$(node scripts/examples/targets.mjs)" >> "$GITHUB_OUTPUT"
 
       - name: Check the published installation guide from the runner
         if: github.event_name == 'workflow_dispatch' || steps.plan.outputs.publish == 'true'
@@ -193,6 +198,21 @@ jobs:
           node --input-type=module -e "await import('kiem/types')"
           npm run check
           npm run build
+
+  update-examples:
+    needs: [plan, install]
+    if: github.event_name == 'push' && needs.plan.outputs.publish == 'true'
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(needs.plan.outputs.examples) }}
+    uses: ./.github/workflows/update-examples.yml
+    with:
+      target: ${{ matrix.target }}
+      version: ${{ needs.plan.outputs.version }}
 
   marketplace:
     if: needs.plan.outputs.extension != ''

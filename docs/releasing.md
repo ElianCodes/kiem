@@ -80,6 +80,16 @@ Time the setup close to publication. A [new trusted publisher](https://docs.npmj
 | `@kiemlabs/vercel` | Vercel static output |
 | `create-kiem` | Installer pinned to the same framework version |
 
+## Example update PRs
+
+Once **Verify the public npm installation** passes on a release push, [the update workflow](../.github/workflows/update-examples.yml) runs separately for each [listed repository](../scripts/examples/targets.mjs). A manual release rehearsal cannot open PRs. Each starter gets one reviewable PR. The `examples` repository groups the demos and integrations in one PR. The bot never merges.
+
+The planner preserves the exact `kiem` npm alias. From `0.0.1-alpha.9` onward it pins enabled integrations and adapters to the same release. It resolves fresh v3 lockfiles outside the target checkout, with install scripts disabled, so review transitive changes too. To preview changes in a **clean disposable clone**, run `node scripts/examples/plan.mjs /path/to/clone <published-version>` and inspect its Git diff. This writes files locally and makes no GitHub changes.
+
+The private **Kiemlabs Example Updates** app needs Contents and Pull requests read/write only on the listed repositories. When adding a repository, update the installation and the list together. Its GitHub Actions workload federation policy trusts a `push` to `Kiemlabs/kiem` on `main` via `.github/workflows/release.yml`, with `job_workflow_ref` equal to `Kiemlabs/kiem/.github/workflows/update-examples.yml@refs/heads/main`. Keep the policy in sync if renaming either workflow. The client ID in the workflow is public. Each token covers one target. No private key or personal token is needed.
+
+Follow the PR links in the release summary. A fresh runner without app access tests each proposed commit. An example failure leaves the npm release in place. Fix the cause and retry the failed job on the original release run. The app reuses its `automation/kiem` branch, skips current pins and refuses downgrades or manual commits on that branch. Keep manual fixes on a separate branch.
+
 ## Verify or retry
 
 Inspect the `kiem-release` artifact for one npm archive per entry in the release list, the VSIX and `SHA512SUMS`. After a Marketplace update, verify [kiem-build.kiem](https://marketplace.visualstudio.com/items?itemName=kiem-build.kiem) in a clean VS Code profile.

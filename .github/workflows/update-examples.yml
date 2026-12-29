@@ -1,0 +1,107 @@
+name: Update one example repository
+
+on:
+  workflow_call:
+    inputs:
+      target:
+        required: true
+        type: string
+      version:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kiem-example-${{ inputs.target }}
+  cancel-in-progress: false
+
+jobs:
+  update:
+    if: github.repository == 'Kiemlabs/kiem' && github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      revision: ${{ steps.publish.outputs.revision }}
+    env:
+      TARGET: ${{ inputs.target }}
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - id: plan
+        name: Resolve only the published Kiem packages in isolation
+        run: |
+          node scripts/examples/targets.mjs | jq -e --arg repo "$TARGET" 'index($repo) != null'
+          test "$(node -p "require('./package.json').version")" = "$VERSION"
+          git clone --quiet --depth=1 --single-branch --branch main --no-tags \
+            "https://github.com/Kiemlabs/$TARGET.git" "$RUNNER_TEMP/target"
+          echo "base=$(git -C "$RUNNER_TEMP/target" rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          node scripts/examples/plan.mjs "$RUNNER_TEMP/target" "$VERSION" > "$RUNNER_TEMP/plan.json"
+          jq -r '"projects=\(.projects)"' "$RUNNER_TEMP/plan.json" >> "$GITHUB_OUTPUT"
+          jq -r --arg repo "$TARGET" '"Kiemlabs/\($repo) · \(.projects) of \(.total) projects changed."' \
+            "$RUNNER_TEMP/plan.json" >> "$GITHUB_STEP_SUMMARY"
+      - id: app
+        if: steps.plan.outputs.projects != '0'
+        name: Request a short-lived App token for this repository
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: Iv23li8QSilbmhJpojlW
+          owner: Kiemlabs
+          repositories: ${{ inputs.target }}
+          permission-contents: write
+          permission-pull-requests: write
+      - id: publish
+        if: steps.plan.outputs.projects != '0'
+        name: Open or refresh the example pull request
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          GH_BOT: ${{ steps.app.outputs.app-slug }}
+          BASE: ${{ steps.plan.outputs.base }}
+        run: |
+          result=$(node scripts/examples/publish.mjs "$RUNNER_TEMP/target" "$TARGET" "$VERSION" "$BASE")
+          jq -er '"revision=\(.revision // error("missing revision"))"' <<< "$result" >> "$GITHUB_OUTPUT"
+          number=$(jq -er .number <<< "$result")
+          echo "[Review $TARGET #$number](https://github.com/Kiemlabs/$TARGET/pull/$number)" >> "$GITHUB_STEP_SUMMARY"
+
+  # Example code runs only here, on a fresh machine with no App token or OIDC permission.
+  verify:
+    needs: update
+    if: needs.update.outputs.revision != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions: {}
+    env:
+      TARGET: ${{ inputs.target }}
+      REVISION: ${{ needs.update.outputs.revision }}
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Test the exact commit proposed for review
+        run: |
+          git init -q .
+          git fetch --quiet --depth=1 --no-tags "https://github.com/Kiemlabs/$TARGET.git" "$REVISION"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$REVISION"
+          if [[ "$TARGET" == examples ]]; then
+            npm test
+          else
+            npm ci --ignore-scripts --no-audit --no-fund
+            npm run check
+            if [[ "$TARGET" == starter-lichtlijn ]]; then
+              npm run build
+            else
+              npm test
+            fi
+          fi

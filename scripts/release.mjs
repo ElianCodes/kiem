@@ -13,7 +13,28 @@ const badges = ['starter/src/pages/index.kiem', 'starter/src/pages/guide.kiem', 
 const docs = 'site/src/content/docs/'
 const tutorial = 'starter/src/content/guide.md'
 const guides = ['README.md', generator + '/README.md', 'site/src/pages/index.kiem']
-const names = ['@kiemlabs/kiem', 'create-kiem']
+// Explicit allowlist in publication order. A workspace is never implicitly public.
+export function releasePackages(dir = root, historical = false) {
+  const path = join(dir, 'scripts/release-packages.json')
+  if (historical && !existsSync(path)) return [
+    { name: '@kiemlabs/kiem', path: '' }, { name: 'create-kiem', path: generator },
+  ]
+  const entries = JSON.parse(readFileSync(path, 'utf8'))
+  assert.equal(entries[0].name, '@kiemlabs/kiem')
+  assert.equal(entries[0].path, '')
+  assert.equal(entries.at(-1).name, 'create-kiem')
+  assert.equal(entries.at(-1).path, generator)
+  const names = new Set()
+  for (const entry of entries) {
+    assert.ok(!names.has(entry.name), 'Duplicate release package ' + entry.name)
+    names.add(entry.name)
+    if (entry !== entries.at(-1)) assert.match(entry.name, /^@kiemlabs\/[a-z][a-z0-9-]*$/)
+    if (entry !== entries[0]) assert.equal(entry.path, 'packages/' + entry.name.split('/').at(-1))
+    assert.ok(Array.isArray(entry.files) && entry.files.length, 'Missing package file list for ' + entry.name)
+  }
+  return entries
+}
+
 const dependency = (name, version) => 'npm:' + name + '@' + version
 export const archiveName = (name, version) => name.replace(/^@/, '').replace('/', '-') + '-' + version + '.tgz'
 
@@ -39,40 +60,53 @@ export function nextVersion(version, bump) {
 
 const channel = version => version.includes('-') ? 'alpha' : 'latest'
 
-// Validate the whole release before touching any file. Only the two public
-// npm packages share a version. The extension has its own VS Code version.
+// Validate the release before writing. VS Code has a separate version.
 export function versionFiles(dir, bump = 'current', { historical = false } = {}) {
   const read = path => readFileSync(join(dir, path), 'utf8')
   const json = path => JSON.parse(read(path))
   const framework = json('package.json')
-  const create = json(generator + '/package.json')
+  const entries = releasePackages(dir, historical)
   const lock = json('package-lock.json')
   const old = framework.version
   const version = nextVersion(old, bump)
   const tag = channel(version)
   // Only reconstruction of a pre-transfer bot proposal can use the former scope.
   const legacy = historical && framework.name === '@eliancodes/kiem'
-  const scope = legacy ? '@eliancodes/kiem' : names[0]
+  const scope = legacy ? '@eliancodes/kiem' : entries[0].name
   const edits = new Map()
-  for (const [i, pkg] of [framework, create].entries()) {
-    assert.equal(pkg.name, i === 0 ? scope : names[1])
+  assert.equal(lock.version, old, 'Out-of-sync package-lock.json')
+  lock.version = version
+  for (const entry of entries) {
+    const { path } = entry
+    const file = path ? path + '/package.json' : 'package.json'
+    const pkg = path ? json(file) : framework
+    const locked = lock.packages[path]
+    if (path) assert.ok(framework.workspaces.includes(path), 'Missing workspace ' + path)
+    assert.equal(pkg.name, path ? entry.name : scope)
     assert.equal(pkg.version, old, pkg.name + ' version mismatch')
+    assert.equal(locked?.version, old, 'Out-of-sync package-lock.json for ' + pkg.name)
     assert.ok(!pkg.private, pkg.name + ' is private')
     assert.equal(pkg.publishConfig.registry, registry)
     assert.equal(pkg.publishConfig.access, 'public')
     assert.equal(pkg.publishConfig.tag, channel(old))
     pkg.publishConfig.tag = tag
+    for (const record of [pkg, locked]) {
+      record.version = version
+      if (path === generator) {
+        assert.equal(record.dependencies.kiem, dependency(scope, old), 'create-kiem must pin the matching kiem version')
+        record.dependencies.kiem = dependency(scope, version)
+      }
+      for (const field of ['dependencies', 'optionalDependencies', 'peerDependencies', 'devDependencies']) {
+        for (const { name } of entries) {
+          if (!Object.hasOwn(record[field] ?? {}, name)) continue
+          assert.equal(record[field][name], old, pkg.name + ' must pin ' + name)
+          record[field][name] = version
+        }
+      }
+    }
+    edits.set(file, JSON.stringify(pkg, null, 2) + '\n')
   }
-  for (const pkg of [framework, create, lock, lock.packages[''], lock.packages[generator]]) {
-    assert.equal(pkg.version, old, 'Out-of-sync package-lock.json')
-    pkg.version = version
-  }
-  for (const pkg of [create, lock.packages[generator]]) {
-    assert.equal(pkg.dependencies.kiem, dependency(scope, old), 'create-kiem must pin the matching kiem version')
-    pkg.dependencies.kiem = dependency(scope, version)
-  }
-  for (const [path, pkg] of [['package.json', framework], [generator + '/package.json', create], ['package-lock.json', lock]])
-    edits.set(path, JSON.stringify(pkg, null, 2) + '\n')
+  edits.set('package-lock.json', JSON.stringify(lock, null, 2) + '\n')
   for (const path of badges) {
     const source = read(path)
     const badge = value => '<span class="version">' + value + '</span>'
@@ -107,28 +141,26 @@ function archive(name, version) {
 }
 
 function pack({ version }) {
-  assert.deepEqual(readFileSync(join(root, generator, 'LICENSE')), readFileSync(join(root, 'LICENSE')),
-    'The npm packages must ship the same LICENSE')
+  const entries = releasePackages()
+  for (const { path } of entries)
+    assert.deepEqual(readFileSync(join(root, path, 'LICENSE')), readFileSync(join(root, 'LICENSE')),
+      'The npm packages must ship the same LICENSE')
   mkdirSync(join(root, '.kiem/artifacts'), { recursive: true })
   const results = JSON.parse(execFileSync('npm', [
-    'pack', '--json', '--ignore-scripts', '--cache', '.kiem/npm-cache', '--pack-destination', '.kiem/artifacts', '.', './' + generator,
+    'pack', '--json', '--ignore-scripts', '--cache', '.kiem/npm-cache', '--pack-destination', '.kiem/artifacts',
+    ...entries.map(entry => entry.path ? './' + entry.path : '.'),
   ], { cwd: root, encoding: 'utf8' }))
-  assert.equal(results.length, names.length)
-  for (const name of names) {
+  assert.equal(results.length, entries.length)
+  for (const { name, files } of entries) {
     const result = results.find(pkg => pkg.name === name)
-    assert.equal(result.version, version)
+    assert.equal(result?.version, version, 'Missing or mismatched package ' + name)
     assert.equal(result.filename, archiveName(name, version))
     const paths = result.files.map(file => file.path)
-    const required = ['package.json', 'README.md', 'LICENSE']
-    if (name === names[0]) {
-      required.push('bin/kiem.mjs', 'bin/kiem-lsp.mjs', 'lib/cli.js', 'lib/lsp.js', 'lib/route.d.ts',
-        'templates/minimal/src/pages/index.kiem', 'templates/demo/src/pages/index.kiem',
-        'templates/demo/src/components/Counter.kiem', 'templates/demo/public/style.css', 'diagnostics.schema.json')
-    } else required.push('index.mjs', 'wizard.mjs')
+    const required = ['package.json', 'README.md', 'LICENSE', ...files]
     for (const path of required)
       assert.ok(paths.includes(path), 'Missing ' + name + '/' + path)
     for (const path of paths) {
-      const compiled = name === names[0] && /^lib\/[\w-]+\.(js|d\.ts)$/.test(path)
+      const compiled = name === entries[0].name && /^lib\/[\w-]+\.(js|d\.ts)$/.test(path)
       assert.ok(required.includes(path) || compiled, 'Unexpected package file ' + path)
     }
     console.log(result.filename, result.integrity)
@@ -175,11 +207,11 @@ function waitForRegistry(ms, target, reason) {
   return sleep(ms)
 }
 
-// Check both immutable versions before publishing either. A failed second
+// Check every immutable version before any upload. An interrupted
 // upload can be retried from the same commit without republishing the first.
-export async function publishPair(packages, lookup, publish, wait = waitForRegistry, promote) {
+export async function publishPackages(packages, lookup, publish, wait = waitForRegistry, promote, activate) {
   // The registry can lag a successful upload by minutes. Bound the total time
-  // spent checking both packages and their tags. Never retry an upload here.
+  // spent checking all packages and their tags. Never retry an upload here.
   let remaining = 6 * 60_000
   async function check(pkg, ref) {
     const target = pkg.name + '@' + (ref ?? pkg.version)
@@ -205,6 +237,8 @@ export async function publishPair(packages, lookup, publish, wait = waitForRegis
       remaining -= pause
     }
   }
+  assert.ok(packages.length && packages.every(pkg => pkg.version === packages[0].version),
+    'All packages must share one release version')
   const pending = []
   for (const pkg of packages) {
     if (!await check(pkg)) pending.push(pkg)
@@ -214,14 +248,41 @@ export async function publishPair(packages, lookup, publish, wait = waitForRegis
     await publish(pkg)
     await check(pkg, pkg.version)
   }
-  // An immutable version alone does not make npm create kiem@alpha work.
-  for (const pkg of packages) await check(pkg, channel(pkg.version))
+  // The candidate tag is public, but neither install channel moves until
+  // every immutable version has been verified. Re-run safely after interruption.
+  for (const pkg of packages) {
+    const tag = channel(pkg.version)
+    if (activate) await activate(pkg, tag)
+    await check(pkg, tag)
+  }
   // Promote the installer last, after its exact framework dependency is available.
   if (promote) {
     for (const pkg of packages) {
       if (channel(pkg.version) === 'alpha' && await promote(pkg)) await check(pkg, 'latest')
     }
   }
+}
+
+// A late retry must never point a release channel at an older version.
+export async function activateCandidate({ name, version, integrity }, tag, addTag, request = fetch) {
+  assert.equal(tag, channel(version))
+  const data = await registryMetadata(name, request)
+  assert.equal(data?.versions[version]?.dist?.integrity, integrity, 'Unverified archive for ' + name)
+  const current = data['dist-tags']?.[tag]
+  if (current === version) return
+  assert.equal(data['dist-tags']?.candidate, version, 'The candidate tag moved on ' + name)
+  if (current) {
+    const parts = value => {
+      const match = /^(\d+)\.(\d+)\.(\d+)(?:-alpha(?:\.(\d+))?)?$/.exec(value)
+      assert.ok(match, 'Unexpected version ' + value)
+      return [...match.slice(1, 4).map(BigInt), value.includes('-') ? 0n : 1n, BigInt(match[4] ?? -1)]
+    }
+    const before = parts(current)
+    const after = parts(version)
+    const i = before.findIndex((value, index) => value !== after[index])
+    assert.ok(i >= 0 && before[i] < after[i], 'Refusing to downgrade ' + name + '@' + tag)
+  }
+  await addTag(name + '@' + version, tag)
 }
 
 // Until the first stable release, plain npm create should install the current alpha.
@@ -257,17 +318,18 @@ async function run(command, arg) {
     assert.equal(process.env.GITHUB_REPOSITORY, 'Kiemlabs/kiem')
     assert.equal(process.env.GITHUB_REF, 'refs/heads/main', 'Publish from main in GitHub Actions')
     assert.equal(arg, version, 'Confirm the exact version being released')
-    const packages = names.map(name => {
+    const packages = releasePackages().map(({ name }) => {
       const file = archive(name, version)
       const integrity = 'sha512-' + createHash('sha512').update(readFileSync(file)).digest('base64')
       return { name, version, file, integrity }
     })
-    await publishPair(packages, published, pkg => {
+    const addTag = (spec, target) => execFileSync('npm', ['dist-tag', 'add', spec, target, '--registry', registry],
+      { stdio: 'inherit', cwd: root })
+    await publishPackages(packages, published, pkg => {
       execFileSync('npm', ['publish', pkg.file, '--ignore-scripts', '--access', 'public',
-        '--registry', registry, '--tag', tag], { stdio: 'inherit', cwd: root })
-    }, waitForRegistry, pkg => promoteAlpha(pkg, spec => {
-      execFileSync('npm', ['dist-tag', 'add', spec, 'latest', '--registry', registry], { stdio: 'inherit', cwd: root })
-    }))
+        '--registry', registry, '--tag', 'candidate'], { stdio: 'inherit', cwd: root })
+    }, waitForRegistry, pkg => promoteAlpha(pkg, spec => addTag(spec, 'latest')),
+      (pkg, target) => activateCandidate(pkg, target, addTag))
   } else throw new Error('Expected version, pack or publish')
 }
 

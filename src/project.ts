@@ -2,9 +2,10 @@ import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { loadMarkdown } from './markdown.js'
-import { compile, componentLocation, unknownComponent, type Template } from './template.js'
+import { compileDocument, type Compiler } from './compiler.js'
+import { componentLocation, unknownComponent, type Template } from './template.js'
 import { contextualize, DiagnosticError, DiagnosticGroup, issue } from './diagnostic.js'
-import { isMotionAttribute, planMotion } from './motion.js'
+import { motionAttributes, planMotion } from './motion.js'
 import { readCloudflareBindings, readConfig } from './scaffold.js'
 import { allowedMethods } from './endpoint.js'
 import { pathnameFor, type ApiRoute, type Loader, type Page } from './route.js'
@@ -86,10 +87,10 @@ function motionPath(css: string) {
   return `/_kiem/motion-${hash}.css`
 }
 
-export async function discover(root: string, loadModule: (file: string) => Promise<Loader>) {
+export async function discover(root: string, loadModule: (file: string) => Promise<Loader>, backend?: Compiler) {
   const config = readConfig(root)
   const content = config.markdown ? await loadMarkdown(root) : undefined
-  const preserve = config.experimental?.motion ? isMotionAttribute : undefined
+  const preserve = config.experimental?.motion ? motionAttributes : undefined
   const source = (file: string) => readFileSync(join(root, file), 'utf8')
   const all = new Map<string, Template>()
   const layouts = new Set<string>()
@@ -119,12 +120,15 @@ export async function discover(root: string, loadModule: (file: string) => Promi
     }
   }
 
+  const names = [...layouts]
   // Parse each file independently. Only resolve references after every source
   // has compiled, so a syntax error cannot cause a list of "unknown" components.
   for (const [name, path] of sources) {
     const kind = layouts.has(name) ? 'layout' : 'component'
     try {
-      all.set(name, compile(source(path), path, { kind, layouts, preserve }))
+      all.set(name, compileDocument({
+        version: 1, source: source(path), file: path, kind, layouts: names, preserve,
+      }, backend))
     } catch (error) {
       errors.push(contextualize(error, 'TEMPLATE_ERROR', 'compile', { file: path }))
     }
@@ -156,7 +160,9 @@ export async function discover(root: string, loadModule: (file: string) => Promi
         requireMarkdown(config, path)
         input = content!.page(input)
       }
-      const template = compile(input, path, { kind: 'page', layouts, preserve })
+      const template = compileDocument({
+        version: 1, source: input, file: path, kind: 'page', layouts: names, preserve,
+      }, backend)
       const modules = ['ts', 'js', 'mjs']
         .map((ext) => `src/pages/${stem}.page.${ext}`)
         .filter((f) => existsSync(join(root, f)))

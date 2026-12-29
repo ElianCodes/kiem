@@ -1,9 +1,10 @@
-import { isMotionAttribute, planMotion } from './motion.js'
+import { compileDocument } from './compiler.js'
+import { motionAttributes, planMotion } from './motion.js'
 import { lintTemplate } from './lint.js'
 import { lstatSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DiagnosticError, type Diagnostic, type Location } from './diagnostic.js'
-import { compile, unknownComponent, validate, type Template } from './template.js'
+import { unknownComponent, validate, type Template } from './template.js'
 
 const directories = ['src/components', 'src/layouts']
 const component = /^([A-Z]\w*)\.kiem$/
@@ -94,9 +95,12 @@ export function analyzeDocument(
     : file.startsWith('src/components/') ? 'component' : 'page'
   const layouts = new Set<string>()
   for (const [name, path] of known) if (path.startsWith('src/layouts/')) layouts.add(name)
+  const names = [...layouts]
   let template: Template
   try {
-    template = compile(text, file, { kind, layouts, preserve: motion ? isMotionAttribute : undefined })
+    template = compileDocument({
+      version: 1, source: text, file, kind, layouts: names, preserve: motion ? motionAttributes : undefined,
+    })
     if (motion) planMotion([template])
   } catch (error) {
     if (error instanceof DiagnosticError) return [error.diagnostic]
@@ -119,7 +123,7 @@ export function analyzeDocument(
       try {
         const source = openFiles.get(path) ?? readFileSync(join(root, path), 'utf8')
         const kind = layouts.has(tag) ? 'layout' : 'component'
-        cache.set(path, conditions(compile(source, path, { kind, layouts })))
+        cache.set(path, conditions(compileDocument({ version: 1, source, file: path, kind, layouts: names })))
       } catch {
         // Missing or incomplete receiver. Its own diagnostics belong there.
       }

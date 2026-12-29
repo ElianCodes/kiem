@@ -6,6 +6,7 @@ import {
   type DefaultTreeAdapterTypes as DOM,
   type Token,
 } from 'parse5'
+import { stateBindings, type StateBinding } from './compiler-state.js'
 import { escape, Markdown } from './markup.js'
 import { tokenize } from './highlight.js'
 import { DiagnosticError, issue, suggest } from './diagnostic.js'
@@ -119,18 +120,6 @@ export function unknownComponent(template: Template, name: string, files: Readon
     related: suggestion ? [{ file: files.get(suggestion)!, message: `<${suggestion}> is defined here.` }] : undefined,
   })
 }
-
-// Keep author locations available during builds and development without
-// embedding source text or binding maps in a serialized Worker render plan.
-type StateBinding = {
-  tag: string
-  key: string
-  value?: string
-  location: ReturnType<typeof span>
-  showKey?: ReturnType<typeof span>
-  inputType?: string
-}
-const stateBindings = new WeakMap<Template, StateBinding[]>()
 
 // Only the kind of operation matters. Keys, literals and initial values
 // never enter the bundle or its cache key.

@@ -244,11 +244,6 @@ test('kiem.build uses the local Kiem compiler, route budgets and Cloudflare adap
   assert.equal(pass.querySelector('output').textContent, '5')
   pass.querySelector('input[type=checkbox]').click()
   assert.ok(pass.querySelector('small').hidden)
-  for (const [hash, id] of [['#docs', 'docs'], ['#docs-state-model', 'docs-state'], ['#pass', 'examples'], ['#scroll-fold', 'motion']]) {
-    window.location.hash = hash
-    const visible = [...doc.querySelectorAll('main > div')].filter((el) => window.getComputedStyle(el).display !== 'none')
-    assert.deepEqual(visible.map((page) => page.id), [id])
-  }
   assert.ok(doc.querySelector('#main #counter'))
   assert.ok(doc.querySelector('#guide #why'))
   assert.equal(doc.querySelector('#docs-deployment-cloudflare blockquote code').textContent, 'wrangler dev --config dist/wrangler.jsonc')
@@ -256,6 +251,16 @@ test('kiem.build uses the local Kiem compiler, route budgets and Cloudflare adap
   assert.equal(doc.querySelector('script[src], link[rel="stylesheet"]:not([href^="data:text/css;base64,"]), a[href^="/"]'), null)
   const sheet = doc.querySelector('link[rel="stylesheet"]').href
   assert.equal(Buffer.from(sheet.split(',')[1], 'base64').toString(), catalog.fade.css)
+  // Every hash change makes jsdom rescan the whole tour for :target.
+  // Collapse highlighted tokens only after checking the full document.
+  for (const code of doc.querySelectorAll('pre code')) {
+    if (!code.querySelector('[id]')) code.textContent = code.textContent
+  }
+  for (const [hash, id] of [['#docs', 'docs'], ['#docs-state-model', 'docs-state'], ['#pass', 'examples'], ['#scroll-fold', 'motion']]) {
+    window.location.hash = hash
+    const visible = [...doc.querySelectorAll('main > div')].filter((el) => window.getComputedStyle(el).display !== 'none')
+    assert.deepEqual(visible.map((page) => page.id), [id])
+  }
   for (const file of ['play.js', 'play.css', 'play/index.html', 'preview.html', 'wrangler.jsonc', 'kiem-manifest.json', 'src/pages/guide.page.ts']) {
     assert.equal((await app(new Request('https://kiem.build/' + file))).status, 404)
   }

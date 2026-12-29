@@ -56,6 +56,28 @@ node dist/server.mjs
 
 > The server uses `127.0.0.1:3000` by default. Configure `HOST` and `PORT` for your platform. A fully static build needs no server entry.
 
+## [Shut down the Node server](#shutdown)
+
+During a deploy, send `SIGTERM` to the Node process. Pressing Ctrl+C sends `SIGINT` and follows the same steps. The server stops accepting connections, closes idle keep-alive sockets and lets active requests finish. It exits with code 0 after draining. If requests are still open after 10 seconds, it logs a timeout and exits with code 1, interrupting those requests.
+
+Set `KIEM_SHUTDOWN_TIMEOUT_MS` to a positive integer in milliseconds (up to 2147483647) to change that deadline. For example, run `KIEM_SHUTDOWN_TIMEOUT_MS=20000 node dist/server.mjs` for a 20-second window. Allow more time than that before your host forcibly stops the process. Repeating the signal leaves the original deadline in place.
+
+Only `node dist/server.mjs` installs these signal handlers. If you import `serve()` from `dist/server/entry.mjs`, your application controls shutdown.
+
+## [HTTPS reverse proxy](#proxy)
+
+If a proxy handles HTTPS and forwards requests to Node over HTTP, tell the generated server which origin visitors use. Set `site` before building or set `KIEM_ORIGIN` when you start the server. Use the public scheme, hostname and optional port, without a path.
+
+```shell Terminal
+KIEM_ORIGIN=https://preview.example.com node dist/server.mjs
+```
+
+The server uses `KIEM_ORIGIN` first, then the built `site`, then the listening socket. It uses that same origin for `request.url`, the request’s host header and the write check. A redirect built with `new URL('/thanks/', request.url)` now points to the public site. Forwarded headers never select the origin. Restrict direct access to the listener and have the proxy reject unknown hosts.
+
+Use one origin per server. Redirect aliases at the proxy before visitors fill in a form, or start a separate instance for each hostname. Set `KIEM_ORIGIN` for preview deployments to override the production `site` without changing the sitemap. Local development and `kiem preview` use the local listener. Workers use the incoming request URL.
+
+> **Form returns 403?** Compare the browser’s `Origin` with the public URL, including its scheme and port. Restart Node after changing `KIEM_ORIGIN`. A write marked `Sec-Fetch-Site: cross-site` is rejected even when the origins match. Since alpha.8, `site` no longer authorizes a second origin for writes. Requests with neither header still need application-level permission checks.
+
 ## [Cloudflare](#cloudflare)
 
 Use `kiem add cloudflare`. Kiem writes `dist/wrangler.jsonc` and an assets directory. A request route, page action or API endpoint adds `dist/worker.mjs`. Use Web APIs in Worker loaders. To request a custom hostname, set `cloudflareDomain` in the config.

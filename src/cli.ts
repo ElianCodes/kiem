@@ -367,7 +367,8 @@ export async function main(args: string[], wizard?: CreateWizard): Promise<void>
     const limit = values['max-js'] === undefined ? undefined : parseBytes(values['max-js'])
     const { analyze, buildSite, jsMeasurement } = await import('./build.js')
     const audit = values.seo ? new (await import('./seo.js')).SeoAudit() : undefined
-    const reports = command === 'build' ? await buildSite(root) : await analyze(root, { links: values.links, seo: audit })
+    const checks = command === 'check' ? new Map<string, Diagnostic[]>() : undefined
+    const reports = command === 'build' ? await buildSite(root) : await analyze(root, { links: values.links, seo: audit, warnings: checks })
     const path = first === undefined ? undefined : routePath(first)
     const routes = selectRoutes(reports, path)
     if (values.source) {
@@ -426,7 +427,8 @@ export async function main(args: string[], wizard?: CreateWizard): Promise<void>
       }
     }
     const seo = audit?.report(routes)
-    const warnings = seo?.warnings ?? []
+    const warnings = checks ? routes.flatMap(r => checks.get(r.path) ?? []) : []
+    if (seo) warnings.push(...seo.warnings)
     // A route review is an explicit request to inspect publication. Keep the
     // normal build quiet and report a generated family once per source file.
     if (command === 'routes') {
@@ -455,7 +457,7 @@ export async function main(args: string[], wizard?: CreateWizard): Promise<void>
         ...details, violations, hint,
       }, [...failures, ...warnings])
     }
-    if (warnings.length && values['deny-warnings'])
+    if (seo?.warnings.length && values['deny-warnings'])
       throw new CliError('SEO_WARNINGS', 'SEO warnings are disallowed by --deny-warnings.', details, warnings)
     if (!json && warnings.length) console.error(formatDiagnostics(warnings, root))
     const summary = routes.length === 1 ? '1 route' : `${routes.length} routes`
@@ -464,7 +466,7 @@ export async function main(args: string[], wizard?: CreateWizard): Promise<void>
       const total = routes.reduce((n, r) => n + (r.links?.length ?? 0), 0)
       lines.push(`Checked ${total} local references in static HTML. Request bodies skipped.`)
     }
-    if (seo) lines.push(`SEO: ${seo.checked} checked, ${seo.skipped} skipped (request, error or noindex), ${warnings.length} warning${warnings.length === 1 ? '' : 's'}.`)
+    if (seo) lines.push(`SEO: ${seo.checked} checked, ${seo.skipped} skipped (request, error or noindex), ${seo.warnings.length} warning${seo.warnings.length === 1 ? '' : 's'}.`)
     if (command === 'check') lines.push(`Checked ${summary}.`)
     if (command === 'build') lines.push(`Built ${summary} in ${join(root, 'dist')}.`)
     output({ ...details, ...(Object.keys(reasons).length ? { reasons } : {}) }, lines.join('\n'), warnings)

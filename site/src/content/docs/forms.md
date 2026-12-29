@@ -78,7 +78,7 @@ curl -i -d 'email=invalid' http://127.0.0.1:5173/signup/
 curl -i -d 'email=sam@example.org' http://127.0.0.1:5173/api/signup/
 ```
 
-> Handlers receive `request`, `params`, `headers` and `env`. Bodies over 1 MiB return 413. Kiem rejects writes marked cross-site and checks the `Origin` header when present. Your application remains responsible for authorization and abuse prevention.
+> Handlers receive `request`, `params`, `headers` and `env`. Bodies over 1 MiB return 413. Kiem rejects writes marked cross-site and checks the `Origin` header when present. Your application remains responsible for authorization and abuse prevention. If a form returns 403 behind a [reverse proxy](/docs/deployment/#proxy), check the public origin.
 
 ## [Send JSON to an existing endpoint](#json)
 

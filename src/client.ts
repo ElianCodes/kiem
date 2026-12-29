@@ -153,6 +153,29 @@ export function parseAction(state: State, source: string): () => void {
   }
 }
 
+// Compare with HTML defaults before the first effect overwrites live values.
+// Use the browser's own normalization for e.g. range midpoints and email spaces.
+function edited(node: Element): boolean {
+  if (hasText && node.localName === 'select') {
+    const select = node as HTMLSelectElement
+    const options = [...select.options]
+    let index = options.findLastIndex(option => option.defaultSelected)
+    if (index < 0 && select.size <= 1)
+      index = options.findIndex(option => !option.disabled && !option.closest('optgroup[disabled]'))
+    return select.selectedIndex !== index
+  }
+  const input = node as HTMLInputElement
+  if ((!hasText && !hasNumber) || (hasCheckbox && input.type === 'checkbox') || (hasRadio && input.type === 'radio'))
+    return input.checked !== input.defaultChecked
+  if (hasNumber && input.validity.badInput) return true
+  if (input.value === input.defaultValue) return false
+  // Some DOMs expose an out-of-bounds initial midpoint. It cannot be a slider edit.
+  if (hasNumber && input.type === 'range' && !input.validity.valid) return false
+  const copy = input.cloneNode() as HTMLInputElement
+  copy.value = input.defaultValue
+  return input.value !== copy.value
+}
+
 const mounted = new WeakSet<Element>()
 const directives = [
   hasValue && '[data-value]', hasShow && '[data-show]',
@@ -161,8 +184,9 @@ const directives = [
 
 function bind(scope: Element): void {
   if (mounted.has(scope)) return
-  const state = parseState(scope.getAttribute('data-state')!)
-  const defaults = hasReset ? new Map<HTMLFormElement, Map<string, State[string]>>() : undefined
+  const initial = parseState(scope.getAttribute('data-state')!)
+  const state = hasReset ? { ...initial } : initial
+  const defaults = hasReset ? new Map<HTMLFormElement, Set<string>>() : undefined
   const effects: Array<() => void> = []
   const listeners: Array<() => void> = []
   const update = () => effects.forEach((effect) => effect())
@@ -202,21 +226,31 @@ function bind(scope: Element): void {
       const input = node as HTMLInputElement
       if (defaults && input.form) {
         const form = input.form
-        if (!defaults.has(form)) defaults.set(form, new Map())
-        defaults.get(form)!.set(model, state[model])
+        if (!defaults.has(form)) defaults.set(form, new Set())
+        defaults.get(form)!.add(model)
       }
+      const read = () => {
+        if (hasRadio && kind === 'radio' && !input.checked) return false
+        if (hasNumber && kind === 'number' && !Number.isFinite(input.valueAsNumber)) return false
+        state[model] = hasCheckbox && kind === 'checkbox' ? input.checked
+          : hasNumber && kind === 'number' ? input.valueAsNumber : input.value
+        return true
+      }
+      // Read all edits in document order before updating any bound control.
+      const changed = edited(node)
+      if (changed) read()
+      let draft = hasNumber && changed && kind === 'number'
       effects.push(() => {
+        // Leave the visitor's spelling (e.g. 2.0) or an unfinished number alone on mount.
+        if (hasNumber && draft) {
+          draft = false
+          if (!Number.isFinite(input.valueAsNumber) || input.valueAsNumber === state[model]) return
+        }
         if (hasCheckbox && kind === 'checkbox') input.checked = Boolean(state[model])
         else if (hasRadio && kind === 'radio') input.checked = input.value === state[model]
         else if (input.value !== String(state[model])) input.value = String(state[model])
       })
-      const sync = () => {
-        if (hasRadio && kind === 'radio' && !input.checked) return
-        if (hasNumber && kind === 'number' && !Number.isFinite(input.valueAsNumber)) return
-        state[model] = hasCheckbox && kind === 'checkbox' ? input.checked
-          : hasNumber && kind === 'number' ? input.valueAsNumber : input.value
-        update()
-      }
+      const sync = () => { if (read()) update() }
       listeners.push(() => input.addEventListener('input', sync))
       listeners.push(() => input.addEventListener('change', () => {
         if (hasNumber && kind === 'number' && !Number.isFinite(input.valueAsNumber)) input.value = String(state[model])
@@ -228,12 +262,12 @@ function bind(scope: Element): void {
   // Validate the entire scope before attaching any listeners, so a failed mount can be retried.
   update()
   for (const listen of listeners) listen()
-  if (defaults) for (const [form, values] of defaults) {
+  if (defaults) for (const [form, keys] of defaults) {
     // The browser resets controls after dispatching this cancelable event.
     // Restore only the model keys belonging to this form, once per scope.
     form.addEventListener('reset', event => queueMicrotask(() => {
       if (event.defaultPrevented) return
-      for (const [key, value] of values) state[key] = value
+      for (const key of keys) state[key] = initial[key]
       update()
     }))
   }

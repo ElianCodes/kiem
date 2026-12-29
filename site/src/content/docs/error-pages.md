@@ -189,3 +189,11 @@ curl -i http://127.0.0.1:4173/broken/
 ```
 
 Look for status **500** and **Something went wrong** in the HTML. The visitor should never see the exception message. A direct request for `/500.html` only checks the static file.
+
+## [Find the failure in the server log](#logs)
+
+In a built Node or Cloudflare app, repeat the request to `/broken/?example=one`. Look for one JSON line on the server’s error console. It identifies the method, route pattern, diagnostic code and available source coordinates. The stack lists script locations, including the original exception’s frames when available.
+
+A thrown loader error produces `LOADER_FAILED`. A failing action or API handler produces `HANDLER_FAILED`. Rendering can give a more specific code such as `UNKNOWN_PROPERTY`. A custom 500 page keeps the log entry. Returning a `Response` deliberately, even one with status 500, produces no exception log.
+
+For a URL such as `/plants/basil/?example=one`, the log uses `/plants/[slug]`. Kiem leaves out request data and exception messages, which can contain that data. Use the host’s log collector to forward these events. Kiem has no `onError` hook. For application-specific reporting, catch and report inside your loader or handler, then rethrow to keep the default response.

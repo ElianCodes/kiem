@@ -2,6 +2,7 @@ import type { MotionTrace } from './motion.js'
 import type { ClientFeature } from './client.js'
 import { isRead, methodNotAllowed, runEndpoint, type Handlers } from './endpoint.js'
 import { contextualize, DiagnosticError, issue } from './diagnostic.js'
+import { logServerError } from './server-error.js'
 import { render, validate, type ClientTrace, type Template } from './template.js'
 
 export type { Diagnostic, Phase as DiagnosticPhase } from './diagnostic.js'
@@ -92,12 +93,16 @@ export function needsClient(features: Set<ClientFeature>) {
   return [...features].some(feature => feature !== 'show' && feature !== 'compare')
 }
 
-export async function documentFor(page: Page, data: Data, script: ClientScript, trace?: ClientTrace) {
+type OnOmission = (error: DiagnosticError) => void
+
+export async function documentFor(
+  page: Page, data: Data, script: ClientScript, trace?: ClientTrace, onOmission?: OnOmission,
+) {
   // Only link a request route's prebuilt sheet if this response uses it.
   // Keep the flag local, since concurrent requests share the same Page.
   let motionHref: string | undefined
   const visit = page.motionHref ? () => { motionHref = page.motionHref } : page.motionTrace?.visit
-  let html = render(page.template, data, page.components, trace, visit)
+  let html = render(page.template, data, page.components, trace, visit, onOmission)
   if (!/^\s*(?:<!--[\s\S]*?-->\s*)*(?:<!doctype\b|<html\b)/i.test(html)) {
     const title = page.pattern.replace(/^\//, '') || 'Home'
     html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title></head><body>${html}</body></html>`
@@ -128,6 +133,7 @@ export async function renderPage(
   trace?: ClientTrace,
   headers?: Headers,
   env?: Record<string, unknown>,
+  onOmission?: OnOmission,
 ) {
   let data
   try {
@@ -152,7 +158,7 @@ export async function renderPage(
       })
   }
   try {
-    return await documentFor(page, data, script, trace)
+    return await documentFor(page, data, script, trace, onOmission)
   } catch (error) {
     const context = { file: page.template.file, route: pathnameFor(page.pattern, params) }
     const failure = contextualize(error, 'RENDER_FAILED', 'render', context)
@@ -165,7 +171,7 @@ export async function renderPage(
 }
 
 export function requestHandler(
-  routes: [Page | ApiRoute, Loader][], staticPaths: string[], site?: string, errorPage?: string,
+  routes: [Page | ApiRoute, Loader][], staticPaths: string[], errorPage?: string,
 ) {
   const files = new Set(staticPaths)
   const handle = async (request: Request, env?: Record<string, unknown>): Promise<Response | undefined> => {
@@ -178,17 +184,28 @@ export function requestHandler(
       if (actions ? !actions.includes(path) : file) continue
       const params = match(page.pattern, path)
       if (!params) continue
-      if (!('template' in page) || !isRead(request.method)) {
-        return runEndpoint(page, mod, params, request, site, env)
-      }
-      const headers = new Headers({ 'content-type': 'text/html; charset=utf-8', 'cache-control': 'private, no-store' })
+      const render = 'template' in page && isRead(request.method)
       try {
-        const result = await renderPage(page, mod, params, page.clientScript ?? '', request, undefined, headers, env)
+        if (!render) return await runEndpoint(page, mod, params, request, env)
+        const headers = new Headers({ 'content-type': 'text/html; charset=utf-8', 'cache-control': 'private, no-store' })
+        // Report a bad binding once, even if a feed repeats it in every row.
+        const reported = new Set<string>()
+        const omit = (error: DiagnosticError) => {
+          const { code, file, line, column } = error.diagnostic
+          const key = [code, file, line, column].join(':')
+          if (reported.has(key)) return
+          reported.add(key)
+          logServerError(error, request.method, page.pattern, 'omitted')
+        }
+        const result = await renderPage(page, mod, params, page.clientScript ?? '', request, undefined, headers, env, omit)
         return result instanceof Response ? result : new Response(result, { headers })
       } catch (error) {
-        if (errorPage === undefined) throw error
+        logServerError(error, request.method, page.pattern)
+        const head = request.method === 'HEAD'
+        if (!render || errorPage === undefined)
+          return new Response(head ? null : 'Internal Server Error', { status: 500 })
         // Discard any cookies or cache policy set by the failed loader.
-        return new Response(request.method === 'HEAD' ? null : errorPage, {
+        return new Response(head ? null : errorPage, {
           status: 500,
           headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' },
         })

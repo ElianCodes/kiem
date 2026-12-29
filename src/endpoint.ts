@@ -66,7 +66,6 @@ export async function runEndpoint(
   mod: Handlers,
   params: Params,
   request: Request,
-  site?: string,
   env: Record<string, unknown> = {},
 ): Promise<Response> {
   const method = request.method
@@ -75,7 +74,7 @@ export async function runEndpoint(
   if (!handler) return methodNotAllowed(route.methods)
   if (!isRead(method) && method !== 'OPTIONS') {
     const origin = request.headers.get('origin')
-    if ((origin !== null && origin !== new URL(request.url).origin && origin !== site)
+    if ((origin !== null && origin !== new URL(request.url).origin)
       || request.headers.get('sec-fetch-site') === 'cross-site')
       return new Response('Forbidden', { status: 403 })
   }

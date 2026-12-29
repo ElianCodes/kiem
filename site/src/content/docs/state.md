@@ -92,6 +92,12 @@ Use a string for `text`, `search`, `email`, `tel`, `url`, `<textarea>`, a single
 
 > Controls bound to one key stay in sync. Reset restores the initial `data-state` values of this form’s bound controls. Clearing a number field keeps its last valid value until a new number is entered.
 
+**Typing before the module loads.** On first mount Kiem compares each field with its HTML default. An untouched field starts from `data-state`. If a visitor has already picked Garden, the dropdown, room name and jacket reminder all reflect that choice. If several fields for the same key have changed, the last edited field in document order wins. Keep HTML defaults aligned with the JSON so the first paint and reset agree.
+
+Autofill and values restored on reload or back/forward navigation follow the same rule if present at mount. After mount Kiem listens for `input` and `change`. A page restored from the browser’s back/forward cache keeps its mounted state. Kiem does not detect silent changes after mount or save values across visits.
+
+To try this, throttle the network and reload the estimate. Change the room before the module arrives, then choose **Reset estimate**. The room should return to Hall and the reminder should disappear.
+
 ## [Toggle a section](#visibility)
 
 `data-show` keeps an element in the DOM. Kiem sets `hidden` in the initial HTML when the condition is false, so the visitor sees the right message before JavaScript loads. The browser updates visibility whenever the local state changes. Use `data-if` when the renderer should leave the element out of the HTML entirely.
@@ -131,6 +137,10 @@ Each condition reads one key from the closest `data-state`. Put a literal on the
 ## [Choose an action](#actions)
 
 `data-on-click` is Kiem’s only event directive. It accepts a numeric increment or decrement, a boolean inversion or a JSON literal of the same type. Arbitrary JavaScript expressions are rejected. For submission, use a [native form action](/docs/forms/#form) or register a `submit` listener in a module. Kiem leaves `data-on-submit` as an ordinary HTML data attribute.
+
+Inside a form, a button submits by default. A click can increment the counter and then reload the page. Use `<button type="button" data-on-click="count++">Add one</button>` for a local change. Write `type="submit"` when you intend to send the form.
+
+`kiem lint` and the editor warn with `IMPLICIT_FORM_SUBMIT` when the button and form share a template. The editor offers `type="button"` as a Quick Fix. `lint --fix` leaves the choice to you. Run `kiem check` to catch a button rendered by a component inside its caller’s form on a static page.
 
 ```js Examples · one action per data-on-click
 count++

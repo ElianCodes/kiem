@@ -617,15 +617,15 @@ export function highlight(text: string, language: string) {
   ).join('')
 }
 
-function safeAttribute(name: string, value: unknown, file: string, expr: Expression) {
+function attributeProblem(name: string, value: unknown, file: string, expr: Expression) {
   if (/^(on|style$|srcdoc$|srcset$|imagesrcset$|ping$)/.test(name))
-    throw issue('UNSAFE_ATTRIBUTE', 'render', `unsafe dynamic attribute "${name}"`, {
+    return issue('UNSAFE_ATTRIBUTE', 'render', `unsafe dynamic attribute "${name}"`, {
       ...span(file, expr, expr.path.length), hint: 'Use a literal attribute or move this behavior into a separate script.',
     })
   if (/^(href|xlink:href|src|action|formaction|poster|cite|data|background)$/.test(name)) {
     const url = String(value).replace(/[\x00-\x20]/g, '')
     if (/^[a-z][a-z\d+.\-]*:/i.test(url) && !/^(?:https?|mailto|tel):/i.test(url))
-      throw issue('UNSAFE_URL', 'render', `unsafe URL in ${name}`, {
+      return issue('UNSAFE_URL', 'render', `unsafe URL in ${name}`, {
         ...span(file, expr, expr.path.length), hint: 'Use a relative URL or an http, https, mailto or tel URL.',
       })
   }
@@ -636,7 +636,12 @@ function attributeValue(value: Text, data: Data, file: string, state?: StateHint
   return resolved.length === 1 ? resolved[0] : resolved.join('')
 }
 
-function attributes(node: Element, data: Data, file: string, inherited?: string) {
+interface Recovery {
+  ids: Set<string>
+  omit: (error: DiagnosticError) => void
+}
+
+function attributes(node: Element, data: Data, file: string, inherited?: string, recovery?: Recovery) {
   const values: Data = Object.create(null)
   const bound = new Set(node.attrs.filter((attr) => attr.bind).map((attr) => attr.name.toLowerCase()))
   let state = inherited
@@ -656,8 +661,26 @@ function attributes(node: Element, data: Data, file: string, inherited?: string)
     const result = attributeValue(value, data, file, local ? inherited : stateForHint)
     if (local) state = scope(result)
     const expr = value.find((part) => typeof part !== 'string')
-    if (!node.component && expr) safeAttribute(key, result, file, expr)
-    values[name] = result
+    if (!node.component && expr) {
+      // Validate and emit the same string, even when a value has a custom toString().
+      const output = result == null || typeof result === 'boolean' ? result : String(result)
+      const problem = attributeProblem(key, output, file, expr)
+      if (problem) {
+        // Dropping a form action or a resource URL could redirect the request.
+        if (!recovery || node.tag !== 'a' || key !== 'href') throw problem
+        recovery.omit(problem)
+        continue
+      }
+      if (recovery && key === 'id' && output != null) {
+        const id = String(output)
+        if (recovery.ids.has(id)) {
+          recovery.omit(issue('DUPLICATE_ID', 'render', 'duplicate bound id', span(file, expr, expr.path.length)))
+          continue
+        }
+        recovery.ids.add(id)
+      }
+      values[name] = output
+    } else values[name] = result
   }
   return { props: values, state }
 }
@@ -681,7 +704,9 @@ export function render(
   components: Record<string, Template> = {},
   trace?: ClientTrace,
   onPreservedElement?: (node: TemplateElement) => void,
+  onOmission?: (error: DiagnosticError) => void,
 ): string {
+  const recovery = onOmission && { ids: new Set<string>(), omit: onOmission }
   type Slot = (name?: string, state?: string) => string | undefined
   function expand(t: Template, scope: Data, stack: string[], inherited?: string, slot?: Slot): string {
     // Record one path per source, only for components we actually expand.
@@ -713,7 +738,7 @@ export function render(
       if (node.literalStart) {
         return node.literalStart + block(node.children, locals, parent) + node.end
       }
-      const { props, state } = attributes(node, locals, t.file, parent)
+      const { props, state } = attributes(node, locals, t.file, parent, recovery)
       if (node.component) {
         if (!Object.hasOwn(components, node.tag)) {
           const suggestion = suggest(node.tag, Object.keys(components))

@@ -20,7 +20,7 @@ function project(t, sources) {
 }
 
 // Execute exactly the bytes referenced by the page, including its automatic mount.
-function open(t, root, report, html = readFileSync(join(root, 'dist/client', report.path, 'index.html'), 'utf8')) {
+function open(t, root, report, html = readFileSync(join(root, 'dist/client', report.path, 'index.html'), 'utf8'), beforeMount) {
   const { window } = new JSDOM(html, { runScripts: 'outside-only' })
   t.after(() => window.close())
   const doc = window.document
@@ -30,6 +30,7 @@ function open(t, root, report, html = readFileSync(join(root, 'dist/client', rep
   assert.equal(report.jsBytes, bundle.byteLength)
   assert.deepEqual(report.scripts, [{ source: src, bytes: bundle.byteLength }])
   const js = bundle.toString()
+  beforeMount?.(doc)
   window.eval(js)
   doc.dispatchEvent(new window.Event('DOMContentLoaded'))
   return { doc, src, js }
@@ -182,6 +183,81 @@ test('both adapters keep dynamic bindings usable without running a request loade
       doc.querySelector('button').click()
       assert.equal(msg.textContent, query ? '0' : '-3')
       assert.equal(msg.hidden, !!query)
+    }
+  }
+})
+
+test('the production module adopts edits before its first render and resets to JSON defaults', async t => {
+  const root = project(t, { 'pages/index.kiem': `<form data-state='{"name":"Sam","qty":2,"mail":true,"mode":"pickup","color":"red","note":"Hi","level":4}'>
+    <output data-value="name"></output>
+    <input data-model="name" value="Sam"><input data-model="name">
+    <input type="number" value="2" data-model="qty">
+    <input type="checkbox" checked data-model="mail">
+    <input type="radio" name="mode" value="delivery" data-model="mode">
+    <input type="radio" name="mode" value="pickup" data-model="mode" checked>
+    <select data-model="color"><option>red</option><option>blue</option></select>
+    <textarea data-model="note">Hi</textarea>
+    <input type="range" min="1" max="9" value="4" data-model="level">
+    <p data-show="mail"></p>${['qty','mail','mode','color','note','level'].map(key => `<output data-value="${key}"></output>`).join('')}
+  </form>` })
+  const [route] = await buildSite(root)
+  function edit(doc) {
+    const [name, , qty, mail, delivery, , color, note, level] = doc.querySelectorAll('[data-model]')
+    name.value = 'Ada'
+    qty.value = '5.0'
+    mail.checked = false
+    delivery.checked = true
+    color.value = 'blue'
+    note.value = ''
+    level.value = '7'
+  }
+  async function snapshot(doc) {
+    function read() {
+      const [name, peer, qty, mail, delivery, pickup, color, note, level] = doc.querySelectorAll('[data-model]')
+      return [
+        [name.value, peer.value, qty.value, mail.checked, delivery.checked, pickup.checked,
+          color.value, note.value, level.value, doc.querySelector('p').hidden],
+        [...doc.querySelectorAll('output')].map(node => node.textContent),
+      ]
+    }
+    const mounted = read()
+    doc.querySelector('form').reset()
+    await Promise.resolve()
+    return [mounted, read()]
+  }
+  const expected = [
+    [['Ada', 'Ada', '5.0', false, true, false, 'blue', '', '7', true], ['Ada', '5', 'false', 'delivery', 'blue', '', '7']],
+    [['Sam', 'Sam', '2', true, false, true, 'red', 'Hi', '4', false], ['Sam', '2', 'true', 'pickup', 'red', 'Hi', '4']],
+  ]
+  const { doc } = open(t, root, route, undefined, edit)
+  assert.deepEqual(await snapshot(doc), expected)
+
+  // Run the same fixture in Chrome on the hosted Linux runner. A parser-blocking
+  // edit runs before the deferred production module regardless of network speed.
+  if (process.env.GITHUB_ACTIONS && process.platform === 'linux' && process.versions.node.startsWith('24.')
+    && !globalThis.Bun && !globalThis.Deno) {
+    const { serve } = await import('../lib/http.js')
+    const { execFile } = await import('node:child_process')
+    const { promisify } = await import('node:util')
+    const client = join(root, 'dist/client')
+    const file = join(client, 'index.html')
+    const script = `<script>
+      (${edit})(document)
+      window.addEventListener('load', async () => {
+        document.body.textContent = JSON.stringify(await (${snapshot})(document))
+      })
+    </script>`
+    writeFileSync(file, readFileSync(file, 'utf8').replace('</body>', script + '</body>'))
+    const server = await serve(client, async () => undefined, 0)
+    try {
+      const { stdout } = await promisify(execFile)('google-chrome', [
+        '--headless', '--dump-dom', '--user-data-dir=' + join(root, 'profile'),
+        'http://127.0.0.1:' + server.address().port + '/',
+      ], { timeout: 20000 })
+      assert.ok(stdout.includes(JSON.stringify(expected)), stdout)
+      t.diagnostic('Chrome verified edits, dependent values and native reset')
+    } finally {
+      server.close()
     }
   }
 })

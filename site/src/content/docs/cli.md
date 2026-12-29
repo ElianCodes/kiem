@@ -101,7 +101,7 @@ kiem fmt --check --json
 
 ## [Review template warnings](#lint)
 
-`kiem lint` catches template errors and warns about missing image alternatives, duplicate IDs, redundant roles and [`data-on-submit` on a form](/docs/forms/#form). Use `--fix` to remove redundant roles. Kiem leaves component spelling suggestions for you to review in the editor.
+`kiem lint` catches template errors and warns about missing image alternatives, duplicate IDs and redundant roles. Inside a form, look for [unsupported submit handlers](/docs/forms/#form) and [click buttons that can submit the form](/docs/state/#actions). Use `--fix` to remove redundant roles. Review button types and component spelling suggestions in the editor.
 
 ```shell Terminal
 kiem lint

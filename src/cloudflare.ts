@@ -6,7 +6,7 @@ import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build } from './vite.js'
 import { serverRoutes, type Route } from './project.js'
-import { readCloudflareDomain, readSite } from './scaffold.js'
+import { readCloudflareDomain } from './scaffold.js'
 
 function workerName(root: string) {
   const pkg = join(root, 'package.json')
@@ -46,7 +46,8 @@ const workerModule = `
         if (!head) return response
         await response.body?.cancel()
         return new Response(null, response)
-      } catch {
+      } catch (error) {
+        logServerError(error, request.method)
         return new Response(head ? null : 'Internal Server Error', { status: 500 })
       }
     },
@@ -83,9 +84,10 @@ export async function cloudflare(
   const runtime = fileURLToPath(new URL('./route.js', import.meta.url))
   const source = `
     import { requestHandler } from ${JSON.stringify(runtime)}
+    import { logServerError } from ${JSON.stringify(fileURLToPath(new URL('./server-error.js', import.meta.url)))}
     ${imports}
     const handler = requestHandler(
-      [${entries}], ${JSON.stringify(staticPaths)}, ${JSON.stringify(readSite(root))}, ${JSON.stringify(errorPage)}
+      [${entries}], ${JSON.stringify(staticPaths)}, ${JSON.stringify(errorPage)}
     )
     ${workerModule}
   `

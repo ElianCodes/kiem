@@ -174,3 +174,72 @@ test('API modules require explicit handlers and a server adapter', async t => {
   write('kiem.config.json', '{"markdown":true}')
   await assert.rejects(analyze(root), err => err.diagnostic.code === 'MISSING_ADAPTER')
 })
+
+test('Node uses one public origin for the request URL, redirects and write checks', async t => {
+  const { root, page, write } = fixture(t)
+  const site = 'https://canonical.example.test'
+  write('kiem.config.json', JSON.stringify({ node: true, cloudflare: true, markdown: true, site }))
+  page('origin.kiem', '<p>{{ url }}</p>')
+  page('origin.page.ts', `
+    export const render = 'request'
+    export function load({ request }) { return { url: request.url } }
+    export function POST({ request }) { return Response.redirect(new URL('/thanks/', request.url), 303) }
+  `)
+  await buildSite(root)
+  const { handler } = await import(pathToFileURL(join(root, 'dist/server/entry.mjs')).href)
+  const { default: worker } = await import(pathToFileURL(join(root, 'dist/worker.mjs')).href)
+  const { createNodeServer } = await import('../lib/http.js')
+  const client = join(root, 'dist/client')
+  const socket = 'http://127.0.0.1:4321'
+  const proxy = 'https://preview.example.test:8443'
+  const spoof = 'https://spoof.invalid'
+  const forwarded = {
+    host: 'localhost:4321', forwarded: 'host=spoof.invalid;proto=https',
+    'x-forwarded-host': 'spoof.invalid', 'x-forwarded-proto': 'https',
+  }
+  async function send(publicOrigin, method, headers = {}) {
+    let url
+    const inspect = Object.assign(async request => {
+      url = request.url
+      assert.equal(request.headers.get('host'), new URL(url).host)
+      return handler(request)
+    }, { acceptsWrites: true })
+    const server = createNodeServer(client, inspect, publicOrigin)
+    const req = { method, url: '/origin/?q=two%20words', socket: { localAddress: '127.0.0.1', localPort: 4321 }, headers }
+    const res = new PassThrough()
+    res.writeHead = (status, values) => {
+      res.statusCode = status
+      res.headers = values
+      return res
+    }
+    server.emit('request', req, res)
+    const body = await text(res)
+    return { status: res.statusCode, location: res.headers?.location, url, body }
+  }
+  for (const [setting, expected, headers] of [
+    [undefined, socket, { ...forwarded, host: 'spoof.invalid' }],
+    [proxy + '/', proxy, forwarded],
+    ['http://example.test:4321', 'http://example.test:4321', forwarded],
+  ]) {
+    const get = await send(setting, 'GET', headers)
+    assert.equal(get.status, 200)
+    assert.equal(get.url, expected + '/origin/?q=two%20words')
+    assert.ok(get.body.includes(get.url))
+    const post = await send(setting, 'POST', { ...headers, origin: expected })
+    assert.equal(post.status, 303)
+    assert.equal(post.url, get.url)
+    assert.equal(post.location, expected + '/thanks/')
+    for (const extra of [{ origin: spoof }, { origin: site }, { origin: expected, 'sec-fetch-site': 'cross-site' }]) {
+      const denied = await send(setting, 'POST', { ...headers, ...extra })
+      assert.equal(denied.status, 403)
+      assert.equal(denied.url, get.url)
+    }
+  }
+  for (const origin of [proxy, site]) {
+    const response = await worker.fetch(new Request(proxy + '/origin/', { method: 'POST', headers: { origin } }), {})
+    assert.equal(response.status, origin === proxy ? 303 : 403)
+  }
+  for (const invalid of ['', 'null', 'https://example.test/sub', 'https://example.test?test', 'https://example.test#',
+    'https://user:secret@example.test', 'https://example.test/..', 'file:///local', 'http:example.test'])
+    assert.throws(() => createNodeServer(client, handler, invalid), /KIEM_ORIGIN must be an HTTP\(S\) origin/)
+})

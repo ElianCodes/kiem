@@ -64,3 +64,21 @@ kiem check /hello --static
 ```
 
 > The last command deliberately fails for the `/hello` request route.
+
+## [Validate live records](#records)
+
+Check external data in `load()` before returning it. For example, give each row a unique ID and accept links only to your catalog. This helper keeps a record’s text visible if its link is missing or invalid.
+
+```ts src/shared/catalog.ts
+export function catalogLink(value: unknown) {
+  if (typeof value !== 'string') return null
+  const url = URL.parse(value, 'https://catalog.example/')
+  return url?.origin === 'https://catalog.example' && !url.username && !url.password ? url.href : null
+}
+```
+
+Return the result as `item.url` and use `<a data-bind-href="item.url">{{ item.title }}</a>`. A null value omits the attribute. Kiem allows relative URLs and the schemes `http`, `https`, `mailto` and `tel` in URL bindings. This check alone does not restrict the destination host.
+
+On a built request page, Node and Workers keep the first bound ID and omit later bindings with the same value. An unsupported URL scheme on a bound anchor drops its `href` and leaves the text. The [server log](/docs/error-pages/#logs) reports `DUPLICATE_ID` or `UNSAFE_URL` with `recovery: "omitted"` once per affected binding per request. References to the first ID continue to point there. Validate relationships such as labels and their controls in your data.
+
+Other failures still stop rendering. Examples include a clash with a literal ID, an unsafe form action or an unknown property. Omitting a form action could send the form to the wrong destination. Development, static checks and static builds remain strict. A check cannot predict the data a future request will return.

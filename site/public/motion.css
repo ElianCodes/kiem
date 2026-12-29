@@ -26,7 +26,7 @@
 .motion-intro h1 + p { font-size: 1.13rem; margin-block: 1.35rem; max-width: 39ch }
 .motion pre { background: #102e25; color: #f2f7f2; border-radius: .7rem }
 .motion-intro pre { width: fit-content; max-width: 100%; padding: .85rem 1rem }
-.motion-intro pre code { font-size: clamp(.78rem, 1.17vw, .98rem) }
+.motion-intro pre code { font-size: clamp(.78rem, 1.17vw, .98rem); white-space: pre-wrap; overflow-wrap: anywhere }
 .motion-links { gap: 1.5rem; margin-top: 1.55rem; font-size: .96rem }
 .motion-links a { font-weight: 500 }
 
@@ -171,6 +171,7 @@
 .motion-more p { max-width: 58ch }
 @media (max-width: 930px) {
   .motion-hero, .motion-proof, .motion-setup { gap: 1.8rem }
+  .motion-intro pre { padding-inline: .7rem }
   .motion-links { gap: .9rem }
   .motion-catalog { --columns: minmax(0, 1fr) 6rem 7rem 7rem }
   .preset > a { width: 7rem }

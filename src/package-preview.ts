@@ -1,4 +1,3 @@
-import { issue } from './diagnostic.js'
 import type { inspectFeatures } from './feature-packages.js'
 
 type Inventory = ReturnType<typeof inspectFeatures>
@@ -13,31 +12,10 @@ export function describePackages({ providers }: Inventory) {
   }).join('\n')
 }
 
-// Config flags alone cannot prove that a dependency can be safely removed.
-// Leave dependency ownership and edits to the project until use is verified.
-export function previewPackages(inventory: Inventory, command: 'update' | 'remove', features: string[]) {
-  const changes = [...new Set(features)].map(feature => {
-    const pkg = inventory.providers.find(p => p.feature === feature)
-    if (!pkg) throw issue('UNKNOWN_FEATURE', 'cli', 'Unknown Kiem feature.', {
-      hint: 'Use kiem list for the supported names.',
-    })
-    const key = feature === 'motion' ? 'experimental.motion' : feature
-    const spec = 'name' in pkg ? pkg.name + '@' + pkg.requiredVersion : undefined
-    const steps: string[] = []
-    if (command === 'remove') {
-      if (pkg.enabled) {
-        steps.push('Check affected pages and rendered output before disabling ' + key + ' in kiem.config.json.')
-        if (pkg.kind === 'adapter') steps.push('Review request routes, actions and redirects before switching hosts.')
-      }
-      if ('name' in pkg && pkg.declared)
-        steps.push('Check shared use before removing ' + pkg.name + ' from package.json.')
-    } else if (pkg.source === 'package' && (pkg.declared || pkg.enabled)) {
-      if (!pkg.declared || !pkg.compatible) steps.push('Align the project dependency with ' + spec + ' and reinstall.')
-    } else if (pkg.enabled && pkg.source !== 'package') {
-      steps.push('This feature updates with Kiem.')
-    }
-    return { feature, steps }
-  })
-  const text = changes.map(({ feature, steps }) => feature + ' · ' + (steps.join(' ') || 'No changes.')).join('\n')
-  return { fields: { dryRun: true, changes }, text: 'Preview only. No files changed.\n' + text }
+export function describePlan(plan: Awaited<ReturnType<typeof import('./scaffold.js').manageFeatures>>) {
+  const title = plan.blockers.length ? 'Blocked. No files changed.' : plan.dryRun ? 'Preview only. No files changed.' :
+    plan.files.length ? 'Updated ' + plan.files.join(', ') : 'No changes.'
+  const steps = plan.changes.map(({ feature, steps }) => feature + ' · ' + (steps.join(' ') || 'No changes.'))
+  const blocked = plan.blockers.map(b => '  ' + b.file + (b.line ? ':' + b.line : '') + ' · ' + b.reason)
+  return [title, ...steps, ...blocked].join('\n')
 }

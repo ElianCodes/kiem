@@ -2,6 +2,7 @@ import { existsSync, lstatSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import type { Usage } from './feature-use.js'
 import { issue } from './diagnostic.js'
 
 // These names are owned by the CLI. Never take a package specifier from a
@@ -153,13 +154,31 @@ export function resolveFeature(root: string, feature: string, registry?: Extract
   return installed.entry
 }
 
-export function inspectFeatures(root: string, config: Record<string, unknown> & { experimental?: { motion?: boolean } }, registry?: Extracted) {
+export function inspectFeatures(
+  root: string, config: Record<string, unknown> & { experimental?: { motion?: boolean } },
+  registry?: Extracted, usage?: Usage,
+) {
   const manifest = projectManifest(root)
   const requiredVersion: string = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version
   const providers = featuresList.map(feature => {
     const pkg = provider(feature, registry)
     const enabled = feature === 'motion' ? config.experimental?.motion === true : config[feature] === true
-    const base = { feature, source: pkg.source, kind: pkg.kind, enabled, requiredVersion }
+    // Report source evidence separately from selection. Dynamic exports
+    // prevent us from ruling out request-time use without running a loader.
+    const uses = usage?.uses[feature] ?? []
+    const server = usage?.serverRequirements ?? []
+    let used: boolean | null = null
+    if (usage) {
+      used = uses.length > 0
+      if (feature === 'tailwind') used ||= enabled && usage.pages.length > 0
+      if (pkg.kind === 'adapter') {
+        const redirects = !!config.redirects || !!config.trailingSlash
+        used = enabled && (feature === 'cloudflare' || feature === 'vercel' || redirects ||
+          (feature === 'node' && server.some(s => s.reason !== 'unknown')))
+        if (feature === 'node' && enabled && !used && server.length) used = null
+      }
+    }
+    const base = { feature, source: pkg.source, kind: pkg.kind, enabled, requiredVersion, used, uses }
     if (pkg.source === 'bundled')
       return { ...base, declared: false, installed: true, compatible: true, version: requiredVersion }
     const { name } = pkg

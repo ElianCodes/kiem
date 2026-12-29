@@ -1,6 +1,6 @@
 import { validateAdapters, resolveAdapter } from './adapter-packages.js'
-import { prepareInstall, type Installer } from './install-features.js'
-import { featurePlan, featuresList, featureDependencies, type Extracted } from './feature-packages.js'
+import { prepareInstall, prepareRemoval, type Installer } from './install-features.js'
+import { featurePlan, featuresList, featureDependencies, projectManifest, type Extracted } from './feature-packages.js'
 import { redirectConfig } from './redirects.js'
 import type { CloudflareBindings, ProjectConfig } from './route.js'
 import { randomUUID } from 'node:crypto'
@@ -245,6 +245,19 @@ function enable(current: Config, features: string[]) {
   return added
 }
 
+function commitConfig(root: string, current: Config) {
+  // Replace the config atomically. Keep settings unrelated to this invocation.
+  const path = destination(root, configFile)
+  const temp = path + '.' + randomUUID()
+  writeFileSync(temp, json(current), { flag: 'wx' })
+  try {
+    renameSync(temp, path)
+  } catch (error) {
+    unlinkSync(temp)
+    throw error
+  }
+}
+
 export function add(root: string, features: string[], dryRun = false, registry?: Extracted, installer?: Installer) {
   if (!features.length) throw issue('USAGE', 'scaffold', 'Usage: kiem add node | cloudflare | netlify | vercel | markdown | tailwind | motion')
   const current = config(root)
@@ -253,24 +266,83 @@ export function add(root: string, features: string[], dryRun = false, registry?:
   const plan = featurePlan(root, requested, registry)
   const pending = plan.packageManager && prepareInstall(root, plan, registry)
   const files = [...(pending?.files ?? []), ...(added.length ? [configFile] : [])]
-  function commit() {
-    if (!added.length) return
-    // Replace the config atomically. Keep settings unrelated to this invocation.
-    const path = destination(root, configFile)
-    const temp = path + '.' + randomUUID()
-    writeFileSync(temp, json(current), { flag: 'wx' })
-    try {
-      renameSync(temp, path)
-    } catch (error) {
-      unlinkSync(temp)
-      throw error
-    }
-  }
+  const commit = () => { if (added.length) commitConfig(root, current) }
   if (!dryRun) {
     if (pending) pending.apply(commit, installer)
     else commit()
   }
   return { files, added, dryRun, ...plan, ...(pending && { installPackages: pending.requested }) }
+}
+
+export async function manageFeatures(
+  root: string, command: 'update' | 'remove', features: string[], dryRun = false,
+  registry?: Extracted, installer?: Installer,
+) {
+  const names = uniqueFeatures(features, 'kiem ' + command)
+  if (!names.length) throw issue('USAGE', 'scaffold', 'Select one or more features.')
+  const current = config(root)
+  const before = json(current)
+  const manifest = projectManifest(root)
+  const selected = names.filter(name => {
+    if (name === 'motion') return current.experimental?.motion === true
+    const pkg = '@kiemlabs/' + name
+    return current[name] === true || (command === 'update' &&
+      (manifest.devDependencies?.[pkg] || manifest.dependencies?.[pkg]))
+  })
+  const plan = featurePlan(root, selected, registry)
+  const removed = command === 'remove' ? selected : []
+  const retained: string[] = []
+  let pending: ReturnType<typeof prepareInstall>
+  let blockers: import('./feature-use.js').Use[] = []
+  if (removed.length) {
+    for (const name of removed) {
+      if (name === 'motion') delete current.experimental!.motion
+      else delete current[name]
+    }
+    validateAdapters(current)
+    const { inspectUses, removalBlockers } = await import('./feature-use.js')
+    const usage = await inspectUses(root)
+    blockers = removalBlockers(usage, removed, current)
+    if (blockers.length && !dryRun) {
+      const first = blockers[0]
+      throw issue('INTEGRATION_IN_USE', 'scaffold', 'Cannot remove a feature still in use (' + first.reason + ').', {
+        file: first.file, route: first.route, line: first.line,
+        hint: 'Migrate the affected sources or settings first. Run the same command with --dry-run for all blockers.',
+        related: blockers.slice(1).map(({ file, line, reason }) => ({ file, line, message: reason })),
+      })
+    }
+    if (json(config(root)) !== before)
+      throw issue('CONFIG_CHANGED', 'scaffold', 'Configuration changed during inspection.', { file: configFile })
+    const removal = prepareRemoval(root, plan, usage.shared)
+    pending = removal.pending
+    retained.push(...removal.retained)
+  } else if (command === 'update' && plan.packageManager) {
+    pending = prepareInstall(root, plan, registry, true)
+  }
+  const files = [...(pending?.files ?? []), ...(removed.length ? [configFile] : [])]
+  const changes = names.map(feature => {
+    const spec = '@kiemlabs/' + feature
+    const install = command === 'update' && pending?.requested.find(p => p.startsWith(spec + '@'))
+    const steps: string[] = []
+    if (install) steps.push('Install ' + install + '.')
+    if (removed.includes(feature)) {
+      steps.push('Disable ' + (feature === 'motion' ? 'experimental.motion' : feature) + ' in kiem.config.json.')
+      if (feature === 'tailwind') steps.push('Check utility classes after removing the generated stylesheet.')
+      if (feature === 'node' || feature === 'cloudflare') steps.push('Check request routes and actions.')
+      if (pending?.requested.includes(spec)) steps.push('Remove ' + spec + ' from devDependencies.')
+      if (retained.includes(spec)) steps.push('Keep the shared or custom dependency ' + spec + '.')
+    }
+    return { feature, steps }
+  })
+  if (!dryRun) {
+    const commit = () => { if (removed.length) commitConfig(root, current) }
+    if (pending) pending.apply(commit, installer)
+    else commit()
+  }
+  return {
+    dryRun, changes, files, blockers, retained, packageManager: plan.packageManager,
+    ...(command === 'remove' ? { removed } : { updated: changes.filter(c => c.steps.length).map(c => c.feature) }),
+  }
 }
 
 function loader(param?: string) {

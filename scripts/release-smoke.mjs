@@ -110,6 +110,102 @@ function markdownStatus(report, installedVersion) {
   assert.equal(pkg.version, installedVersion)
 }
 
+// A genuine second tarball makes npm update the manifest, both lockfiles and
+// installed files together. Never edit a release archive or spoof a cache entry.
+const markdownName = '@kiemlabs/markdown'
+const previous = '0.0.0'
+function registerOldMarkdown() {
+  const dir = mkdtempSync(join(temp, 'old-markdown-'))
+  const pkg = { name: markdownName, version: previous, exports: { '.': './index.mjs', './package.json': './package.json' } }
+  mkdirSync(join(dir, 'package'))
+  writeFileSync(join(dir, 'package/package.json'), JSON.stringify(pkg))
+  writeFileSync(join(dir, 'package/index.mjs'), 'throw Error("Incompatible package executed")')
+  const archive = join(dir, 'fixture.tgz')
+  execFileSync('tar', ['-czf', archive, 'package'], { cwd: dir })
+  register(pkg, 'sha512-' + createHash('sha512').update(readFileSync(archive)).digest('base64'), archive)
+}
+
+async function packageLifecycle(root, bin, cli) {
+  const project = file => join(root, file)
+  const metadata = () => ['package.json', 'package-lock.json', 'kiem.config.json'].map(file => readFileSync(project(file)))
+  const manifest = () => json(project('package.json')).devDependencies
+  const locked = () => json(project('package-lock.json')).packages['node_modules/' + markdownName]
+  const config = () => json(project('kiem.config.json'))
+  const fails = code => error => error.code === 1 && JSON.parse(error.stdout).diagnostics[0].code === code
+  async function preview(command, feature) {
+    const before = projectDigest(root)
+    const plan = await cli(command, feature, '--dry-run')
+    assert.equal(plan.dryRun, true)
+    assert.deepEqual(plan.changes.map(change => change.feature), [feature])
+    assert.equal(projectDigest(root), before, command + ' preview wrote to the project')
+  }
+  async function inUse(feature) {
+    const before = projectDigest(root)
+    await assert.rejects(cli('remove', feature), fails('INTEGRATION_IN_USE'))
+    assert.equal(projectDigest(root), before, 'Refused removal changed the project')
+  }
+
+  markdownStatus(await cli('doctor'), version)
+  await preview('remove', 'markdown')
+  await inUse('markdown')
+  await npm(root, 'install', '--save-dev', '--save-exact', '--ignore-scripts', markdownName + '@' + previous)
+  assert.equal(locked().version, previous)
+  markdownStatus(await cli('list'), previous)
+  await assert.rejects(cli('doctor'), fails('INCOMPATIBLE_INTEGRATION'))
+  await preview('update', 'markdown')
+
+  // An empty offline cache cannot supply the replacement. Check rollback before
+  // retrying against the fixture registry with the normal, populated cache.
+  const before = metadata()
+  await assert.rejects(promisify(execFile)(process.execPath, [bin, 'update', 'markdown', '--json'], {
+    cwd: root, timeout: 50000,
+    env: { ...environment(), npm_config_cache: join(temp, 'empty-cache'), npm_config_offline: 'true' },
+  }), fails('INTEGRATION_INSTALL_FAILED'))
+  assert.deepEqual(metadata(), before)
+  await cli('update', 'markdown')
+  assert.equal(manifest()[markdownName], version)
+  assert.equal(locked().integrity, packages.get(markdownName).versions[version].dist.integrity)
+  markdownStatus(await cli('list'), version)
+  assert.equal((await cli('build')).routes.length, 2)
+  const aligned = projectDigest(root)
+  assert.deepEqual((await cli('update', 'markdown')).files, [])
+  assert.equal(projectDigest(root), aligned)
+
+  // Simulate an interrupted installation with a correct manifest pin.
+  rmSync(project('node_modules/' + markdownName), { recursive: true })
+  await cli('update', 'markdown')
+  markdownStatus(await cli('doctor'), version)
+  assert.equal(readFileSync(project('src/pages/hello.md'), 'utf8'), '# Hello Kiem')
+  rmSync(project('src/pages/hello.md'))
+  const page = project('src/pages/index.kiem')
+  const original = readFileSync(page)
+  writeFileSync(page, '<article data-markdown="post" />')
+  await inUse('markdown')
+  writeFileSync(page, original)
+  mkdirSync(project('src/styles'), { recursive: true })
+  const theme = project('src/styles/tailwind.css')
+  const css = '@theme { --color-keep: #246; }'
+  writeFileSync(theme, css)
+  await inUse('tailwind')
+  await preview('remove', 'markdown')
+  await cli('remove', 'markdown')
+  assert.deepEqual(manifest(), { kiem: dependency, '@kiemlabs/tailwind': version })
+  assert.equal(locked(), undefined)
+  const removed = (await cli('list')).providers.find(pkg => pkg.feature === 'markdown')
+  assert.ok(!removed.enabled && !removed.installed && !removed.declared)
+  assert.equal(config().experimental.motion, true)
+  const dependencies = metadata().slice(0, 2)
+  await cli('remove', 'motion')
+  assert.deepEqual(metadata().slice(0, 2), dependencies)
+  assert.ok(!config().experimental?.motion)
+  assert.equal(config().tailwind, true)
+  assert.equal(config().experimental.keep, 'unchanged')
+  assert.deepEqual(readFileSync(page), original)
+  assert.equal(readFileSync(theme, 'utf8'), css)
+  assert.equal((await cli('build')).routes.length, 1)
+  console.log('PASS package inspection, offline rollback, exact upgrade, repair, protected removals and rebuild')
+}
+
 // Exercise each adapter in an independent project. The installed CLI has no
 // access to sibling workspaces and the generated server runs without dev tools.
 async function adapter(root, name) {
@@ -247,6 +343,7 @@ try {
     } else assert.ok(!manifest.dependencies?.['@clack/prompts'])
     register(manifest, 'sha512-' + createHash('sha512').update(readFileSync(path)).digest('base64'), path)
   }
+  registerOldMarkdown()
   // With no terminal or explicit flags, creation must stay free of subprocess side effects.
   await npm(temp, 'create', 'kiem', 'minimal-site')
   for (const name of [framework, 'create-kiem']) assert.ok(downloaded.has(name), 'npm did not download ' + name)
@@ -324,7 +421,7 @@ try {
   // Rehearse a legacy project with flags and no dependencies yet.
   const cli = (...args) => promisify(execFile)(process.execPath, [minimalBin, ...args, '--json'],
     { cwd: minimal, env: environment(), timeout: 50000 }).then(result => JSON.parse(result.stdout))
-  const legacy = '{ "markdown": true, "tailwind": true, "experimental": { "motion": true } }'
+  const legacy = '{ "markdown": true, "tailwind": true, "experimental": { "motion": true, "keep": "unchanged" } }'
   writeFileSync(join(minimal, 'kiem.config.json'), legacy)
   const beforeInspection = projectDigest(minimal)
   markdownStatus(await cli('list'), null)
@@ -348,24 +445,7 @@ try {
   assert.equal((await cli('build')).routes.length, 2)
   assert.match(readFileSync(join(minimal, 'dist/client/_kiem/tailwind.css'), 'utf8'), /\.font-bold/)
   assert.match(readFileSync(join(minimal, 'dist/client/hello/index.html'), 'utf8'), /Hello Kiem/)
-  async function readOnlyPlan(command, installedVersion) {
-    const before = projectDigest(minimal)
-    markdownStatus(await cli('list'), installedVersion)
-    if (installedVersion === version) markdownStatus(await cli('doctor'), version)
-    const plan = await cli(command, 'markdown', '--dry-run')
-    assert.equal(plan.dryRun, true)
-    assert.deepEqual(plan.changes.map(change => change.feature), ['markdown'])
-    assert.equal(projectDigest(minimal), before)
-    await assert.rejects(cli(command, 'markdown'), error =>
-      error.code === 1 && JSON.parse(error.stdout).error.code === 'USAGE')
-    assert.equal(projectDigest(minimal), before)
-  }
-  await readOnlyPlan('remove', version)
-  const pkg = join(modules, '@kiemlabs/markdown/package.json')
-  writeFileSync(pkg, JSON.stringify({ ...json(pkg), version: '0.0.0' }))
-  await readOnlyPlan('update', '0.0.0')
-  await assert.rejects(cli('doctor'), error => JSON.parse(error.stdout).diagnostics[0].code === 'INCOMPATIBLE_INTEGRATION')
-  console.log('PASS upgrade, retry, CSS, Markdown, package inspection and read-only removal and update plans')
+  await packageLifecycle(minimal, minimalBin, cli)
   await dev()
   await npm(site, 'run', 'check')
   await npm(site, 'run', 'build')

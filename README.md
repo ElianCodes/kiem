@@ -239,8 +239,8 @@ The preview shows the matching versions. The second command installs missing pac
 | `kiem create my-site` | Choose a template and answer yes or no for each integration, Git and dependency installation |
 | `kiem create my-site --yes --template demo --add tailwind --install` | Set up a demo with Tailwind and dependencies without prompts |
 | `kiem list --json` | Inspect enabled features, declared packages, installed versions and active adapters |
-| `kiem update markdown --dry-run` | Preview version alignment with the installed framework |
-| `kiem remove markdown --dry-run` | Review settings and dependencies before removal |
+| `kiem update markdown` | Align a provider with the installed framework. Preview with `--dry-run` |
+| `kiem remove markdown` | Disable an unused feature and remove its pin. Check blockers with `--dry-run` |
 | `kiem add cloudflare tailwind` | Enable features in `kiem.config.json`. Also accepts `node`, `netlify`, `vercel`, `markdown` and `motion` |
 | `kiem add motion` | Enable experimental Motion for this project |
 | `kiem make page about` | Create a page without overwriting existing files |

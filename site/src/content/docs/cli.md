@@ -36,7 +36,24 @@ Run `kiem add tailwind motion --dry-run --json` to see which features Kiem suppl
 
 Use `kiem list` for a read-only inventory. The JSON report lists the enabled hosts in `activeAdapters` and every official feature in `providers`. Compare `enabled`, `declared`, `installed` and `compatible` independently. An installed plugin can be disabled. A package resolved from a parent workspace still needs a direct declaration. Compare `version` with `requiredVersion` when diagnosing a mismatch. The report never imports a package or runs a loader. `kiem doctor --json` includes the same inventory when a package is missing.
 
-Run `kiem update markdown --dry-run` to review alignment with the current Kiem version. Use `kiem remove markdown --dry-run` to see which settings and dependencies need review. Both commands require `--dry-run`. They preserve source files, themes and dependencies. Review shared uses before editing a manifest. Check routes with `kiem check` after any manual change.
+The `used` field reports evidence from the source tree. An uncertain Node loader export gives `null`. Kiem looks for Markdown pages, template attributes, custom Tailwind CSS and server exports without executing project code. Tailwind generates a stylesheet for every enabled page. Kiem cannot infer which utility classes your design depends on. Check pages visually when changing styles.
+
+### Update or remove a feature
+
+Run a preview first to review the package manager, files and blockers. Omit `--dry-run` to apply the changes.
+
+```shell Terminal
+kiem list --json
+kiem update markdown tailwind --dry-run
+kiem update markdown tailwind
+kiem remove markdown --dry-run --json
+```
+
+`kiem update` aligns the named providers with the version of Kiem running in the project. It can repair missing packages and replace older exact pins. It leaves Kiem itself and disabled flags alone. Resolve custom dependency ranges and workspace links with your package manager.
+
+`kiem remove markdown` will stop if a page still uses Markdown. Convert or move the page first and replace any `data-markdown` bindings. Check `blockers` in the preview for file and route details. A request route, API, action or unresolved loader export prevents removing the last server adapter. Migrate host-specific settings, redirects and custom themes before disabling their provider.
+
+Removal preserves source files and shared dependencies. Kiem removes a direct exact development pin only when it finds no shared use in project scripts or sources. Review other tools and dynamic imports yourself. Run `kiem check` and `kiem build` after switching features.
 
 When upgrading from a bundled release, keep your existing flags. Run `kiem add tailwind markdown cloudflare` if you use all three, or request only the features you need. Include `node` if you use the Node server. If the project belongs to a workspace, install the matching versions of the selected `@kiemlabs` packages using the workspace manager first. Kiem checks the installed name and version before loading a package. Development, checks and builds never install these packages.
 

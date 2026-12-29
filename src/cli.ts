@@ -3,11 +3,11 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { resolveFeature, inspectFeatures } from './feature-packages.js'
-import { add, make, readCloudflareBindings, readCloudflareDomain, readConfig, readSite } from './scaffold.js'
-import { files, isEndpointFile, isPageFile, requireMarkdown } from './route-files.js'
+import { add, manageFeatures, make, readCloudflareBindings, readCloudflareDomain, readConfig, readSite } from './scaffold.js'
+import { requireMarkdown } from './route-files.js'
 import { issue, suggest, type Diagnostic } from './diagnostic.js'
 import { diagnosticsFor, formatDiagnostics, report } from './reporter.js'
-import { inspectServer, quote, rootFlag, serverOutput, traceServer } from './server-requirements.js'
+import { quote, rootFlag, serverOutput, traceServer } from './server-requirements.js'
 import { match } from './route.js'
 import { describeMotion, motionCSS } from './motion.js'
 import { describeClient } from './describe-client.js'
@@ -30,8 +30,8 @@ const help = `Kiem ${pkg.version}   ·   Static HTML with opt-in interactivity
   kiem create [name]                 Start a new site. See kiem create --help for options
   kiem add <feature> [...]           Enable node, cloudflare, netlify, vercel, tailwind, markdown or experimental motion
   kiem list                          Show package versions, enabled features and adapters
-  kiem update <feature> --dry-run    Preview alignment with this version of Kiem
-  kiem remove <feature> --dry-run    Review the impact of disabling a feature
+  kiem update <feature> [...]        Align packages with this version of Kiem
+  kiem remove <feature> [...]        Disable unused features and remove their pins
   kiem make page|component|layout|loader|api|action <name>
                                      Create source files without overwriting existing ones
 
@@ -51,7 +51,7 @@ const help = `Kiem ${pkg.version}   ·   Static HTML with opt-in interactivity
   kiem lsp [--stdio]                 Start the editor language server on standard input/output
 
   --root <dir>   Choose a project directory
-  --dry-run      Preview create, make or add
+  --dry-run      Preview create, make, add, update or remove
   --json         Return one JSON document with diagnostics for non-server commands
   -h, --help     Show help. Try kiem help make or kiem check --help
   -v, --version  Print the installed version`
@@ -329,28 +329,28 @@ export async function main(args: string[], wizard?: CreateWizard): Promise<void>
       return
     }
 
-    if (command === 'list' || command === 'update' || command === 'remove' || command === 'doctor') {
-      if ((command === 'update' || command === 'remove') && !values['dry-run'])
-        throw new CliError('USAGE', 'Only previews are supported. Run kiem ' + command + ' with --dry-run.')
+    if (command === 'update' || command === 'remove') {
+      const { describePlan } = await import('./package-preview.js')
+      const plan = await manageFeatures(root, command, positionals, !!values['dry-run'])
+      return output(plan, describePlan(plan))
+    }
+    if (command === 'list' || command === 'doctor') {
       const config = readConfig(root, { inspectOnly: true })
-      inventory = inspectFeatures(root, config)
-      if (command !== 'doctor') {
-        const { describePackages, previewPackages } = await import('./package-preview.js')
-        if (command === 'list') return output(inventory, describePackages(inventory))
-        const preview = previewPackages(inventory, command, positionals)
-        return output(preview.fields, preview.text)
+      const { inspectUses } = await import('./feature-use.js')
+      const usage = await inspectUses(root, values.root)
+      const { pages, endpoints, serverRequirements } = usage
+      inventory = inspectFeatures(root, config, undefined, usage)
+      if (command === 'list') {
+        const { describePackages } = await import('./package-preview.js')
+        return output(inventory, describePackages(inventory))
       }
       for (const name of inventory.activeAdapters) resolveFeature(root, name)
       readSite(root)
       if (config.cloudflare) readCloudflareDomain(root)
       if (config.markdown) resolveFeature(root, 'markdown')
       if (config.tailwind) resolveFeature(root, 'tailwind')
-      const sources = [...files(join(root, 'src/pages'))]
-      const pages = sources.filter(isPageFile)
-      const endpoints = sources.filter(isEndpointFile)
       const markdown = pages.find(file => file.endsWith('.md'))
       if (markdown) requireMarkdown(config, 'src/pages/' + markdown)
-      const serverRequirements = await inspectServer(root, pages, endpoints, new Set(sources), values.root)
       // An unknown export might provide a Worker. Leave that decision to check.
       if (config.cloudflare && pages.length && !serverRequirements.length) readCloudflareBindings(root, false)
       const required = serverRequirements.find(item => item.reason !== 'unknown')

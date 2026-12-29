@@ -45,6 +45,8 @@ Each integration gets a fresh project created with `--add` and `--no-install`. T
 
 The plain project must contain none of the six optional packages. Enabling a feature with an absent package must fail during diagnosis, checking and building, preserving the previous output. A legacy project must be able to preview, install and re-add both Markdown and Tailwind without changing its flags.
 
+The [package lifecycle test](../scripts/release-smoke.mjs) exercises the [CLI upgrade path](../site/src/content/docs/cli.md#extend) for [migration guidance](https://github.com/Kiemlabs/kiem/issues/53) and [upgrade testing](https://github.com/Kiemlabs/kiem/issues/55). The temporary registry serves a synthetic older Markdown release. The rehearsal checks an offline failure, byte-for-byte metadata recovery, retry, repair after losing an installed module, removal blockers, and a final rebuild. The fixture never modifies an archive intended for publication.
+
 ## One-time setup
 
 Before the first automated release, check the following settings.

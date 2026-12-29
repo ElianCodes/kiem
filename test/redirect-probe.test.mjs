@@ -1,4 +1,6 @@
 import test from 'node:test'
+import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
 import { handoffs, migrationChecks, probe } from '../scripts/redirect-probe.mjs'
 
@@ -62,4 +64,17 @@ test('unsupported platforms and non-origin URLs make no requests', async () => {
     assert.ok(report.fix)
   }
   assert.equal(requests, 0)
+})
+
+test('unsupported host reports retain the tested revision in both formats', () => {
+  const script = fileURLToPath(new URL('../scripts/redirect-probe.mjs', import.meta.url))
+  const args = [script, '--target', 'files', '--origin', options.origin, '--revision', options.revision]
+  const run = (...extra) => {
+    const result = spawnSync(process.execPath, [...args, ...extra], { encoding: 'utf8' })
+    assert.equal(result.status, 1)
+    return result.stdout
+  }
+  const report = JSON.parse(run('--json'))
+  assert.equal(report.revision, options.revision)
+  assert.equal(run().trim(), ['files', 'unsupported', options.revision, 'No HTTP checks', handoffs.files].join(' '))
 })

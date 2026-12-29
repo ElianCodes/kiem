@@ -43,9 +43,20 @@ The installed CLI also builds the minimal project before and after `kiem add mot
 
 Each integration gets a fresh project created with `--add` and `--no-install`. The rehearsal checks each exact pin before installing it and compares the lockfile integrity with its local tarball. For Node and Workers it builds an endpoint, removes the installed dependencies and calls the generated handler. Netlify and Vercel checks inspect static output and redirect rules. These tests run locally. Record host deployments separately.
 
-The plain project must contain none of the six optional packages. Enabling a feature with an absent package must fail during diagnosis, checking and building, preserving the previous output. A legacy project must be able to preview, install and re-add both Markdown and Tailwind without changing its flags.
+The plain project must contain none of the six optional packages. Enabling a feature with an absent package must fail during diagnosis, checking, development and building, before the project loader runs. The previous output must remain intact. A legacy project must be able to preview, install and re-add both Markdown and Tailwind without changing its flags.
 
 The [package lifecycle test](../scripts/release-smoke.mjs) exercises the [CLI upgrade path](../site/src/content/docs/cli.md#extend) for [migration guidance](https://github.com/Kiemlabs/kiem/issues/53) and [upgrade testing](https://github.com/Kiemlabs/kiem/issues/55). The temporary registry serves a synthetic older Markdown release. The rehearsal checks an offline failure, byte-for-byte metadata recovery, retry, repair after losing an installed module, removal blockers, and a final rebuild. The fixture never modifies an archive intended for publication.
+
+To inspect what npm would publish, run this on the release branch after the rehearsal. Use the same npm version as the workflow. Check that the names and versions match the release list.
+
+```sh
+for archive in .kiem/artifacts/*.tgz; do
+  npm publish "$archive" --dry-run --ignore-scripts --offline --access public \
+    --registry=https://registry.npmjs.org/ --tag candidate || exit 1
+done
+```
+
+This command keeps every archive local. A successful dry run leaves registry permissions and trusted publishing untested.
 
 ## One-time setup
 
@@ -73,6 +84,6 @@ Time the setup close to publication. A [new trusted publisher](https://docs.npmj
 
 Inspect the `kiem-release` artifact for one npm archive per entry in the release list, the VSIX and `SHA512SUMS`. After a Marketplace update, verify [kiem-build.kiem](https://marketplace.visualstudio.com/items?itemName=kiem-build.kiem) in a clean VS Code profile.
 
-An accepted npm upload can take several minutes to appear in the registry. The workflow waits for the published versions and tags to resolve to the tested archives. It retries registry reads while waiting. Each upload runs at most once per attempt.
+An accepted npm upload can take several minutes to appear in the registry. The workflow waits for the published versions and tags to resolve to the tested archives. With eight packages and two installation tags, the job may have to wait for 24 writes to become visible. It retries reads for up to six minutes per version or tag, sharing ten minutes across the whole batch. Each upload runs at most once per attempt.
 
 If publication fails, check the registry and **re-run the failed jobs on the original Release run for the push to main**. This keeps the same commit and version. Matching npm uploads are skipped. Investigate conflicting package contents or tags before retrying. For an incomplete GitHub release, compare its assets with the tested checksums. If the published code needs a fix, ship a new version.

@@ -66,6 +66,8 @@ A concrete destination like `/author/sam/` can match a read-only request page su
 
 For mixed sites, replace the Node flag with `"cloudflare": true`. The Worker checks redirects before application handlers and falls back to the asset binding. The same rules are never emitted into a second asset redirect file. Projects with an API or action already use Worker-first dispatch. For request pages alone, adding redirects or a slash policy requires `"redirectsInWorker": true`. This opts into running the Worker even for static assets and can add billable invocations. Without that opt-in the build stops. Keep existing host rules if this cost is unsuitable.
 
+On a static-only fixture, Miniflare 5.20261217.1 returned **307** for automatic slash changes with both `always` and `never`. Kiem preview returned **301** for the same GET and HEAD requests. An explicit `/old` move returned the configured 301 and preserved duplicate query values in both. POST to that alias returned 301 in local Workers Static Assets and 405 in preview. These observations apply to local simulation. Verify the deployed host separately.
+
 ## Current limits
 
 - Select one adapter for redirect-enabled projects. Node requires the generated server even when every page is static. Uploading just its client files loses redirects. A project-wide `kiem check --static` reports `REDIRECT_SERVER` in that case. A scoped check tests only the selected page. Use `kiem why --server` to see who executes the redirect policy.
@@ -104,6 +106,21 @@ Local observations on 29 December 2026 with Node 24.24.0 and the versions above.
 | Vercel | The generated v3 output passed the route schema, normalization and 104 local pathname checks. |
 
 The [static host probe](../scripts/static-host-probe.mjs) also checks generated rules and destination files. Vercel limits each source expression to 4,096 characters after escaping.
+
+### Compare packed adapters locally
+
+From the repository root with dependencies installed, pack the candidate and install Miniflare separately. The [adapter probe](../scripts/adapter-probe.mjs) installs the local framework and four adapter archives with `--omit=dev`. npm may fetch their dependencies. All HTTP tests run on loopback.
+
+```sh
+npm run release:pack
+TOOLS=$(mktemp -d)
+npm install --prefix "$TOOLS" --no-audit --no-fund miniflare@5.20261217.1
+node scripts/adapter-probe.mjs .kiem/artifacts "$TOOLS"
+```
+
+On 29 December 2026 the `0.0.1-alpha.9` candidates passed 45 requests each on Node 24.24.0, workerd 1.20261217.1 with Worker-first dispatch, and both Kiem previews. GET, HEAD and POST covered static files, request pages, actions, APIs, query redirects, malformed paths, a custom 404 and sanitized 500 responses. Node served a standalone copy of `dist`, respected `KIEM_ORIGIN` despite conflicting forwarding headers and drained an active request on SIGTERM.
+
+The same project rejected conflicting adapters, unsupported actions and a reserved binding without replacing the last manifest. After removing the request code, successive builds selected Cloudflare, Netlify, Vercel, Node, Netlify and finally no adapter. The probe checks the expected artifacts at each step and verifies the plain build restores `client/guide/index.html`.
 
 ### Hosted results · 29 December 2026
 

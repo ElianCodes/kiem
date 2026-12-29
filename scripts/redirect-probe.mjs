@@ -126,7 +126,7 @@ async function main() {
   }
   const report = await probe(values)
   if (values.json) console.log(JSON.stringify(report, null, 2))
-  else if (report.fix) console.log(report.target, report.executor, report.evidence, report.fix)
+  else if (report.fix) console.log(report.target, report.executor, report.revision, report.evidence, report.fix)
   else {
     console.log(report.target + ' · ' + report.executor + ' · ' + report.revision + ' · ' + report.evidence)
     for (const f of report.failures)

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.0.1-alpha.7
+
+- Make scroll fade-up visible on short timeline entries and prints (#142) ([9ced85ec](https://github.com/Kiemlabs/kiem/commit/9ced85ec42586bcc97b87f65e1f2826b30d3412d))
+- Keep Motion navigation and the one-line example readable on narrow screens (#141) ([2ea341e0](https://github.com/Kiemlabs/kiem/commit/2ea341e09bc2fd134b7174aff0aafbeeae080063))
+- Try Motion on kiem.build, explore 19 editable presets and prepare VS Code 0.0.5 (#140) ([3b4a044e](https://github.com/Kiemlabs/kiem/commit/3b4a044e70c39c984e35650dc08af02cf9b57848))
+- Default Docs MCP to the published Kiem alpha.6 snapshot (#105) ([9dc9e681](https://github.com/Kiemlabs/kiem/commit/9dc9e68168d89e320761307cfb4c8ae6bf9437fe))
+- Add experimental Motion, opt-in playground settings and ten scroll studies (#138) ([ef784ea4](https://github.com/Kiemlabs/kiem/commit/ef784ea4683439f3b304ecba025ce4f684d6076b))
+
 ## 0.0.1-alpha.6
 
 - Ship configurable generator metadata, social cards and public discovery (#104) ([b8226070](https://github.com/Kiemlabs/kiem/commit/b82260705617f9e19d07da4fad59654c06503745))

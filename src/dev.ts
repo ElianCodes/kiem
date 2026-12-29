@@ -109,7 +109,8 @@ export async function createDevServer(
               const config = readConfig(root)
               // Avoid loading every page for Vite's modules and unrelated public assets.
               const alias = config.redirects?.some(rule =>
-                (decodeURIComponent(rule.from).replace(/\/$/, '') || '/') === path)
+                (decodeURIComponent(rule.from).replace(/\/$/, '') || '/') === path ||
+                (config.netlify && decodeURIComponent(rule.to).replace(/\/$/, '') === path))
               const page = config.trailingSlash && /^\/[\p{L}\p{N}_/-]*$/u.test(path)
               if (alias || page) {
                 discovered = await discover(root, file => vite.ssrLoadModule(file))

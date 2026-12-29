@@ -19,7 +19,7 @@ const extras = [
 
 export const targets = {
   node: 'Node server', cloudflare: 'Cloudflare static assets',
-  netlify: 'Netlify _redirects and reviewed TOML', vercel: 'Vercel Build Output API v3',
+  netlify: 'Netlify _redirects', vercel: 'Vercel Build Output API v3',
 }
 
 // These hosts need independent HTTP configuration. A 404 page or a
@@ -46,17 +46,10 @@ export async function buildFixture(root, target) {
   write('src/pages/404.kiem', '<h1>Missing fixture page</h1>')
   write('public/blog.xml', '<feed/>')
   write('public/icons/mark.bin', Buffer.from([0, 255, 13, 10]))
-  const netlify = target === 'netlify'
-  if (netlify) {
-    // Whitespace cannot be emitted safely in _redirects. This explicit,
-    // disposable native config is part of the fixture, never an adapter write.
-    const rules = pages.map(({ from, to }) =>
-      '[[redirects]]\nfrom = "' + decodeURIComponent(from) + '"\nto = "' + to + '"\nstatus = 301\n')
-    write('netlify.toml', '[build]\npublish = "dist/client"\n\n' + rules.join('\n'))
-  }
+  if (target === 'netlify') write('netlify.toml', '[build]\npublish = "dist/client"\n')
   write('kiem.config.json', JSON.stringify({
     [target]: true, ...(target === 'cloudflare' && { trailingSlash: 'never' }),
-    redirects: [...(netlify ? [] : pages), feed, ...(target === 'cloudflare' ? [] : extras)],
+    redirects: [...pages, feed, ...(target === 'cloudflare' ? [] : extras)],
   }, null, 2) + '\n')
   const { buildSite } = await import('../lib/build.js')
   await buildSite(root)

@@ -299,14 +299,14 @@ async function prepare(root: string, { links, seo, warnings }: AnalysisOptions =
           ...(selected && { clientFeatures: selected }),
           clientSources: selected ? [...trace.keys()] : [],
           clientPaths: selected ? [...trace.values()] : [],
-          ...resources(html, errorStatus ? target : pageURL(path, config.trailingSlash), assets, doc),
+          ...resources(html, errorStatus ? target : pageURL(path, config.trailingSlash, redirects), assets, doc),
         })
       }
     }
     if (site) {
       // Only include concrete, successful static routes. Preserve explicit public files.
       const urls = reports.filter((r) => r.mode === 'static' && !r.errorStatus).map(({ path }) => {
-        const url = new URL(pageURL(path, config.trailingSlash), site)
+        const url = new URL(pageURL(path, config.trailingSlash, redirects), site)
         return '  <url><loc>' + url.href + '</loc></url>'
       })
       if (!assets.has('/sitemap.xml') && urls.length)
@@ -318,7 +318,7 @@ async function prepare(root: string, { links, seo, warnings }: AnalysisOptions =
       if (!assets.has('/robots.txt') && assets.has('/sitemap.xml'))
         assets.set('/robots.txt', Buffer.from(`User-agent: *\nAllow: /\nSitemap: ${site}/sitemap.xml\n`))
     }
-    if (links) traceLinks(reports, assets, site, config)
+    if (links) traceLinks(reports, assets, site, config, redirects)
     return { reports, assets, requests, config, redirects, site }
   } catch (error) {
     fixLoaderStack(error, vite)

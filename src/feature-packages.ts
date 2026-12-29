@@ -1,0 +1,132 @@
+import { existsSync, lstatSync, readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { issue } from './diagnostic.js'
+
+// These names are owned by the CLI. Never take a package specifier from a
+// config file or try a registry lookup for an unrecognized feature.
+const official = {
+  tailwind: 'integration',
+  markdown: 'integration',
+  node: 'adapter',
+  cloudflare: 'adapter',
+  motion: 'experiment',
+} as const
+export const featuresList = Object.keys(official)
+type Feature = keyof typeof official
+export type Extracted = readonly Exclude<Feature, 'motion'>[]
+// Move a name here only once its matching package is available to consumers.
+const extracted: Extracted = []
+
+export const lockfiles = {
+  npm: ['package-lock.json', 'npm-shrinkwrap.json'],
+  pnpm: ['pnpm-lock.yaml'],
+  yarn: ['yarn.lock'],
+  bun: ['bun.lock', 'bun.lockb'],
+  deno: ['deno.lock'],
+}
+
+export type Manager = keyof typeof lockfiles
+
+export function defaultManager() {
+  if (process.versions.deno) return 'deno'
+  if (process.versions.bun) return 'bun'
+  const agent = process.env.npm_config_user_agent?.split('/')[0]
+  return agent === 'pnpm' || agent === 'yarn' || agent === 'bun' ? agent : 'npm'
+}
+
+export function projectManifest(root: string) {
+  const path = join(root, 'package.json')
+  const stat = lstatSync(path, { throwIfNoEntry: false })
+  if (!stat) return {}
+  if (stat.isFile()) {
+    try {
+      const pkg = JSON.parse(readFileSync(path, 'utf8'))
+      const record = (value: unknown) => value && typeof value === 'object' && !Array.isArray(value)
+      if (record(pkg) && ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies']
+        .every(field => pkg[field] === undefined || record(pkg[field]))) return pkg
+    } catch { /* Parser messages can contain manifest values. */ }
+  }
+  throw issue('INVALID_PROJECT_MANIFEST', 'scaffold', 'Expected a readable JSON object in a regular file.', {
+    file: 'package.json', hint: 'Check the project manifest before adding a package.',
+  })
+}
+
+function projectManager(root: string) {
+  const { packageManager } = projectManifest(root)
+  const managers = Object.entries(lockfiles).filter(([, files]) =>
+    files.some(file => existsSync(join(root, file)))).map(([name]) => name)
+  if (packageManager !== undefined) {
+    const name = typeof packageManager === 'string' && packageManager.split('@')[0]
+    if (!name || !Object.hasOwn(lockfiles, name))
+      throw issue('UNKNOWN_PACKAGE_MANAGER', 'scaffold', 'Unsupported package manager.', {
+        file: 'package.json', hint: 'Set packageManager to npm, pnpm, yarn, bun or deno with its version.',
+      })
+    managers.push(name)
+  }
+  if (new Set(managers).size > 1)
+    throw issue('CONFLICTING_PACKAGE_MANAGERS', 'scaffold', 'Multiple package managers identified.', {
+      file: 'package.json', hint: 'Make the packageManager field and project lockfiles agree before installing.',
+    })
+  return (managers[0] ?? defaultManager()) as Manager
+}
+
+function provider(feature: string, registry: Extracted) {
+  if (!Object.hasOwn(official, feature)) throw issue('UNKNOWN_FEATURE', 'scaffold', 'Unknown Kiem feature.')
+  const name = feature as Feature
+  const kind = official[name]
+  if (name === 'motion' || !registry.includes(name)) return { feature, kind, source: 'bundled' as const }
+  // Match the CLI that is running, including when installed via the starter's kiem alias.
+  const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+  return { feature, kind, source: 'package' as const, name: '@kiemlabs/' + name, version: version as string }
+}
+
+export function featurePlan(root: string, features: string[], enabled: Record<string, unknown> = {},
+  registry: Extracted = extracted) {
+  const providers = [...new Set(features)].map(feature => provider(feature, registry))
+  const needsPackages = providers.some(p => p.source === 'package')
+  // Bundled projects may intentionally target Node and Workers in one build.
+  const adapters = ['node', 'cloudflare'].filter(name => enabled[name] === true || features.includes(name))
+  if (adapters.length > 1 && registry.some(name => adapters.includes(name)))
+    throw issue('CONFLICTING_ADAPTERS', 'config', 'Choose one deployment adapter.', {
+      file: 'kiem.config.json', hint: 'Select either node or cloudflare before adding a packaged adapter.',
+    })
+  return { providers, ...(needsPackages && { packageManager: projectManager(root) }) }
+}
+
+export function featureDependencies(plan: ReturnType<typeof featurePlan>) {
+  return Object.fromEntries(plan.providers.filter(p => p.source === 'package').map(p => [p.name, p.version]))
+}
+
+// Resolve the manifest and executable independently from the consuming project.
+// Resolution never imports an integration or runs an installer.
+export function resolveFeature(root: string, feature: string, registry: Extracted = extracted) {
+  const pkg = provider(feature, registry)
+  if (pkg.source === 'bundled') return
+  const { name, version } = pkg
+  const manifest = projectManifest(root)
+  const where = {
+    file: 'kiem.config.json',
+    hint: `Install ${name}@${version} as a project dependency, then run "kiem add ${feature}".`,
+  }
+  const missing = () => issue('MISSING_INTEGRATION', 'config', `"${feature}" requires ${name}@${version}.`, where)
+  if (!manifest.dependencies?.[name] && !manifest.devDependencies?.[name]) throw missing()
+  const project = createRequire(resolve(root, 'package.json'))
+  let path, entry
+  try {
+    path = project.resolve(name + '/package.json')
+    entry = project.resolve(name)
+  } catch {
+    throw missing()
+  }
+  let installed
+  try {
+    installed = JSON.parse(readFileSync(path, 'utf8'))
+  } catch { /* Invalid metadata must never be treated as compatible. */ }
+  const local = relative(dirname(path), entry)
+  if (installed?.name !== name || installed?.version !== version ||
+      isAbsolute(local) || local === '..' || local.startsWith('..' + sep))
+    throw issue('INCOMPATIBLE_INTEGRATION', 'config', `Expected ${name}@${version} for this Kiem version.`, where)
+  return pathToFileURL(entry).href
+}

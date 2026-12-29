@@ -1,9 +1,63 @@
 <DocsShell data-bind-meta="meta">
+  <template slot="head">
+    <link rel="stylesheet" href="/gallery.css">
+  </template>
   <header class="doc-intro">
     <p class="eyebrow">Kiem / Examples</p>
-    <h1>Try the <em>components.</em></h1>
-    <p>These are working Kiem components. Each source panel reads the file that built the example.</p>
+    <h1>Find a <em>starting point.</em></h1>
+    <p>Make a complete site your own, study one feature or try a component here. Every project includes its source.</p>
   </header>
+  <nav class="gallery-jump" aria-label="On this page">
+    <a href="#examples-starters">Starters <span>{{ counts.starters }}</span></a>
+    <a href="#examples-demos">Feature demos <span>{{ counts.demos }}</span></a>
+    <a href="#examples-integrations">Integrations <span>{{ counts.integrations }}</span></a>
+    <a href="#examples-components">Live components ↓</a>
+  </nav>
+
+  <section class="gallery" id="examples-starters" aria-labelledby="gallery-sites">
+    <h2 id="gallery-sites">Starter sites</h2>
+    <p>Create a repository from a GitHub template or clone the original. To run it locally, use Node.js 22.18 or newer and npm.</p>
+    <p class="gallery-note">Run locally shows direct JavaScript and linked CSS on the homepage, in uncompressed bytes from a Kiem 0.0.1-alpha.8 build.</p>
+    <div class="gallery-grid">
+      <article data-each="site of starters" data-bind-id="site.id">
+        <img data-bind-src="site.cover" alt="" width="360" height="180" loading="lazy">
+        <p class="eyebrow">{{ site.kind }} / {{ site.runtime }}</p>
+        <h3>{{ site.title }}</h3>
+        <p>{{ site.description }}</p>
+        <div class="gallery-links">
+          <a data-bind-href="site.template" data-bind-aria-label="site.useLabel">Use template <span aria-hidden="true">↗</span></a>
+          <a data-bind-href="site.source" data-bind-aria-label="site.sourceLabel">Source</a>
+        </div>
+        <details>
+          <summary data-bind-aria-label="site.runLabel">Run locally</summary>
+          <p class="gallery-cost">{{ site.size }}</p>
+          <pre><code>{{ site.command }}</code></pre>
+        </details>
+      </article>
+    </div>
+  </section>
+
+  <section class="gallery" data-each="group of projectGroups" data-bind-id="group.id" data-bind-aria-labelledby="group.heading">
+    <h2 data-bind-id="group.heading">{{ group.title }}</h2>
+    <p>{{ group.description }}</p>
+    <ul class="gallery-list">
+      <li data-each="item of group.items" data-bind-id="item.id">
+        <h3><a data-bind-href="item.source">{{ item.title }} <span aria-hidden="true">↗</span></a></h3>
+        <p>{{ item.description }} <a data-if="item.editor" data-bind-href="item.editor" data-bind-aria-label="item.editLabel">Edit an excerpt ↗</a></p>
+        <details>
+          <summary data-bind-aria-label="item.runLabel">Run locally</summary>
+          <p class="gallery-cost">{{ item.size }}</p>
+          <pre><code>{{ item.command }}</code></pre>
+        </details>
+      </li>
+    </ul>
+  </section>
+
+  <section class="gallery" id="examples-components" aria-labelledby="gallery-components">
+    <h2 id="gallery-components">Live components</h2>
+    <p>Try the controls here. Each source panel reads the file that built the example.</p>
+    <p>To change the code, try a related playground example for <a href="https://play.kiem.build/">local state</a> or <a href="https://play.kiem.build/#motion">scroll-driven Motion</a>.</p>
+  </section>
   <section class="recipe" id="schedule">
     <div>
       <h2>01 / A meetup schedule</h2>

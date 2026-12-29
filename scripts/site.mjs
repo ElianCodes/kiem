@@ -1,3 +1,4 @@
+import { galleryLinks } from './docs/gallery.mjs'
 import { motionCatalog } from './docs/motion.mjs'
 import { formSnippets } from './docs/snippets.mjs'
 // The starter owns the tutorial. Share only the listed files, never a
@@ -48,3 +49,4 @@ for (const name of ['dawn', 'marsh', 'dusk']) {
   sync('public/motion/' + name + '.svg', readFileSync(new URL('../examples/scroll-studies/public/' + path, import.meta.url), 'utf8'))
 }
 sync('src/shared/motion.json', JSON.stringify(motionCatalog()) + '\n')
+sync('src/shared/play-gallery.json', JSON.stringify(galleryLinks()) + '\n')

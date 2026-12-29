@@ -1,3 +1,4 @@
+import { starters, projectGroups, counts } from '../shared/gallery'
 import { meta } from '../shared/reference'
 import pass from '../components/GuestPass.kiem?raw'
 import schedule from '../components/Timetable.kiem?raw'
@@ -9,7 +10,8 @@ export function load() {
     { at: '19:15', title: 'State for a single button', abstract: 'Add a counter, then use kiem why to see exactly what ships.' },
   ]
   return {
-    meta: meta('Working examples', 'Try an interactive workshop pass, a static schedule and a component with named slots. Read the source of each example.', '/examples/'),
+    meta: meta('Starters and examples', 'Browse complete Kiem sites, try working components, and run examples for forms, Motion, multilingual routes and deployment.', '/examples/'),
+    starters, projectGroups, counts,
     talks, pass, schedule, notice,
     loader: 'export function load() {\n  return { talks: ' + JSON.stringify(talks, null, 2).replaceAll('\n', '\n  ') + ' }\n}',
     list: '<Timetable data-bind-talks="talks" />',

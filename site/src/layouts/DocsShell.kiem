@@ -18,7 +18,7 @@
     <slot name="head" />
   </head>
   <body>
-    <SiteHeader data-bind-home="props.meta.home" data-bind-guide="props.meta.guide" data-bind-docs="props.meta.docs" data-bind-examples="props.meta.examples" />
+    <SiteHeader data-bind-motion="props.meta.motion" data-bind-home="props.meta.home" data-bind-guide="props.meta.guide" data-bind-docs="props.meta.docs" data-bind-examples="props.meta.examples" />
     <main id="main" class="frame library">
       <slot />
     </main>

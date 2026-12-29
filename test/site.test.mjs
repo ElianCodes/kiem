@@ -8,6 +8,9 @@ import { JSDOM } from 'jsdom'
 import { buildSite } from '../lib/build.js'
 import { createApp } from '../lib/http.js'
 import { add, create } from '../lib/scaffold.js'
+import { decodeShare } from '../apps/playground/browser/share.js'
+import { motionExamples } from '../scripts/docs/motion-examples.mjs'
+import { motionCatalog } from '../scripts/docs/motion.mjs'
 import { renderPreview } from '../scripts/preview.mjs'
 import { queries, paraphrases } from './fixtures/docs-search.mjs'
 
@@ -82,6 +85,34 @@ test('kiem.build uses the local Kiem compiler, route budgets and Cloudflare adap
     }
     pages.set(path, doc)
   }
+  const catalog = motionCatalog()
+  const motion = pages.get('/motion/')
+  const proof = routes.find(r => r.path === '/motion')
+  assert.equal(proof.jsBytes, 0)
+  assert.equal(motion.scripts.length, 0)
+  assert.equal(motion.querySelectorAll('figure[data-scroll="fade-up"]').length, 3)
+  assert.equal(proof.motion.presets.included, 1)
+  assert.equal(read('client' + proof.motion.source), catalog.fade.css)
+  assert.equal(motion.querySelector('.motion-output pre code').textContent, catalog.fade.css)
+  assert.equal(motion.querySelector('.motion-links .action').href, catalog.fade.editor)
+  assert.equal(motion.querySelectorAll('.preset').length, Object.keys(motionExamples).length)
+  for (const row of catalog.rows) {
+    const example = motion.getElementById(row.id)
+    assert.ok(pages.get('/docs/styling/').querySelector('a[href="/motion/#' + row.id + '"]'))
+    const link = example.querySelector('a')
+    assert.equal(link.href, row.editor)
+    const draft = decodeShare(link.hash)
+    assert.deepEqual(draft, { ...motionExamples[row.id.replace('-', ':')], motion: true })
+    const [source, generated] = example.querySelectorAll('pre code')
+    assert.equal(source.textContent, draft.template)
+    assert.equal(generated.textContent, row.css)
+    assert.equal(example.querySelector('.preset-cost').firstChild.textContent.trim(), Buffer.byteLength(row.css).toLocaleString('en') + ' B')
+  }
+  const motionLinks = new Set([
+    'https://play.kiem.build/#motion', 'https://play.kiem.build/#stack',
+    'https://www.elian.codes/demos/kiem-scroll/', 'https://scroll-driven-animations.style/',
+    ...catalog.rows.map(row => row.editor),
+  ])
   const external = [
     'https://play.kiem.build/',
     'https://github.com/Kiemlabs/kiem',
@@ -103,7 +134,7 @@ test('kiem.build uses the local Kiem compiler, route budgets and Cloudflare adap
     assert.equal(doc.querySelector('nav.primary a[href="https://play.kiem.build/"]').textContent, 'Playground')
     assert.equal(doc.querySelector('script[src*="play.js"],#playground'), null)
     for (const link of doc.links) {
-      if (link === imageExample || external.includes(link.href) || (collection.contains(link) && sources.includes(link.href))) continue
+      if (motionLinks.has(link.href) || link === imageExample || external.includes(link.href) || (collection.contains(link) && sources.includes(link.href))) continue
       const target = pages.get(link.pathname)
       assert.ok(target, link.href)
       if (link.hash) assert.ok(target.getElementById(link.hash.slice(1)), link.href)
@@ -213,7 +244,7 @@ test('kiem.build uses the local Kiem compiler, route budgets and Cloudflare adap
   assert.equal(pass.querySelector('output').textContent, '5')
   pass.querySelector('input[type=checkbox]').click()
   assert.ok(pass.querySelector('small').hidden)
-  for (const [hash, id] of [['#docs', 'docs'], ['#docs-state-model', 'docs-state'], ['#pass', 'examples']]) {
+  for (const [hash, id] of [['#docs', 'docs'], ['#docs-state-model', 'docs-state'], ['#pass', 'examples'], ['#scroll-fold', 'motion']]) {
     window.location.hash = hash
     const visible = [...doc.querySelectorAll('main > div')].filter((el) => window.getComputedStyle(el).display !== 'none')
     assert.deepEqual(visible.map((page) => page.id), [id])
@@ -222,7 +253,9 @@ test('kiem.build uses the local Kiem compiler, route budgets and Cloudflare adap
   assert.ok(doc.querySelector('#guide #why'))
   assert.equal(doc.querySelector('#docs-deployment-cloudflare blockquote code').textContent, 'wrangler dev --config dist/wrangler.jsonc')
   assert.ok(doc.querySelector('a[href="#why"]'))
-  assert.equal(doc.querySelector('script[src], link[rel="stylesheet"], a[href^="/"]'), null)
+  assert.equal(doc.querySelector('script[src], link[rel="stylesheet"]:not([href^="data:text/css;base64,"]), a[href^="/"]'), null)
+  const sheet = doc.querySelector('link[rel="stylesheet"]').href
+  assert.equal(Buffer.from(sheet.split(',')[1], 'base64').toString(), catalog.fade.css)
   for (const file of ['play.js', 'play.css', 'play/index.html', 'preview.html', 'wrangler.jsonc', 'kiem-manifest.json', 'src/pages/guide.page.ts']) {
     assert.equal((await app(new Request('https://kiem.build/' + file))).status, 404)
   }

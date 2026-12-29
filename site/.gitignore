@@ -8,6 +8,8 @@
 /src/shared/article.ts
 /src/content/guide.md
 /src/shared/signup.ts
+/src/shared/motion.json
+/public/motion/*.svg
 /public/style.css
 /public/kiem.svg
 /public/mark.svg

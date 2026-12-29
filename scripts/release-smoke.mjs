@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { execFile, execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { once } from 'node:events'
-import { existsSync, lstatSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, lstatSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { homedir, tmpdir } from 'node:os'
 import { delimiter, dirname, join, resolve } from 'node:path'
@@ -80,6 +80,41 @@ async function npm(cwd, ...args) {
   process.stdout.write(stdout)
 }
 
+// Run the installed CLI against the bare starter to isolate Motion from the
+// counter runtime and Tailwind stylesheet in the demo project.
+function motion(root, bin) {
+  const run = (...args) => JSON.parse(execFileSync(process.execPath, [bin, ...args, '--json'], {
+    cwd: root, env: environment(), encoding: 'utf8', timeout: 20000,
+  }))
+  const client = join(root, 'dist/client')
+  const build = count => {
+    const cards = ['A', 'B'].map((name, i) => `<figure${i < count ? ' data-scroll="fade-up"' : ''}>${name}</figure>`)
+    writeFileSync(join(root, 'src/pages/index.kiem'), cards.join('\n'))
+    const [page] = run('build').routes
+    const html = readFileSync(join(client, 'index.html'), 'utf8')
+    assert.equal(page.jsBytes, 0)
+    assert.doesNotMatch(html, /<script\b/i)
+    assert.equal(html.match(/data-scroll="fade-up"/g)?.length ?? 0, count)
+    return page
+  }
+  assert.deepEqual(build(2).stylesheets, [])
+  run('add', 'motion')
+  assert.equal(json(join(root, 'kiem.config.json')).experimental.motion, true)
+  const two = build(2)
+  const sheet = join(client, two.motion.source)
+  const css = readFileSync(sheet, 'utf8')
+  assert.deepEqual(two.stylesheets, [{ source: two.motion.source, bytes: Buffer.byteLength(css) }])
+  assert.equal(two.motion.presets.included, 1)
+  assert.equal(css.match(/@keyframes/g)?.length, 1)
+  assert.match(css, /@keyframes kiem-scroll-fade-up/)
+  assert.equal(run('why', '/', '--motion', '--source').routes[0].motion.css, css)
+  assert.deepEqual(build(1).stylesheets, two.stylesheets)
+  assert.equal(readFileSync(sheet, 'utf8'), css)
+  assert.deepEqual(build(0).stylesheets, [])
+  assert.ok(!existsSync(sheet), 'Unused Motion CSS survived the rebuild')
+  console.log('PASS Motion opt-in, two uses share one stylesheet, last removal drops it · 0 B JS')
+}
+
 async function dev() {
   console.log('$ npm run dev -- --port 0')
   // npm starts a shell and Vite. Give this test its own process group so a
@@ -153,10 +188,12 @@ try {
   for (const path of ['.git', 'node_modules', 'package-lock.json', 'kiem.config.json', 'src/components', 'src/pages/guide.kiem'])
     assert.ok(!existsSync(join(minimal, path)), 'Unexpected path in minimal template: ' + path)
 
-  await npm(temp, 'create', 'kiem@' + channel, 'my-site', '--', '--template', 'demo', '--add', 'tailwind', '--git', '--install')
+  await npm(temp, 'create', 'kiem@' + channel, 'my-site', '--', '--template', 'demo', '--add', 'tailwind,motion', '--git', '--install')
   assert.equal(json(join(site, 'package.json')).devDependencies.kiem, dependency)
   assert.ok(existsSync(join(site, '.git/HEAD')))
-  assert.equal(json(join(site, 'kiem.config.json')).tailwind, true)
+  const config = json(join(site, 'kiem.config.json'))
+  assert.equal(config.tailwind, true)
+  assert.equal(config.experimental.motion, true)
   const installed = join(site, 'node_modules/kiem')
   assert.ok(lstatSync(installed).isDirectory(), 'Expected an installed package, not a checkout link')
   assert.equal(json(join(installed, 'package.json')).version, version)
@@ -178,6 +215,7 @@ try {
   const entry = installedPackages['node_modules/kiem']
   assert.equal(entry.resolved, packages.get(framework).versions[version].dist.tarball)
   assert.equal(entry.integrity, packages.get(framework).versions[version].dist.integrity)
+  motion(minimal, bin)
   await dev()
   await npm(site, 'run', 'check')
   await npm(site, 'run', 'build')
@@ -185,6 +223,7 @@ try {
   const html = readFileSync(join(client, 'index.html'), 'utf8')
   assert.ok(html.includes(`<meta name="generator" content="Kiem v${version}">`))
   assert.match(html, /data-on-click="count\+\+"/)
+  assert.doesNotMatch(html, /\/_kiem\/motion-/)
   const script = html.match(/src="(\/_kiem\/client-[\w-]+\.js)"/)?.[1]
   assert.ok(script && readFileSync(join(client, script)).length, 'Missing counter runtime')
   for (const href of ['https://kiem.build/guide/', 'https://kiem.build/docs/cli/', '/_kiem/tailwind.css'])

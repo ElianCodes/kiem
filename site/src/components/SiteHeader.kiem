@@ -7,6 +7,7 @@
     <a data-bind-aria-current="props.guide" href="/guide/">Guide</a>
     <a data-bind-aria-current="props.docs" href="/docs/">Docs</a>
     <a data-bind-aria-current="props.examples" href="/examples/">Examples</a>
+    <a data-bind-aria-current="props.motion" href="/motion/">Motion</a>
     <a href="https://play.kiem.build/">Playground</a>
   </nav>
   <a class="repo-link" href="https://github.com/Kiemlabs/kiem">GitHub <span aria-hidden="true">↗</span></a>

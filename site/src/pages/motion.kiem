@@ -1,0 +1,102 @@
+<DocsShell data-bind-meta="meta">
+  <template slot="head">
+    <link rel="stylesheet" href="/motion.css">
+  </template>
+  <div class="motion">
+    <section class="motion-hero" aria-labelledby="motion-title">
+      <div class="motion-intro">
+        <p class="eyebrow">Kiem Motion <span>Experimental</span></p>
+        <h1 id="motion-title">Scroll down.<br><em>Now back up.</em></h1>
+        <p>Scroll through the prints. Each one fades in as it enters the frame. Stop halfway and the animation stops with you.</p>
+        <pre tabindex="0" aria-label="Add one attribute to a figure"><code data-syntax="kiem">&lt;figure data-scroll="fade-up"&gt;…&lt;/figure&gt;</code></pre>
+        <div class="motion-links">
+          <a class="action" data-bind-href="fade.editor">Try in Playground <span aria-hidden="true">↗</span></a>
+          <a href="#presets">All {{ count }} presets <span aria-hidden="true">↓</span></a>
+        </div>
+      </div>
+
+      <div class="print-viewer">
+        <label class="print-switch">
+          <input type="checkbox" role="switch" checked aria-controls="print-series">
+          <span>Motion</span>
+        </label>
+        <p class="viewer-label">Scroll here <span aria-hidden="true">↓</span></p>
+        <div id="print-series" role="region" aria-label="Scroll through three landscape prints" tabindex="0">
+          <figure data-each="print of prints" data-scroll="fade-up">
+            <img data-bind-src="print.src" data-bind-alt="print.alt" width="960" height="720">
+            <figcaption>
+              <span>{{ print.number }}</span><strong>{{ print.title }}</strong>
+              <span>{{ print.time }}</span>
+            </figcaption>
+          </figure>
+        </div>
+        <p class="still-mode">Reduced motion is on. The prints stay still.</p>
+        <p class="no-timeline">Your browser shows the full prints without the scroll effect.</p>
+      </div>
+    </section>
+
+    <section class="motion-proof" aria-labelledby="proof-title">
+      <div>
+        <p class="eyebrow">Under the hood</p>
+        <h2 id="proof-title">Three prints. One rule.</h2>
+        <p>Kiem generates the CSS for <code>fade-up</code> once. Add a fourth print and the stylesheet stays the same size. Remove the last use and the stylesheet disappears.</p>
+        <p>The switch turns off the animation on these prints. In the playground, use <strong>Settings → Motion</strong> to recompile the example without Motion CSS.</p>
+      </div>
+      <div class="motion-output">
+        <dl>
+          <div><dt>Motion CSS</dt><dd>{{ fade.size }}</dd></div>
+          <div><dt>Presets</dt><dd>1 / {{ count }}</dd></div>
+          <div><dt>Added JS</dt><dd>0 B</dd></div>
+        </dl>
+        <details>
+          <summary>View generated CSS</summary>
+          <pre tabindex="0" aria-label="CSS generated for the prints"><code data-syntax="css" data-text="fade.css"></code></pre>
+        </details>
+      </div>
+    </section>
+
+    <section class="motion-setup" aria-labelledby="motion-start">
+      <div>
+        <h2 id="motion-start">Try it in your project</h2>
+        <p data-if="preview">Motion is on <a href="https://github.com/Kiemlabs/kiem">main</a> and in the playground. The commands require alpha.7 or later. The published alpha.6 has no Motion support.</p>
+        <p>Enable Motion once. Add the attribute to a figure below the fold on your homepage, then ask Kiem for the generated rules.</p>
+        <a href="/docs/cli/#motion">Installation and configuration <span aria-hidden="true">→</span></a>
+      </div>
+      <pre tabindex="0" aria-label="Enable and inspect Motion in a Kiem project"><code data-syntax="shell">npm run kiem -- add motion
+npm run kiem -- why / --motion --source</code></pre>
+    </section>
+
+    <section class="motion-catalog" aria-labelledby="presets">
+      <p class="eyebrow">Preset library</p>
+      <h2 id="presets">What should move?</h2>
+      <p>Open a row to compare the template with the CSS Kiem generates. Try it in the playground and remove the attribute. The HTML still works when an effect is unavailable.</p>
+      <p>Sizes are uncompressed. Each example uses one preset. The full set would cost {{ total }}. <a href="/docs/styling/#motion-css">How does Kiem choose what to include?</a></p>
+      <div class="preset-head" aria-hidden="true"><span>Attribute</span><span>Motion CSS</span><span>Left out</span><span>Example</span></div>
+      <article class="preset" data-each="item of rows" data-bind-id="item.id">
+        <details>
+          <summary>
+            <code>{{ item.attribute }}</code>
+            <span class="preset-cost">{{ item.size }}<small> CSS</small></span>
+            <span class="preset-save">{{ item.saved }}<small> left out</small></span>
+          </summary>
+          <p>{{ item.description }}</p>
+          <div class="preset-source">
+            <div>
+              <h3>index.kiem</h3>
+              <pre tabindex="0" aria-label="Example template"><code data-syntax="kiem" data-text="item.template"></code></pre>
+            </div>
+            <div>
+              <h3>Motion CSS</h3>
+              <pre tabindex="0" aria-label="Generated stylesheet"><code data-syntax="css" data-text="item.css"></code></pre>
+            </div>
+          </div>
+        </details>
+        <a data-bind-href="item.editor" aria-label="Open {{ item.attribute }} in Playground">Playground <span aria-hidden="true">↗</span></a>
+      </article>
+    </section>
+    <aside class="motion-more">
+      <p>Ready to combine effects? Try stacking cards, a folding header and a timeline in <a href="https://www.elian.codes/demos/kiem-scroll/">ten scroll studies</a> inspired by <a href="https://scroll-driven-animations.style/">Bramus Van Damme</a>.</p>
+      <a href="/docs/styling/#presets">Read the preset reference <span aria-hidden="true">→</span></a>
+    </aside>
+  </div>
+</DocsShell>

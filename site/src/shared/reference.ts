@@ -7,6 +7,7 @@ export function meta(title: string, description: string, path: string) {
   return {
     title, description, canonical: 'https://kiem.build' + path,
     home: null, guide: null, docs: path.startsWith('/docs/') ? 'page' : null,
+    motion: path === '/motion/' ? 'page' : null,
     examples: path === '/examples/' ? 'page' : null,
   }
 }

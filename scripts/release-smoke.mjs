@@ -4,10 +4,11 @@ import assert from 'node:assert/strict'
 import { execFile, execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { once } from 'node:events'
-import { existsSync, lstatSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { homedir, tmpdir } from 'node:os'
 import { delimiter, dirname, join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 import { archiveName, releasePackages } from './release.mjs'
 
@@ -78,6 +79,44 @@ async function npm(cwd, ...args) {
   console.log('$ npm ' + args.join(' '))
   const { stdout } = await promisify(execFile)('npm', args, { cwd, timeout: 120000, env: environment() })
   process.stdout.write(stdout)
+}
+
+// Exercise each adapter in an independent project. The installed CLI has no
+// access to sibling workspaces and the generated server runs without dev tools.
+async function adapter(root, name) {
+  const dist = join(root, 'dist')
+  const dynamic = name === 'node' || name === 'cloudflare'
+  if (dynamic) {
+    mkdirSync(join(root, 'src/pages/api'))
+    writeFileSync(join(root, 'src/pages/api/health.ts'), 'export function GET() { return new Response("online") }')
+  } else {
+    writeFileSync(join(root, 'kiem.config.json'), JSON.stringify({
+      [name]: true, redirects: [{ from: '/old', to: '/', status: 301 }],
+    }))
+  }
+  await npm(root, 'run', 'build')
+  assert.ok(existsSync(join(dist, 'client/index.html')))
+  if (dynamic) {
+    // Drop the installed dependencies before importing the production entry.
+    rmSync(join(root, 'node_modules'), { recursive: true, force: true })
+    const request = new Request('https://example.test/api/health')
+    const entry = name === 'node' ? 'server/entry.mjs' : 'worker.mjs'
+    if (name === 'node') assert.ok(existsSync(join(dist, 'server.mjs')))
+    else assert.match(json(join(dist, 'wrangler.jsonc')).main, /worker[.]mjs$/)
+    const runtime = await import(pathToFileURL(join(dist, entry)).href)
+    const response = name === 'node' ? await runtime.handler(request) : await runtime.default.fetch(request, {})
+    assert.equal(response.status, 200)
+    assert.equal(await response.text(), 'online')
+  } else if (name === 'netlify') {
+    assert.match(readFileSync(join(dist, 'client/_redirects'), 'utf8'), /^\/old\/?\s+\/\s+301!?$/m)
+  } else {
+    const out = join(dist, '.vercel/output')
+    const config = json(join(out, 'config.json'))
+    assert.equal(config.version, 3)
+    assert.ok(config.routes.some(route => route.src?.includes('old') && route.status === 301))
+    assert.deepEqual(readFileSync(join(out, 'static/index.html')), readFileSync(join(dist, 'client/index.html')))
+  }
+  console.log('PASS isolated adapter output · ' + name)
 }
 
 // Run the installed CLI against the bare starter to isolate Motion from the
@@ -222,7 +261,8 @@ try {
   motion(minimal, minimalBin)
   const output = join(minimal, 'dist/client/index.html')
   const original = readFileSync(output)
-  for (const feature of ['tailwind', 'markdown']) {
+  const adapters = ['node', 'cloudflare', 'netlify', 'vercel']
+  for (const feature of ['tailwind', 'markdown', ...adapters]) {
     writeFileSync(join(minimal, 'kiem.config.json'), JSON.stringify({ [feature]: true }))
     for (const command of ['doctor', 'check', 'build']) {
       await assert.rejects(promisify(execFile)(process.execPath, [minimalBin, command, '--json'],
@@ -236,16 +276,21 @@ try {
     assert.deepEqual(readFileSync(output), original)
   }
   for (const name of releases.slice(1, -1)) {
-    const consumer = mkdtempSync(join(temp, 'integration-'))
-    writeFileSync(join(consumer, 'package.json'), JSON.stringify({ private: true, dependencies: {
-      kiem: dependency, [name]: version,
-    } }))
+    const feature = name.split('/').at(-1)
+    const project = 'integration-' + feature
+    const consumer = join(temp, project)
+    execFileSync(process.execPath, [minimalBin, 'create', project, '--add', feature, '--no-install', '--json'],
+      { cwd: temp, env: environment(), timeout: 20000 })
+    assert.deepEqual(json(join(consumer, 'package.json')).devDependencies, { kiem: dependency, [name]: version })
+    assert.equal(json(join(consumer, 'kiem.config.json'))[feature], true)
+    assert.ok(!existsSync(join(consumer, 'node_modules')))
     await npm(consumer, 'install', '--ignore-scripts')
     const entry = json(join(consumer, 'package-lock.json')).packages['node_modules/' + name]
     assert.equal(entry.integrity, packages.get(name).versions[version].dist.integrity)
     assert.ok(downloaded.has(name), 'Missing packed integration ' + name)
     execFileSync(process.execPath, ['--input-type=module', '-e', 'await import(process.argv[1])', name],
       { cwd: consumer, env: environment() })
+    if (adapters.includes(feature)) await adapter(consumer, feature)
   }
   // Rehearse a legacy project with flags and no dependencies yet.
   const cli = (...args) => promisify(execFile)(process.execPath, [minimalBin, ...args, '--json'],

@@ -12,11 +12,13 @@ const official = {
   node: 'adapter',
   cloudflare: 'adapter',
   motion: 'experiment',
+  netlify: 'adapter',
+  vercel: 'adapter',
 } as const
 export const featuresList = Object.keys(official)
 type Feature = keyof typeof official
 export type Extracted = readonly Exclude<Feature, 'motion'>[]
-const extracted: Extracted = ['tailwind', 'markdown']
+const extracted: Extracted = ['tailwind', 'markdown', 'node', 'cloudflare', 'netlify', 'vercel']
 
 export const lockfiles = {
   npm: ['package-lock.json', 'npm-shrinkwrap.json'],

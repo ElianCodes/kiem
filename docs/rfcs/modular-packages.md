@@ -6,7 +6,7 @@
 
 Start with a static timetable written in HTML and vanilla CSS. Install Kiem in an empty directory. The dependency tree should contain no Tailwind compiler, Markdown renderer or deployment adapter. Add Tailwind, edit a theme and build again. Add a signup action and select Cloudflare. Switching the same action to Node should leave the form, validation and redirect destination intact.
 
-Today [the manifest](../../package.json) installs Tailwind, its Node compiler, Oxide and marked with core. [The build](../../src/build.ts) already loads Tailwind and Cloudflare on demand. A dynamic import saves work during a build but leaves installation unchanged. Cloudflare has a different reason to move. Host configuration and runtime behavior need their own tests and release fixes. Measure each benefit separately.
+In alpha.8 the manifest installed Tailwind, its Node compiler, Oxide and marked with core. The build already loaded Tailwind and Cloudflare on demand. A dynamic import saves work during a build but leaves installation unchanged. Cloudflare has a different reason to move. Host configuration and runtime behavior need their own tests and release fixes. Measure each benefit separately.
 
 ## Proposed boundaries
 
@@ -18,6 +18,16 @@ Today [the manifest](../../package.json) installs Tailwind, its Node compiler, O
 | `@kiemlabs/markdown` | Turn opted-in content into HTML with source locations | The same article keeps its URL, anchors and diagnostics |
 | `@kiemlabs/cloudflare` | Map the output plan to assets, Workers, bindings and Wrangler config | Static hosting needs no Worker unless the plan requires one |
 | `@kiemlabs/node` | Emit a production HTTP server and handle its lifecycle | The server starts after pruning build dependencies |
+| `@kiemlabs/netlify` | Emit literal rules in the static publish directory | Both slash variants produce one unforced rule |
+| `@kiemlabs/vercel` | Stage a prebuilt static project with v3 routing | Static assets match the bytes in the original build |
+
+### Implementation decisions for alpha.9
+
+Tailwind stays optional. In a Vite comparison, the default scan found all seven expected utilities and also included classes from unrelated fixtures. An explicit CSS entry with a scoped source list matched the intended set. Kiem owns the HTML links, source tree, theme and refresh behavior. Keep the existing Tailwind compiler in the package and avoid running two CSS pipelines.
+
+Node and Cloudflare implement the server contract. Netlify and Vercel start with static output. Keep Bun and Deno in the runtime test matrix. A runtime needs its own adapter only when a distinct output or deployment contract requires one.
+
+Keep the JavaScript compiler as the default. Test an internal, versioned data boundary with serialization, source locations, diagnostics and client state before committing to any public backend API or native distribution.
 
 Keep native Motion attributes, validation and CSS generation in core behind the existing opt-in. They share template analysis with the editor and `kiem why`. Test a separate preset pack before committing to an extension API. Removing the last static use must drop the rule. Preserve request-time coverage, reduced motion and a readable fallback.
 
@@ -48,7 +58,7 @@ The first command adds two packages. The second selects a target. The last only 
 
 ## Compatibility and recovery
 
-Read existing boolean flags through the same normalization path. Preserve legacy files on read. If both representations agree, register once. Point to both locations on conflict. Refuse two production adapters and explain how to switch. Keep static output as the default.
+Read existing boolean flags through the same normalization path. Preserve legacy files on read. If both representations agree, register once. Point to both locations on conflict. Preserve the legacy Node plus Cloudflare build for projects without redirects. Require one target for new static adapters and redirect policies. Keep static output as the default.
 
 Ship the resolver and migration preview while bundled implementations still exist. Before removing each fallback, exercise an upgrade from the previous published alpha. A configured feature with a missing package must fail before output changes. For example, report `MISSING_INTEGRATION`, the config path, required version and `kiem add tailwind`. Never silently omit styles or pages. Check, build, preview and dev never install packages.
 

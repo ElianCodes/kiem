@@ -150,6 +150,8 @@ For a static host, run `kiem check --static`, then `kiem build` and serve **only
 - Create a static `src/pages/500.kiem` to generate `dist/client/500.html`. Node and Workers return it with HTTP 500 for uncaught request page errors. Development still shows diagnostics. [Test a failing loader](https://kiem.build/docs/error-pages/#test-500).
 - Add `"site": "https://example.com"` to `kiem.config.json` for a sitemap of static URLs and a `robots.txt` pointing to it. Request routes and error pages are excluded. Your own files in `public/` take precedence. See the [website configuration](site/kiem.config.json).
 
+For a static Netlify site, run `kiem add netlify` and use `dist/client/` as the publish directory. For static Vercel output, run `kiem add vercel`. The build stages the prebuilt project under `dist/.vercel/output/`. See [the adapter guide](site/src/content/docs/deployment.md) for limitations.
+
 ### Render on request
 
 For request rendering, run `kiem add node` or `kiem add cloudflare`. A route opts in through its own loader. Leave the exports off every other page for static output.
@@ -220,7 +222,7 @@ Run `kiem add tailwind` in a project. Write full utility classes in markup. Kiem
 
 ### Upgrade a project using optional packages
 
-A plain install keeps Tailwind and Markdown out of the dependency tree. If an earlier project has `tailwind` or `markdown` enabled, keep its config and request the features you use. For example, to migrate both together, run
+A plain install keeps Tailwind, Markdown and deployment adapters out of the dependency tree. When upgrading an earlier project, keep its config and request all the features you use, including `node` or `cloudflare` if enabled. For example, to migrate both together, run
 
 ```sh
 npm run kiem -- add tailwind markdown --dry-run
@@ -236,7 +238,7 @@ The preview shows the matching versions. The second command installs missing pac
 | --- | --- |
 | `kiem create my-site` | Choose a template and answer yes or no for each integration, Git and dependency installation |
 | `kiem create my-site --yes --template demo --add tailwind --install` | Set up a demo with Tailwind and dependencies without prompts |
-| `kiem add cloudflare tailwind` | Enable features in `kiem.config.json`. Also accepts `node` and `markdown` |
+| `kiem add cloudflare tailwind` | Enable features in `kiem.config.json`. Also accepts `node`, `netlify`, `vercel`, `markdown` and `motion` |
 | `kiem add motion` | Enable experimental Motion for this project |
 | `kiem make page about` | Create a page without overwriting existing files |
 | `kiem make component Card` | Create a reusable component |

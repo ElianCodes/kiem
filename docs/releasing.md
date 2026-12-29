@@ -5,14 +5,14 @@
 ## Review a release PR
 
 1. After a push to `main`, [Prepare version](../.github/workflows/version.yml) collects changes since the current npm version’s Git tag. It maintains one PR from `release/from-v<current-version>`. Further pushes refresh that PR.
-2. Review the changelog, both npm manifests, the generator’s pinned dependency, the lockfile, version badges and installation commands. Check whether `packages/vscode/package.json` has a higher version than at the previous release tag. Only that change schedules a Marketplace update.
+2. Review the changelog, every public npm manifest in the [release list](../scripts/release-packages.json), the generator’s pinned dependency, the lockfile, version badges and installation commands. Check whether `packages/vscode/package.json` has a higher version than at the previous release tag. Only that change schedules a Marketplace update.
 3. Check CI before merging. Approve the bot’s CI run if GitHub prompts you. If the branch is stale, run **Actions → Prepare version** on `main` to refresh it before merging. Keep feature work in separate PRs.
 4. Merge when ready. [Release](../.github/workflows/release.yml) runs on the push to `main` that changes `package.json`. Changes that leave the framework version untouched skip publication. For a version change, the workflow looks up the merged PR for the exact commit, checks the bot, source repository and branch, then regenerates the proposed tree from its first parent. A missing PR or a different tree stops the release before either publisher runs.
-5. After testing the merge commit, the workflow publishes `@kiemlabs/kiem` first and `create-kiem` second. It checks the registry versions, file integrity and npm tags before creating the Git tag and GitHub release. It then tests the public installation and publishes any scheduled extension update.
+5. After testing the merge commit, the workflow publishes each missing archive under the public `candidate` tag. The [release list](../scripts/release-packages.json) puts the framework first, integrations and adapters next, and the installer last. After verifying all immutable versions and archive digests, the workflow moves the installation tags in that order. It checks the registry versions, file integrity and npm tags before creating the Git tag and GitHub release. It then tests the public installation and publishes any scheduled extension update.
 
 Every green push to `main` [deploys the website and docs](../site/README.md) together, independently of package publication. The playground is deployed separately.
 
-The public install command is `npm create kiem my-site`. Until the first stable release, the workflow advances `latest` only after verifying both archives on `alpha`. Once a stable version exists, preview releases use only `alpha`. The unscoped generator pins the corresponding `@kiemlabs/kiem` release under the local alias `kiem`. Existing projects pinned to `@eliancodes/kiem` can keep their lockfiles.
+The public install command is `npm create kiem my-site`. Until the first stable release, the workflow advances `latest` only after verifying every archive on `alpha`. Once a stable version exists, preview releases use only `alpha`. The unscoped generator pins the corresponding `@kiemlabs/kiem` release under the local alias `kiem`. Existing projects pinned to `@eliancodes/kiem` can keep their lockfiles.
 
 ## Choose a version
 
@@ -35,11 +35,15 @@ npm run release:version -- current
 npm run release:check
 ```
 
-`current` checks the version without changing files. The release check builds Kiem and packs both archives into `.kiem/artifacts/`. It starts a temporary npm registry on loopback and runs `npm create` in a fresh directory with an empty npm cache. The test can fetch missing third-party tarballs from the public URLs in the lockfile. Both Kiem packages always come from the local archives.
+`current` checks the version without changing files. The release check builds Kiem and packs all public workspaces into `.kiem/artifacts/`. It starts a temporary npm registry on loopback and runs `npm create` in a fresh directory with an empty npm cache. The test can fetch missing third-party tarballs from the public URLs in the lockfile. All Kiem packages come from the local archives.
 
 The first run verifies that non-interactive defaults create a minimal project and skip Git and dependency installation. The second selects the demo with `--add tailwind,motion`, initializes Git and installs dependencies. It verifies package integrity, starts the dev server on a free port and checks that the counter and stylesheet load. The production build must link to the public guide and CLI reference and leave `/guide/` available for the project to use.
 
 The installed CLI also builds the minimal project before and after `kiem add motion`. Two figures using `data-scroll="fade-up"` must share the same stylesheet as one. Its contents must match `kiem why / --motion --source`. Removing the final attribute must drop the stylesheet from the page and the build output. Each build must ship zero JavaScript.
+
+Each integration gets a fresh project created with `--add` and `--no-install`. The rehearsal checks each exact pin before installing it and compares the lockfile integrity with its local tarball. For Node and Workers it builds an endpoint, removes the installed dependencies and calls the generated handler. Netlify and Vercel checks inspect static output and redirect rules. These tests run locally. Record host deployments separately.
+
+The plain project must contain none of the six optional packages. Enabling a feature with an absent package must fail during diagnosis, checking and building, preserving the previous output. A legacy project must be able to preview, install and re-add both Markdown and Tailwind without changing its flags.
 
 ## One-time setup
 
@@ -47,12 +51,25 @@ Before the first automated release, check the following settings.
 
 - **GitHub Actions** needs **Allow GitHub Actions to create and approve pull requests** in the repository settings. The workflow opens and updates the PR. A maintainer decides when to merge.
 - **GitHub Environments** should allow only the `main` branch to deploy to `npm` and `marketplace`. Both jobs run from the push to `main`. Leave PR refs out of the deployment rules.
-- **npm** — Configure [trusted publishing](https://docs.npmjs.com/trusted-publishers/) for **both** packages with owner `Kiemlabs`, repository `kiem`, workflow `release.yml` and environment `npm`. Allow both `npm publish` and `npm dist-tag`. The workflow pins npm 11.21.3 to support OIDC for both commands. For a new package, bootstrap the exact verified tarball from the merged release before configuring trust. Re-run the same workflow to verify the upload and continue. Remove any temporary `NPM_TOKEN` when switching to OIDC and revoke it after verifying the new setup.
+- **npm** — Configure [trusted publishing](https://docs.npmjs.com/trusted-publishers/) separately for **every public package** with owner `Kiemlabs`, repository `kiem`, workflow `release.yml` and environment `npm`. Allow both `npm publish` and `npm dist-tag`. The workflow pins npm 11.21.3 to support OIDC for both commands. For a name requiring a first upload, use the exact verified tarball from the merged release with public access and the `candidate` tag. Configure trust for that name, then retry the original release workflow. The verified version must match byte for byte. Remove any temporary `NPM_TOKEN` when switching to OIDC and revoke it after verifying the new setup.
 - **VS Code Marketplace.** For publisher `kiem-build`, configure [Trusted Publishing](https://code.visualstudio.com/api/working-with-extensions/publishing-extension#_publish-with-github-actions-and-trusted-publishing) with the same owner, repository and workflow and the environment `marketplace`. The job uses `@vscode/vsce@4.1.1` with `--oidc`. To ship an update, increment the independent numeric version in `packages/vscode/package.json` in a feature PR.
+
+Check each publisher before merging the first release that includes its package. An existing grant for the framework covers only that package.
+
+| npm package | What to verify |
+| --- | --- |
+| `@kiemlabs/kiem` | Framework and installed CLI |
+| `@kiemlabs/markdown` | Markdown content integration |
+| `@kiemlabs/tailwind` | Tailwind CSS integration |
+| `@kiemlabs/node` | Node server output |
+| `@kiemlabs/cloudflare` | Cloudflare assets and Worker output |
+| `@kiemlabs/netlify` | Netlify static output |
+| `@kiemlabs/vercel` | Vercel static output |
+| `create-kiem` | Installer pinned to the same framework version |
 
 ## Verify or retry
 
-Inspect the `kiem-release` artifact for both npm archives, the VSIX and `SHA512SUMS`. After a Marketplace update, verify [kiem-build.kiem](https://marketplace.visualstudio.com/items?itemName=kiem-build.kiem) in a clean VS Code profile.
+Inspect the `kiem-release` artifact for one npm archive per entry in the release list, the VSIX and `SHA512SUMS`. After a Marketplace update, verify [kiem-build.kiem](https://marketplace.visualstudio.com/items?itemName=kiem-build.kiem) in a clean VS Code profile.
 
 An accepted npm upload can take several minutes to appear in the registry. The workflow waits for the published versions and tags to resolve to the tested archives. It retries registry reads while waiting. Each upload runs at most once per attempt.
 

@@ -35,7 +35,7 @@ enforce a rule, e.g. kiem check /guide --static --max-js 0.`,
   add: `kiem add <feature> [...] [--dry-run] [--root <dir>] [--json]
 
 Enable one or more features in kiem.config.json. Separate names with spaces.
-Published builds install the matching package for Tailwind or Markdown.
+Published builds install matching packages for adapters, Tailwind and Markdown.
 Existing settings are preserved. Repeat calls skip compatible packages.
 
   markdown    Render Markdown pages and trusted fragments
@@ -43,6 +43,8 @@ Existing settings are preserved. Repeat calls skip compatible packages.
   motion      Enable experimental.motion for native CSS effects and placement
   node        Enable the Node server adapter
   cloudflare  Generate a Wrangler configuration and a Worker when needed
+  netlify     Generate a static publish directory with optional _redirects
+  vercel      Generate a static Build Output API bundle in dist/.vercel/output
 
   --dry-run   Preview providers and packages without writing files or installing
   --root      Choose a project directory

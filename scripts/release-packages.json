@@ -19,6 +19,26 @@
     "files": ["index.mjs", "index.d.mts"]
   },
   {
+    "name": "@kiemlabs/node",
+    "path": "packages/node",
+    "files": ["index.mjs", "index.d.mts"]
+  },
+  {
+    "name": "@kiemlabs/cloudflare",
+    "path": "packages/cloudflare",
+    "files": ["index.mjs", "index.d.mts"]
+  },
+  {
+    "name": "@kiemlabs/netlify",
+    "path": "packages/netlify",
+    "files": ["index.mjs", "index.d.mts"]
+  },
+  {
+    "name": "@kiemlabs/vercel",
+    "path": "packages/vercel",
+    "files": ["index.mjs", "index.d.mts"]
+  },
+  {
     "name": "create-kiem",
     "path": "packages/create-kiem",
     "files": ["index.mjs", "wizard.mjs"]

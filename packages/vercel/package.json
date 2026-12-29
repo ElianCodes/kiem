@@ -1,0 +1,33 @@
+{
+  "name": "@kiemlabs/vercel",
+  "version": "0.0.1-alpha.8",
+  "license": "MIT",
+  "homepage": "https://kiem.build/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Kiemlabs/kiem.git",
+    "directory": "packages/vercel"
+  },
+  "publishConfig": {
+    "access": "public",
+    "tag": "alpha",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "description": "Generate Vercel Build Output API artifacts for static Kiem sites.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./index.d.mts",
+      "default": "./index.mjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "files": [
+    "index.mjs",
+    "index.d.mts",
+    "LICENSE"
+  ]
+}

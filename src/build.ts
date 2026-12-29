@@ -13,7 +13,8 @@ import { traceLinks, type LocalLink } from './links.js'
 import { emptyMotion, type MotionReport, type MotionTrace } from './motion.js'
 import type { SeoAudit } from './seo.js'
 import { discover, files, type Route } from './project.js'
-import { planOutput, type OutputPlan } from './output-plan.js'
+import { planOutput } from './output-plan.js'
+import { emitAdapters } from './emit-adapters.js'
 import { assetRedirects, pageURL, planRedirects, redirectHandler } from './redirects.js'
 import { match, needsClient, renderPage } from './route.js'
 import { clientFeatures, type ClientFeature } from './client.js'
@@ -83,89 +84,6 @@ export async function bundleClient(root: string, features: Set<ClientFeature> = 
     throw new Error('Expected a single Kiem client chunk')
   const hash = createHash('sha256').update(entry.code).digest('hex').slice(0, 12)
   return { path: `/_kiem/client-${hash}.js`, bytes: Buffer.from(entry.code) }
-}
-
-// Include only request loaders in the Node artifact. Build-time data never crosses the boundary.
-async function bundleServer(plan: OutputPlan) {
-  const { root, runtime, staticPaths, errorPage, redirects } = plan
-  const entry = 'virtual:kiem-server'
-  const { imports, entries } = plan.dispatch
-  const source = redirects && !plan.requests.length ? `
-    import { redirectHandler } from ${JSON.stringify(runtime.redirects)}
-    export { createApp, serve } from ${JSON.stringify(runtime.http)}
-    export const handler = redirectHandler(${JSON.stringify(redirects)})
-  ` : `
-    import { requestHandler } from ${JSON.stringify(runtime.route)}
-    export { createApp, serve } from ${JSON.stringify(runtime.http)}
-    ${imports}
-    ${redirects ? `import { withRedirects } from ${JSON.stringify(runtime.redirects)}` : ''}
-    const dispatch = requestHandler(
-      [${entries}], ${JSON.stringify(staticPaths)}, ${JSON.stringify(errorPage)}
-    )
-    export const handler = ${redirects ? `withRedirects(${JSON.stringify(redirects)}, dispatch)` : 'dispatch'}
-  `
-  const result = await build({
-    ...viteOptions(root),
-    ssr: { noExternal: true },
-    plugins: [
-      {
-        name: 'kiem:server',
-        resolveId(id) {
-          if (id === entry) return '\0' + entry
-        },
-        load(id) {
-          if (id === '\0' + entry) return source
-        },
-      },
-    ],
-    build: {
-      ssr: true,
-      write: false,
-      target: 'node22',
-      minify: false,
-      rolldownOptions: {
-        input: entry,
-        output: { format: 'es', entryFileNames: 'entry.mjs', chunkFileNames: '[name]-[hash].mjs' },
-      },
-    },
-  }).catch(error => {
-    throw contextualize(error, 'SERVER_BUILD', 'build', {
-      hint: 'Check request loader imports and confirm their dependencies are installed.',
-    })
-  })
-  const out = Array.isArray(result) ? result[0] : result
-  if (!('output' in out)) throw new Error('Cannot build the server entry')
-  const server: Assets = new Map()
-  for (const chunk of out.output) {
-    server.set('server/' + chunk.fileName, Buffer.from(chunk.type === 'chunk' ? chunk.code : chunk.source))
-  }
-  server.set(
-    'server.mjs',
-    Buffer.from(`import { handler, serve } from './server/entry.mjs'
-import { fileURLToPath } from 'node:url'
-const directory = fileURLToPath(new URL('./client/', import.meta.url))
-const host = process.env.HOST || '127.0.0.1'
-const timeout = Number(process.env.KIEM_SHUTDOWN_TIMEOUT_MS ?? 10000)
-if (!Number.isInteger(timeout) || timeout < 1 || timeout > 2147483647)
-  throw new Error('KIEM_SHUTDOWN_TIMEOUT_MS must be an integer from 1 to 2147483647')
-const origin = process.env.KIEM_ORIGIN ?? ${JSON.stringify(plan.site)}
-const app = await serve(directory, handler, Number(process.env.PORT ?? 3000), host, origin)
-function shutdown() {
-  if (!app.listening) return
-  app.close(() => process.exit(0))
-  // close() reaps idle sockets once. Active requests can become idle afterwards.
-  setInterval(() => app.closeIdleConnections(), Math.min(50, Math.ceil(timeout / 10))).unref()
-  setTimeout(() => {
-    console.error('Kiem shutdown timed out after ' + timeout + ' ms')
-    process.exit(1)
-  }, timeout).unref()
-}
-process.on('SIGTERM', shutdown)
-process.on('SIGINT', shutdown)
-console.log('Kiem running at http://' + host + ':' + app.address().port)
-`),
-  )
-  return server
 }
 
 // Only skip known inline data blocks in rendered HTML. A request loader
@@ -432,12 +350,7 @@ export async function buildSite(root: string): Promise<Report[]> {
       file: 'dist', hint: 'Check --root. Move any files you need to keep out of dist before rebuilding.',
     })
   const plan = planOutput({ root, site, reports, assets, requests, slash: config.trailingSlash, redirects })
-  const server: Assets =
-    (plan.requests.length || plan.redirects) && config.node ? await bundleServer(plan) : new Map()
-  if (config.cloudflare) {
-    const { cloudflare } = await import('./cloudflare.js')
-    for (const [file, bytes] of await cloudflare(plan)) server.set(file, bytes)
-  }
+  const server = await emitAdapters(plan, config, assets)
   const temp = await mkdtemp(join(root, '.kiem-build-'))
   const next = join(temp, 'new')
   const old = join(temp, 'old')

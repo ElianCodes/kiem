@@ -7,6 +7,10 @@ Pick the output that fits your host. Serve only public files and keep server cod
 | Static host | Upload `dist/client/` | Serve directory indexes and `404.html`. Use `kiem preview` for local files. A [host rewrite](#host-actions) needs a separate service. |
 | Node | Expose only `dist/client/` | Ship all of `dist/` privately. For handlers, run `node dist/server.mjs`. Preview uses the Node handler when present. |
 | Cloudflare | Wrangler serves `dist/client/` | Use `dist/wrangler.jsonc`. Handlers add `dist/worker.mjs`. With no Node bundle, preview supplies local assets to the Worker. Use `wrangler dev --local --config dist/wrangler.jsonc` for real Worker APIs and local bindings. |
+| Netlify | Publish `dist/client/` | Static sites with optional generated `_redirects`. |
+| Vercel | Stage `dist/.vercel/output/` | Static Build Output API v3 with public files under `static/`. |
+
+When upgrading from alpha.8, keep your config and run `kiem add` for your current host, such as `kiem add cloudflare`. This installs the matching adapter package. Preview the changes with `--dry-run`.
 
 ## [Check which routes need a server](#requirements)
 
@@ -118,6 +122,17 @@ The server uses `KIEM_ORIGIN` first, then the built `site`, then the listening s
 Use one origin per server. Redirect aliases at the proxy before visitors fill in a form, or start a separate instance for each hostname. Set `KIEM_ORIGIN` for preview deployments to override the production `site` without changing the sitemap. Local development and `kiem preview` use the local listener. Workers use the incoming request URL.
 
 > **Form returns 403?** Compare the browser’s `Origin` with the public URL, including its scheme and port. Restart Node after changing `KIEM_ORIGIN`. A write marked `Sec-Fetch-Site: cross-site` is rejected even when the origins match. Since alpha.8, `site` no longer authorizes a second origin for writes. Requests with neither header still need application-level permission checks.
+
+## [Netlify and Vercel](#static-adapters)
+
+Choose one static target with `kiem add netlify` or `kiem add vercel`. Run `kiem check --static` and `kiem build`. The generated files stay inside `dist/`. Kiem leaves your host account and root configuration untouched.
+
+- For Netlify, set the publish directory to `dist/client`. Exact 301 and 302 moves become one rule per source in `_redirects`. Netlify normalizes trailing slashes before matching. Keep your own `public/_redirects` only if you omit Kiem redirect rules.
+- For Vercel, use `dist` as the staging directory for a prebuilt deployment. The adapter writes `.vercel/output/config.json` there and copies the public files into `.vercel/output/static/`. Generated redirects match GET and HEAD. Never expose the entire staging directory as a static site.
+
+These alpha adapters support prebuilt pages and files. Leave `trailingSlash` unset. Use Node or Cloudflare for enforced slash policies, request rendering, API endpoints or Kiem form actions. To switch, disable the previous adapter in `kiem.config.json` before running `kiem add`.
+
+Local preview exercises the Kiem redirect plan. Check query strings, POST behavior, slash normalization, custom 404 pages and host rules on a deploy preview before going live.
 
 ## [Cloudflare](#cloudflare)
 

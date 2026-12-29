@@ -91,7 +91,7 @@ test('the generator accepts all visible defaults with Enter', async () => {
 test('the wizard retries invalid answers and existing names before touching the directory', async t => {
   const root = scratch(t)
   mkdirSync(join(root, 'my-site'))
-  const answers = ['', '../site', 'garden', '3', '2', 'unknown', 'yes', 'yes', '', 'n', 'yes', 'maybe', 'yes', 'n']
+  const answers = ['', '../site', 'garden', '3', '2', 'unknown', 'yes', 'yes', '', 'n', 'yes', 'maybe', '', '', 'yes', 'n']
   const prompts = []
   const result = await chooseProject(root, undefined, {}, async prompt => {
     prompts.push(prompt)

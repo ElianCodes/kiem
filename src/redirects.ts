@@ -8,7 +8,7 @@ type Move = { from: string; to: string; status: 301 | 302 }
 export type RedirectConfig = { redirects?: Move[]; trailingSlash?: Slash; redirectsInWorker?: boolean }
 export type RedirectPlan = {
   schema: 1
-  executor: 'node' | 'cloudflare-assets' | 'cloudflare-worker'
+  executor: 'node' | 'cloudflare-assets' | 'cloudflare-worker' | 'netlify' | 'vercel'
   requestPaths?: { slash: 'always' | 'never'; patterns: { pattern: string; page: boolean }[] }
   rules: Move[]
   canonical: Record<string, string>
@@ -60,13 +60,14 @@ const base = (path: string) => path.replace(/\/$/, '') || '/'
 export const pageURL = (path: string, slash?: Slash) => path === '/' || slash === 'never' ? path : path + '/'
 
 export function planRedirects(
-  config: RedirectConfig & { node: boolean; cloudflare: boolean; hostActions?: string[] },
+  config: RedirectConfig & { node: boolean; cloudflare: boolean; netlify?: boolean; vercel?: boolean; hostActions?: string[] },
   routes: Route[], files: string[], site?: string,
 ): RedirectPlan | undefined {
   const { redirects = [], trailingSlash: slash, node, cloudflare } = config
   if (!redirects.length && !slash) return
-  if (node === cloudflare)
-    fail('UNSUPPORTED', 'Redirects require one adapter.', 'Choose node or cloudflare.')
+  const host = config.netlify ? 'netlify' : config.vercel ? 'vercel' : undefined
+  if ([node, cloudflare, config.netlify, config.vercel].filter(Boolean).length !== 1)
+    fail('UNSUPPORTED', 'Redirects require one adapter.', 'Choose node, cloudflare, netlify or vercel.')
   const requests = routes.filter(r => r.mode === 'request')
   const writes = routes.some(r => r.methods)
   const worker = cloudflare && (requests.length > 0 || writes)
@@ -139,7 +140,7 @@ export function planRedirects(
       fail('UNSUPPORTED', owner + ' points to a raw HTML file.', 'Use a published page URL to avoid an extra asset redirect.')
     if (reserved.has(key) || (!page && !assets.has(rule.to)))
       fail('MISSING_TARGET', owner + ' has no published target at ' + rule.to, 'Choose a published page or a public file.')
-    if (page && slash && pageURL(key, slash) !== rule.to)
+    if (page && slash && slash !== 'ignore' && pageURL(key, slash) !== rule.to)
       fail('INVALID_POLICY', owner + ' contradicts trailingSlash.', 'Use ' + pageURL(key, slash))
     rules.push(rule)
     if (page && source !== '/') rules.push({ ...rule, from: rule.from === source ? source + '/' : source })
@@ -148,11 +149,13 @@ export function planRedirects(
   // rewrite for the identical URL would make the result depend on dispatch order.
   const delegated = new Set(config.hostActions)
   for (const { from } of rules) {
-    if (delegated.has(from)) fail('CONFLICT', 'A redirect shadows the host POST at ' + from,
-      'Use separate URLs for a page move and a host-managed form submission.')
+    const normalized = host === 'netlify' && (delegated.has(base(from)) || delegated.has(base(from) + '/'))
+    if (delegated.has(from) || normalized)
+      fail('CONFLICT', 'A redirect shadows the host POST at ' + from,
+        'Use separate URLs for a page move and a host-managed form submission.')
   }
   const plan: RedirectPlan = {
-    schema: 1, executor: node ? 'node' : worker ? 'cloudflare-worker' : 'cloudflare-assets', rules, canonical,
+    schema: 1, executor: host ?? (node ? 'node' : worker ? 'cloudflare-worker' : 'cloudflare-assets'), rules, canonical,
   }
   if (requests.length && slash && slash !== 'ignore')
     plan.requestPaths = { slash, patterns: requests.map(route => ({ pattern: route.pattern, page: 'template' in route })) }
@@ -165,7 +168,7 @@ export function redirectHandler(plan: RedirectPlan) {
     const url = new URL(request.url)
     const key = literal(url.pathname)
     if (!key) return
-    if (plan.executor === 'cloudflare-assets' && key === '/_redirects') return new Response(null, { status: 404 })
+    if ((plan.executor === 'cloudflare-assets' || plan.executor === 'netlify') && key === '/_redirects') return new Response(null, { status: 404 })
     const move = moves.get(key)
     // Never consume an action body while normalizing a page URL.
     if (!isRead(request.method)) return move ? methodNotAllowed() : undefined

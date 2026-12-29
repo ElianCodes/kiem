@@ -4,7 +4,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import test from 'node:test'
-import { nextVersion, versionFiles } from '../scripts/release.mjs'
+import { nextVersion, releasePackages, versionFiles } from '../scripts/release.mjs'
 import { prepare, verifyPush } from '../scripts/release-pr.mjs'
 
 // A real local remote, tags and merges. Only the GitHub PR API is simulated.
@@ -19,7 +19,8 @@ function project(t) {
   git('config', 'user.email', 'test@example.org')
   git('init', '--bare', '-b', 'main', join(temp, 'remote'))
   git('remote', 'add', 'origin', join(temp, 'remote'))
-  for (const file of ['scripts/release-packages.json', 'packages/markdown/package.json', 'packages/tailwind/package.json',
+  const optional = releasePackages().slice(1, -1).map(pkg => pkg.path + '/package.json')
+  for (const file of ['scripts/release-packages.json', ...optional,
     'package.json', 'package-lock.json', 'packages/create-kiem/package.json', 'packages/vscode/package.json',
     'README.md', 'packages/create-kiem/README.md', 'starter/src/pages/index.kiem', 'starter/src/pages/guide.kiem',
     'starter/src/content/guide.md', 'site/src/components/SiteHeader.kiem', 'site/src/pages/index.kiem',

@@ -72,7 +72,7 @@ test('static paths share bundles by rendered features, excluding inactive compon
   assert.equal(readdirSync(join(root, 'dist/client/_kiem')).length, 3)
   assert.doesNotMatch(simple.js, /data-model|data-show|valueAsNumber|toggleAttribute/)
   assert.doesNotMatch(drops.js, /data-model|valueAsNumber/)
-  assert.doesNotMatch(form.js, /data-show|data-on-click|toggleAttribute/)
+  assert.doesNotMatch(form.js, /data-show|data-on-click|toggleAttribute|defaultSelected|selectedIndex/)
   assert.ok(route('/count').jsBytes < route('/water').jsBytes)
 
   for (const { doc } of [simple, other]) {
@@ -184,6 +184,28 @@ test('both adapters keep dynamic bindings usable without running a request loade
       assert.equal(msg.textContent, query ? '0' : '-3')
       assert.equal(msg.hidden, !!query)
     }
+  }
+})
+
+test('only dropdowns need selection tracking in static and request bundles', async t => {
+  const dropdown = `<form data-state='{"room":"Hall"}'>
+    <select data-model="room"><option>Hall</option><option>Garden</option></select>
+    <output data-value="room"></output>
+  </form>`
+  const root = project(t, {
+    'pages/index.kiem': dropdown, 'pages/live.kiem': dropdown, 'pages/live.page.ts': "export const render = 'request'",
+  })
+  add(root, ['node'])
+  const routes = await buildSite(root)
+  const { handler } = await import(pathToFileURL(join(root, 'dist/server/entry.mjs')).href)
+  for (const route of routes) {
+    assert.deepEqual(route.clientFeatures, ['modelReset', 'modelSelect', 'value'])
+    const html = route.mode === 'request' ? await (await handler(new Request('https://example.test/live'))).text() : undefined
+    const { doc } = open(t, root, route, html, doc => { doc.querySelector('select').selectedIndex = 1 })
+    assert.equal(doc.querySelector('output').textContent, 'Garden')
+    doc.querySelector('form').reset()
+    await Promise.resolve()
+    assert.equal(doc.querySelector('output').textContent, 'Hall')
   }
 })
 

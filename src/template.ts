@@ -134,7 +134,7 @@ const stateBindings = new WeakMap<Template, StateBinding[]>()
 
 // Only the kind of operation matters. Keys, literals and initial values
 // never enter the bundle or its cache key.
-function collectFeature(features: Set<ClientFeature>, key: string, value?: string, inputType?: string) {
+function collectFeature(features: Set<ClientFeature>, tag: string, key: string, value?: string, inputType?: string) {
   if (key === 'data-value') features.add('value')
   if (key === 'data-show') {
     features.add('show')
@@ -153,6 +153,10 @@ function collectFeature(features: Set<ClientFeature>, key: string, value?: strin
     }
   }
   if (key === 'data-model') {
+    if (tag === 'select') {
+      features.add('modelSelect')
+      return
+    }
     const type = inputType?.toLowerCase()
     if (type === undefined || type === 'checkbox') features.add('modelCheckbox')
     if (type === undefined || type === 'radio') features.add('modelRadio')
@@ -166,8 +170,8 @@ function collectFeature(features: Set<ClientFeature>, key: string, value?: strin
 export function possibleFeatures(templates: Template[]) {
   const features = new Set<ClientFeature>()
   for (const template of templates) {
-    for (const { key, value, inputType } of stateBindings.get(template) ?? []) {
-      collectFeature(features, key, value, inputType)
+    for (const { tag, key, value, inputType } of stateBindings.get(template) ?? []) {
+      collectFeature(features, tag, key, value, inputType)
       // A component may sit inside a form provided by its caller.
       if (key === 'data-model') features.add('modelReset')
     }
@@ -868,7 +872,7 @@ export function validate(
           if (!clientAttrs.has(name) || name === 'data-state') continue
           attribute = name
           if (!local) throw new Error(`${name} requires data-state`)
-          if (features) collectFeature(features, name, value, tag === 'input' ? attrs.get('type') ?? '' : '')
+          if (features) collectFeature(features, tag, name, value, tag === 'input' ? attrs.get('type') ?? '' : '')
           if (name === 'data-on-click') parseAction(local, value)
           else if (name === 'data-show') {
             const visible = parseShow(local, value)()

@@ -4,7 +4,7 @@ import type { Diagnostic } from './diagnostic.js'
 // and direct imports of mount() must handle markup we haven't seen yet.
 export const clientFeatures = [
   'value', 'show', 'compare', 'step', 'toggle', 'assign',
-  'modelText', 'modelCheckbox', 'modelRadio', 'modelNumber', 'modelReset',
+  'modelText', 'modelSelect', 'modelCheckbox', 'modelRadio', 'modelNumber', 'modelReset',
 ] as const
 export type ClientFeature = typeof clientFeatures[number]
 declare global {
@@ -18,11 +18,12 @@ const hasToggle = import.meta.kiem_toggle !== false
 const hasAssign = import.meta.kiem_assign !== false
 const hasClick = hasStep || hasToggle || hasAssign
 const hasText = import.meta.kiem_modelText !== false
+const hasSelect = import.meta.kiem_modelSelect !== false
 const hasCheckbox = import.meta.kiem_modelCheckbox !== false
 const hasRadio = import.meta.kiem_modelRadio !== false
 const hasNumber = import.meta.kiem_modelNumber !== false
 const hasReset = import.meta.kiem_modelReset !== false
-const hasModel = hasText || hasCheckbox || hasRadio || hasNumber
+const hasModel = hasText || hasSelect || hasCheckbox || hasRadio || hasNumber
 
 // Keep the browser entry self-contained. Programmatic mount() may also run
 // against newly inserted markup that the build never saw.
@@ -111,7 +112,7 @@ export function assertModel(
   assertKey(state, key)
   const kind = type.toLowerCase()
   const input = tag === 'input'
-  const text = hasText && (tag === 'textarea' || (tag === 'select' && !multiple) ||
+  const text = (hasSelect && tag === 'select' && !multiple) || hasText && (tag === 'textarea' ||
     (input && ['', 'text', 'search', 'email', 'tel', 'url'].includes(kind)))
   if (text && typeof state[key] === 'string') return 'text'
   if (hasRadio && input && kind === 'radio' && hasValueAttribute && typeof state[key] === 'string') return 'radio'
@@ -156,7 +157,7 @@ export function parseAction(state: State, source: string): () => void {
 // Compare with HTML defaults before the first effect overwrites live values.
 // Use the browser's own normalization for e.g. range midpoints and email spaces.
 function edited(node: Element): boolean {
-  if (hasText && node.localName === 'select') {
+  if (hasSelect && node.localName === 'select') {
     const select = node as HTMLSelectElement
     const options = [...select.options]
     let index = options.findLastIndex(option => option.defaultSelected)

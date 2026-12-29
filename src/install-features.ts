@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { existsSync, lstatSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { DiagnosticError, issue } from './diagnostic.js'
 import { lockfiles, projectManifest, resolveFeature, type Extracted, type featurePlan, type Manager } from './feature-packages.js'
 
@@ -11,7 +12,9 @@ export type Installer = (root: string, manager: Manager) => void
 // lifecycle scripts by default. Yarn Classic and Berry have different flags.
 const install: Installer = (root, manager) => {
   const args = ['install']
-  if (manager === 'npm') args.push('--workspaces=false')
+  // npm 11 can keep removed packages in node_modules with --workspaces=false.
+  // The workspace guard runs first. Anchor npm to this project explicitly.
+  if (manager === 'npm') args.push('--prefix', '.')
   if (manager === 'pnpm') args.push('--ignore-workspace')
   if (manager !== 'deno' && manager !== 'yarn') args.push('--ignore-scripts')
   const shim = process.platform === 'win32' && ['npm', 'pnpm', 'yarn'].includes(manager)
@@ -44,40 +47,50 @@ function replace(path: string, bytes: string | Buffer, mode?: number) {
 // An install inside a workspace can mutate a lockfile outside the project.
 // Leave that update to the workspace manager and verify the result on retry.
 function checkBoundary(root: string) {
-  for (let dir = dirname(resolve(root)); ; dir = dirname(dir)) {
+  for (let dir = resolve(root); ; dir = dirname(dir)) {
     const file = join(dir, 'package.json')
     if (existsSync(join(dir, 'pnpm-workspace.yaml')) ||
         (existsSync(file) && projectManifest(dir).workspaces))
       throw issue('WORKSPACE_INSTALL', 'scaffold', 'This install may change a workspace outside the project.', {
-        file: 'package.json', hint: 'Install the requested packages in this workspace first, then repeat kiem add.',
+        file: 'package.json', hint: 'Manage dependencies with the workspace package manager, then retry.',
       })
     if (dir === dirname(dir)) return
   }
 }
 
-export function prepareInstall(root: string, plan: ReturnType<typeof featurePlan>, registry?: Extracted) {
-  const manager = plan.packageManager!
+type Plan = ReturnType<typeof featurePlan>
+const fields = ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies']
+const exact = (spec: unknown) => typeof spec === 'string' && /^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/.test(spec)
+
+export function prepareInstall(root: string, plan: Plan, registry?: Extracted, update = false) {
   const manifest = projectManifest(root)
   const requested: string[] = []
   let changed = false
   for (const pkg of plan.providers) {
     if (pkg.source !== 'package') continue
     const { name, version } = pkg
+    const declared = fields.filter(field => Object.hasOwn(manifest[field] ?? {}, name))
+    const field = declared[0]
+    const current = manifest[field]?.[name]
+    let compatible = false
     try {
       resolveFeature(root, pkg.feature, registry)
-      continue
+      compatible = true
     } catch (error) {
       if (!(error instanceof DiagnosticError) ||
           !['MISSING_INTEGRATION', 'INCOMPATIBLE_INTEGRATION'].includes(error.diagnostic.code)) throw error
     }
-    const fields = ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies']
-    const declared = fields.filter(field => Object.hasOwn(manifest[field] ?? {}, name))
+    if (compatible && (!update || current === version)) continue
     if (declared.length) {
-      if (declared.length !== 1 || !['dependencies', 'devDependencies'].includes(declared[0]) ||
-          manifest[declared[0]][name] !== version)
+      if (declared.length !== 1 || !['dependencies', 'devDependencies'].includes(field) ||
+          (current !== version && (!update || !exact(current))))
         throw issue('INTEGRATION_VERSION_CONFLICT', 'scaffold', 'A different dependency is already declared for ' + name + '.', {
           file: 'package.json', hint: `Review the existing entry and install ${name}@${version} before retrying.`,
         })
+      if (current !== version) {
+        manifest[field][name] = version
+        changed = true
+      }
     } else {
       (manifest.devDependencies ??= {})[name] = version
       changed = true
@@ -85,6 +98,50 @@ export function prepareInstall(root: string, plan: ReturnType<typeof featurePlan
     requested.push(name + '@' + version)
   }
   if (!requested.length) return
+  return prepareChanges(root, plan.packageManager!, manifest, requested, changed, run => {
+    const features = plan.providers.filter(pkg => pkg.source === 'package').map(pkg => pkg.feature)
+    // A previous resolve can cache a missing package or an older exports map
+    // for the process lifetime. Verify real installs in a fresh resolver.
+    if (run === install && !registry) {
+      const flags = process.versions.deno ? ['run', '--allow-read'] : []
+      const verify = fileURLToPath(new URL('./verify-features.js', import.meta.url))
+      const result = spawnSync(process.execPath, [...flags, verify, resolve(root), ...features], {
+        stdio: 'ignore', timeout: 15000,
+      })
+      if (result.error || result.status !== 0) throw new Error('Verification failed')
+    } else for (const feature of features) resolveFeature(root, feature, registry)
+  })
+}
+
+// Only remove the direct, exact development pins that Kiem itself writes.
+// Other fields, ranges, workspace links and shared imports belong to the user.
+export function prepareRemoval(root: string, plan: Plan, shared: Set<string>) {
+  const manifest = projectManifest(root)
+  const requested: string[] = []
+  const retained: string[] = []
+  for (const pkg of plan.providers) {
+    if (pkg.source !== 'package') continue
+    const { name } = pkg
+    const declared = fields.filter(field => Object.hasOwn(manifest[field] ?? {}, name))
+    if (!declared.length) continue
+    if (declared.length !== 1 || declared[0] !== 'devDependencies' ||
+        !exact(manifest.devDependencies[name]) || shared.has(name) ||
+        Object.values(manifest.scripts ?? {}).some(cmd => typeof cmd === 'string' && cmd.includes(name))) {
+      retained.push(name)
+      continue
+    }
+    delete manifest.devDependencies[name]
+    requested.push(name)
+  }
+  const pending = requested.length ? prepareChanges(root, plan.packageManager!, manifest, requested, true, () => {
+    const installed = projectManifest(root)
+    if (requested.some(name => installed.devDependencies?.[name])) throw new Error('Dependency retained')
+  }) : undefined
+  return { pending, retained }
+}
+
+function prepareChanges(root: string, manager: Manager, manifest: ReturnType<typeof projectManifest>,
+  requested: string[], changed: boolean, verify: (run: Installer) => void) {
   checkBoundary(root)
   const original = snapshot(root, 'package.json')
   const config = snapshot(root, 'kiem.config.json')
@@ -95,7 +152,7 @@ export function prepareInstall(root: string, plan: ReturnType<typeof featurePlan
     try {
       if (changed) replace(original.path, JSON.stringify(manifest, null, 2) + '\n', original.mode)
       run(root, manager)
-      for (const pkg of plan.providers) resolveFeature(root, pkg.feature, registry)
+      verify(run)
       // No config change until the entire dependency set is usable.
       const current = snapshot(root, config.file)
       if (current.bytes ? !config.bytes?.equals(current.bytes) : config.bytes) throw new Error('Config changed')

@@ -38,15 +38,18 @@ Show version, source, compatibility and enabled state for official features.
 Read the project manifest and configuration without running loaders or installing packages.
 Use kiem doctor --json for project checks alongside this inventory.`,
 
-  update: `kiem update <feature> [...] --dry-run [--root <dir>] [--json]
+  update: `kiem update <feature> [...] [--dry-run] [--root <dir>] [--json]
 
-Preview alignment with the installed Kiem version. No registry queries or file changes.
+Align the named packages with the installed Kiem version. Repair missing
+packages for enabled integrations. Use --dry-run to preview without installing.
+This command never updates Kiem itself or enables a disabled feature.
   kiem update markdown tailwind --dry-run`,
 
-  remove: `kiem remove <feature> [...] --dry-run [--root <dir>] [--json]
+  remove: `kiem remove <feature> [...] [--dry-run] [--root <dir>] [--json]
 
-Preview config and dependency checks before disabling features.
-This preview cannot prove that removal is safe. It never writes files.
+Disable selected features and remove unused exact development pins.
+Check source files without running loaders. Preserve user CSS and content.
+Use --dry-run to inspect dependencies and blockers without writing files.
   kiem remove cloudflare --dry-run`,
 
   add: `kiem add <feature> [...] [--dry-run] [--root <dir>] [--json]

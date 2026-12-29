@@ -1,4 +1,5 @@
 import type { MotionTrace } from './motion.js'
+import type { RedirectConfig } from './redirects.js'
 import type { ClientFeature } from './client.js'
 import { isRead, methodNotAllowed, runEndpoint, type Handlers } from './endpoint.js'
 import { contextualize, DiagnosticError, issue } from './diagnostic.js'
@@ -14,7 +15,7 @@ export interface CloudflareBindings {
   r2_buckets?: { binding: string; bucket_name: string }[]
 }
 
-export interface ProjectConfig {
+export interface ProjectConfig extends RedirectConfig {
   generator?: boolean | 'name'
   experimental?: { motion?: boolean }
   node?: boolean

@@ -379,10 +379,15 @@ export async function main(args: string[], wizard?: CreateWizard): Promise<void>
     if (command === 'check' && values['deny-warnings'] && !values.seo)
       throw new CliError('USAGE', 'Use kiem check --seo --deny-warnings to fail on SEO warnings.')
     const limit = values['max-js'] === undefined ? undefined : parseBytes(values['max-js'])
-    const { analyze, buildSite, jsMeasurement } = await import('./build.js')
+    const { analyzeProject, buildSite, jsMeasurement } = await import('./build.js')
     const audit = values.seo ? new (await import('./seo.js')).SeoAudit() : undefined
     const checks = command === 'check' ? new Map<string, Diagnostic[]>() : undefined
-    const reports = command === 'build' ? await buildSite(root) : await analyze(root, { links: values.links, seo: audit, warnings: checks })
+    const { reports, redirectExecutor } = command === 'build'
+      ? { reports: await buildSite(root), redirectExecutor: undefined }
+      : await analyzeProject(root, { links: values.links, seo: audit, warnings: checks })
+    const routing = redirectExecutor === 'node'
+      ? 'Node serves the redirect policy. Run kiem build' + rootFlag(values.root) + ' and deploy dist/ with its server.'
+      : 'Redirect policy handled by ' + redirectExecutor + '.'
     const path = first === undefined ? undefined : routePath(first)
     const routes = selectRoutes(reports, path)
     if (values.source) {
@@ -390,9 +395,15 @@ export async function main(args: string[], wizard?: CreateWizard): Promise<void>
     }
     if (command === 'why' && !json) {
       const { formatWhy } = await import('./why.js')
-      return print(formatWhy(routes, values))
+      const note = redirectExecutor && values.server ? '\n' + routing : ''
+      return print(formatWhy(routes, values) + note)
     }
     const failures: Diagnostic[] = []
+    // A site-wide check must account for redirects with no request page.
+    if (!path && values.static && redirectExecutor === 'node')
+      failures.push(issue('REDIRECT_SERVER', 'check', 'The Node redirect policy needs dist/server.mjs.', {
+        file: 'kiem.config.json', hint: routing,
+      }).diagnostic)
     let delegated = 0
     const lines: string[] = []
     const reasons: Record<string, string[]> = {}
@@ -444,6 +455,7 @@ export async function main(args: string[], wizard?: CreateWizard): Promise<void>
       }
       if (command === 'why' || values.js || values.css || values.server || (command === 'inspect' && values.links)) {
         reasons[r.path] = explain(r, values)
+        if (redirectExecutor && values.server) reasons[r.path].push(routing)
         lines.push(...reasons[r.path].map((reason) => '  ' + reason))
       }
     }
@@ -465,7 +477,7 @@ export async function main(args: string[], wizard?: CreateWizard): Promise<void>
         })
       }
     }
-    const details = { root, routes, jsMeasurement, ...(seo && { seo: { checked: seo.checked, skipped: seo.skipped } }) }
+    const details = { root, routes, jsMeasurement, ...(redirectExecutor && { redirectExecutor }), ...(seo && { seo: { checked: seo.checked, skipped: seo.skipped } }) }
     if (failures.length) {
       const violations = failures.map(d => d.origin === 'generated'
         ? `${d.route} · HTML line ${d.line} · ${d.message}`

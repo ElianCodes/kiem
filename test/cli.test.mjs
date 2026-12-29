@@ -447,3 +447,24 @@ test('static GET with POST shows the server deployment requirement in check and 
   assert.match(reason, /Static HTML.*POST.*signup.page.js.*kiem build.*dist\/client/)
   assert.match(run('why', '/signup', '--server', '--root', root).stdout, /static \+ POST[\s\S]*Deploy.*kiem build/)
 })
+
+test('site-wide static checks account for Node-only redirect handling', t => {
+  const root = emptyRoot(t)
+  const pages = join(root, 'src/pages')
+  mkdirSync(pages, { recursive: true })
+  const local = (status, ...args) => cli(status, ...args, '--root', root)
+  const configure = adapter => writeFileSync(join(root, 'kiem.config.json'), JSON.stringify({
+    [adapter]: true, trailingSlash: 'always', redirects: [{ from: '/old', to: '/hello/', status: 302 }],
+  }))
+  writeFileSync(join(pages, 'hello.kiem'), '<h1>Hello</h1>')
+  configure('node')
+  const result = local(1, 'check', '--static')
+  assert.equal(result.redirectExecutor, 'node')
+  assert.equal(result.diagnostics[0].code, 'REDIRECT_SERVER')
+  assert.equal(result.diagnostics[0].file, 'kiem.config.json')
+  assert.equal(local(0, 'check', '/hello', '--static').routes[0].mode, 'static')
+  assert.match(local(0, 'why', '--server').reasons['/hello'].join(' '), /Node serves the redirect policy/)
+  assert.match(run('why', '--server', '--root', root).stdout, /Node serves the redirect policy/)
+  configure('cloudflare')
+  assert.equal(local(0, 'check', '--static').redirectExecutor, 'cloudflare-assets')
+})

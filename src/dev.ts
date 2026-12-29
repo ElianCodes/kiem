@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { createServer, type ViteDevServer } from './vite.js'
-import { readConfig } from './scaffold.js'
-import { discover } from './project.js'
+import { readConfig, readSite } from './scaffold.js'
+import { planRedirects, redirectHandler } from './redirects.js'
+import { discover, files } from './project.js'
 import { isRead, methodNotAllowed, runEndpoint, supported } from './endpoint.js'
 import { nodeRequest, sendResponse } from './http.js'
 import { match, renderPage } from './route.js'
@@ -106,6 +107,27 @@ export async function createDevServer(
               res.end(req.method === 'HEAD' ? undefined : client)
               return
             }
+            let discovered: Awaited<ReturnType<typeof discover>> | undefined
+            try {
+              const config = readConfig(root)
+              // Avoid loading every page for Vite's modules and unrelated public assets.
+              const alias = config.redirects?.some(rule =>
+                (decodeURIComponent(rule.from).replace(/\/$/, '') || '/') === path)
+              const page = config.trailingSlash && /^\/[\p{L}\p{N}_/-]*$/u.test(path)
+              if (alias || page) {
+                discovered = await discover(root, file => vite.ssrLoadModule(file))
+                const plan = planRedirects(config, discovered, [...files(resolve(root, 'public'), '', true)], readSite(root))
+                if (plan) {
+                  const response = await redirectHandler(plan)(new Request(origin + target, { method: req.method }))
+                  if (response) {
+                    response.headers.set('Cache-Control', 'no-store')
+                    return await sendResponse(response, res, req.method === 'HEAD')
+                  }
+                }
+              }
+            } catch (error) {
+              return report(error)
+            }
             // Leave Vite's own modules and public assets to its standard middleware.
             if (
               path !== '/' &&
@@ -120,7 +142,7 @@ export async function createDevServer(
 
             try {
               // Discover on demand so new pages, components and config changes appear without restart.
-              const routes = await discover(root, (file) => vite.ssrLoadModule(file))
+              const routes = discovered ?? await discover(root, (file) => vite.ssrLoadModule(file))
               const exact = routes.find((r) => r.mode === 'static' && r.paths.includes(path))
               const fallback = routes.find((r) => r.mode === 'static' && r.pattern === '/404')
               const candidates = exact ? [exact] : routes.filter((r) => r.mode === 'request')

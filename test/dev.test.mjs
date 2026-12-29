@@ -176,3 +176,24 @@ test('moving an underscore page and API to drafts removes them after a rebuild',
     }
   }
 })
+
+test('dev matches encoded aliases before Vite and notices config changes', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'kiem-dev-redirects-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  await mkdir(join(root, 'src/pages'), { recursive: true })
+  await writeFile(join(root, 'src/pages/new.kiem'), '<h1>New</h1>')
+  const config = join(root, 'kiem.config.json')
+  await writeFile(config, JSON.stringify({
+    node: true, trailingSlash: 'never', redirects: [{ from: '/old%20page', to: '/new', status: 301 }],
+  }))
+  const server = await createDevServer(root, 4321, true)
+  t.after(() => server.close())
+  const result = await send(server, '/old%20page/?v=1', 'HEAD')
+  assert.equal(result.status, 301)
+  assert.equal(result.headers.location, '/new?v=1')
+  assert.equal(result.headers['cache-control'], 'no-store')
+  assert.equal(result.body, '')
+  assert.equal((await send(server, '/new/')).headers.location, '/new')
+  await writeFile(config, '{}')
+  assert.equal((await send(server, '/old%20page')).status, 404)
+})

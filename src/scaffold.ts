@@ -1,3 +1,4 @@
+import { redirectConfig } from './redirects.js'
 import type { CloudflareBindings, ProjectConfig } from './route.js'
 import { randomUUID } from 'node:crypto'
 import {
@@ -137,6 +138,7 @@ export function readConfig(root: string) {
   cloudflareBindings(current)
   const generator: NonNullable<ProjectConfig['generator']> = current.generator === 'name' ? 'name' : current.generator !== false
   return {
+    ...redirectConfig(current),
     generator,
     node: current.node === true,
     markdown: current.markdown === true,

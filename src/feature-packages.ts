@@ -103,6 +103,36 @@ export function featureDependencies(plan: ReturnType<typeof featurePlan>, framew
   return dependencies
 }
 
+// Resolution never imports project code. Inspection and loading must agree
+// about the exact package identity, version and executable location.
+function installedPackage(root: string, name: string, version: string) {
+  const project = createRequire(resolve(root, 'package.json'))
+  let path, entry
+  try {
+    path = project.resolve(name + '/package.json')
+    entry = project.resolve(name)
+  } catch {
+    return
+  }
+  let installed
+  try {
+    installed = JSON.parse(readFileSync(path, 'utf8'))
+  } catch { /* Invalid metadata must never be treated as compatible. */ }
+  const local = relative(dirname(path), entry)
+  const compatible = installed?.name === name && installed?.version === version &&
+    !isAbsolute(local) && local !== '..' && !local.startsWith('..' + sep)
+  // Never echo a dependency specifier. It could contain private registry data.
+  const actual = installed?.version
+  return {
+    entry: pathToFileURL(entry).href, compatible,
+    version: typeof actual === 'string' && /^\d+\.\d+\.\d+(?:[-+][a-zA-Z0-9.+-]+)?$/.test(actual) ? actual : null,
+  }
+}
+
+function declared(manifest: ReturnType<typeof projectManifest>, name: string) {
+  return !!(manifest.dependencies?.[name] || manifest.devDependencies?.[name])
+}
+
 // Resolve the manifest and executable independently from the consuming project.
 // Resolution never imports an integration or runs an installer.
 export function resolveFeature(root: string, feature: string, registry?: Extracted) {
@@ -115,22 +145,35 @@ export function resolveFeature(root: string, feature: string, registry?: Extract
     hint: `Run "kiem add ${feature}" to install ${name}@${version} in this project.`,
   }
   const missing = () => issue('MISSING_INTEGRATION', 'config', `"${feature}" requires ${name}@${version}.`, where)
-  if (!manifest.dependencies?.[name] && !manifest.devDependencies?.[name]) throw missing()
-  const project = createRequire(resolve(root, 'package.json'))
-  let path, entry
-  try {
-    path = project.resolve(name + '/package.json')
-    entry = project.resolve(name)
-  } catch {
-    throw missing()
-  }
-  let installed
-  try {
-    installed = JSON.parse(readFileSync(path, 'utf8'))
-  } catch { /* Invalid metadata must never be treated as compatible. */ }
-  const local = relative(dirname(path), entry)
-  if (installed?.name !== name || installed?.version !== version ||
-      isAbsolute(local) || local === '..' || local.startsWith('..' + sep))
+  if (!declared(manifest, name)) throw missing()
+  const installed = installedPackage(root, name, version)
+  if (!installed) throw missing()
+  if (!installed.compatible)
     throw issue('INCOMPATIBLE_INTEGRATION', 'config', `Expected ${name}@${version} for this Kiem version.`, where)
-  return pathToFileURL(entry).href
+  return installed.entry
+}
+
+export function inspectFeatures(root: string, config: Record<string, unknown> & { experimental?: { motion?: boolean } }, registry?: Extracted) {
+  const manifest = projectManifest(root)
+  const requiredVersion: string = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version
+  const providers = featuresList.map(feature => {
+    const pkg = provider(feature, registry)
+    const enabled = feature === 'motion' ? config.experimental?.motion === true : config[feature] === true
+    const base = { feature, source: pkg.source, kind: pkg.kind, enabled, requiredVersion }
+    if (pkg.source === 'bundled')
+      return { ...base, declared: false, installed: true, compatible: true, version: requiredVersion }
+    const { name } = pkg
+    const direct = declared(manifest, name)
+    const resolved = pkg.source === 'workspace'
+      ? { compatible: true, version: requiredVersion }
+      : installedPackage(root, name, requiredVersion)
+    const compatible = resolved?.compatible ?? false
+    const hint = pkg.source === 'package' && enabled && (!direct || !compatible)
+      ? direct && resolved ? 'Align ' + name + ' with ' + requiredVersion + ' in package.json and reinstall.'
+        : 'Run kiem add ' + feature + ' to install ' + name + '@' + requiredVersion + '.'
+      : undefined
+    return { ...base, name, declared: direct, installed: !!resolved, compatible, version: resolved?.version ?? null, hint }
+  })
+  const activeAdapters = providers.filter(p => p.kind === 'adapter' && p.enabled).map(p => p.feature)
+  return { providers, activeAdapters }
 }

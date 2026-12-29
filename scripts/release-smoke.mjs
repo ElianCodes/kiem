@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { execFile, execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { once } from 'node:events'
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { homedir, tmpdir } from 'node:os'
 import { delimiter, dirname, join, resolve } from 'node:path'
@@ -79,6 +79,35 @@ async function npm(cwd, ...args) {
   console.log('$ npm ' + args.join(' '))
   const { stdout } = await promisify(execFile)('npm', args, { cwd, timeout: 120000, env: environment() })
   process.stdout.write(stdout)
+}
+
+// Include source, generated output, lockfiles and installed packages. A read-only
+// command must leave the entire consumer untouched, even when it exits in error.
+function projectDigest(root) {
+  const hash = createHash('sha256')
+  for (const file of readdirSync(root, { recursive: true }).sort()) {
+    const path = join(root, file)
+    const stat = lstatSync(path)
+    hash.update(JSON.stringify([file, stat.mode, stat.size, stat.mtimeMs]))
+    if (stat.isFile()) hash.update(readFileSync(path))
+    if (stat.isSymbolicLink()) hash.update(readlinkSync(path))
+  }
+  return hash.digest('hex')
+}
+
+function markdownStatus(report, installedVersion) {
+  assert.deepEqual(report.activeAdapters, [])
+  assert.deepEqual(report.providers.map(p => p.feature).sort(),
+    ['cloudflare', 'markdown', 'motion', 'netlify', 'node', 'tailwind', 'vercel'])
+  const pkg = report.providers.find(p => p.feature === 'markdown')
+  assert.equal(pkg.kind, 'integration')
+  assert.equal(pkg.name, '@kiemlabs/markdown')
+  assert.equal(pkg.enabled, true)
+  assert.equal(pkg.declared, installedVersion !== null)
+  assert.equal(pkg.installed, installedVersion !== null)
+  assert.equal(pkg.compatible, installedVersion === version)
+  assert.equal(pkg.requiredVersion, version)
+  assert.equal(pkg.version, installedVersion)
 }
 
 // Exercise each adapter in an independent project. The installed CLI has no
@@ -297,6 +326,14 @@ try {
     { cwd: minimal, env: environment(), timeout: 50000 }).then(result => JSON.parse(result.stdout))
   const legacy = '{ "markdown": true, "tailwind": true, "experimental": { "motion": true } }'
   writeFileSync(join(minimal, 'kiem.config.json'), legacy)
+  const beforeInspection = projectDigest(minimal)
+  markdownStatus(await cli('list'), null)
+  await assert.rejects(cli('doctor'), error => {
+    const report = JSON.parse(error.stdout)
+    markdownStatus(report, null)
+    return error.code === 1 && report.diagnostics[0].code === 'MISSING_INTEGRATION'
+  })
+  assert.equal(projectDigest(minimal), beforeInspection)
   const preview = await cli('add', 'tailwind', 'markdown', '--dry-run')
   assert.deepEqual(preview.installPackages, ['@kiemlabs/tailwind@' + version, '@kiemlabs/markdown@' + version])
   assert.deepEqual(json(join(minimal, 'package.json')).devDependencies, { kiem: dependency })
@@ -311,10 +348,24 @@ try {
   assert.equal((await cli('build')).routes.length, 2)
   assert.match(readFileSync(join(minimal, 'dist/client/_kiem/tailwind.css'), 'utf8'), /\.font-bold/)
   assert.match(readFileSync(join(minimal, 'dist/client/hello/index.html'), 'utf8'), /Hello Kiem/)
+  async function readOnlyPlan(command, installedVersion) {
+    const before = projectDigest(minimal)
+    markdownStatus(await cli('list'), installedVersion)
+    if (installedVersion === version) markdownStatus(await cli('doctor'), version)
+    const plan = await cli(command, 'markdown', '--dry-run')
+    assert.equal(plan.dryRun, true)
+    assert.deepEqual(plan.changes.map(change => change.feature), ['markdown'])
+    assert.equal(projectDigest(minimal), before)
+    await assert.rejects(cli(command, 'markdown'), error =>
+      error.code === 1 && JSON.parse(error.stdout).error.code === 'USAGE')
+    assert.equal(projectDigest(minimal), before)
+  }
+  await readOnlyPlan('remove', version)
   const pkg = join(modules, '@kiemlabs/markdown/package.json')
   writeFileSync(pkg, JSON.stringify({ ...json(pkg), version: '0.0.0' }))
+  await readOnlyPlan('update', '0.0.0')
   await assert.rejects(cli('doctor'), error => JSON.parse(error.stdout).diagnostics[0].code === 'INCOMPATIBLE_INTEGRATION')
-  console.log('PASS upgrade preview, add, idempotent retry, CSS, Markdown and incompatible package diagnosis')
+  console.log('PASS upgrade, retry, CSS, Markdown, package inspection and read-only removal and update plans')
   await dev()
   await npm(site, 'run', 'check')
   await npm(site, 'run', 'build')

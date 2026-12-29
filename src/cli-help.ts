@@ -32,6 +32,23 @@ Request pages report possible output without calling load().
 Use kiem inspect to list source files and components. Use kiem check to
 enforce a rule, e.g. kiem check /guide --static --max-js 0.`,
 
+  list: `kiem list [--root <dir>] [--json]
+
+Show version, source, compatibility and enabled state for official features.
+Read the project manifest and configuration without running loaders or installing packages.
+Use kiem doctor --json for project checks alongside this inventory.`,
+
+  update: `kiem update <feature> [...] --dry-run [--root <dir>] [--json]
+
+Preview alignment with the installed Kiem version. No registry queries or file changes.
+  kiem update markdown tailwind --dry-run`,
+
+  remove: `kiem remove <feature> [...] --dry-run [--root <dir>] [--json]
+
+Preview config and dependency checks before disabling features.
+This preview cannot prove that removal is safe. It never writes files.
+  kiem remove cloudflare --dry-run`,
+
   add: `kiem add <feature> [...] [--dry-run] [--root <dir>] [--json]
 
 Enable one or more features in kiem.config.json. Separate names with spaces.

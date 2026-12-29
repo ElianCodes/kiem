@@ -9,6 +9,16 @@
     ]
   },
   {
+    "name": "@kiemlabs/markdown",
+    "path": "packages/markdown",
+    "files": ["index.mjs", "index.d.mts"]
+  },
+  {
+    "name": "@kiemlabs/tailwind",
+    "path": "packages/tailwind",
+    "files": ["index.mjs", "index.d.mts"]
+  },
+  {
     "name": "create-kiem",
     "path": "packages/create-kiem",
     "files": ["index.mjs", "wizard.mjs"]

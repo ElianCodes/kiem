@@ -8,6 +8,7 @@ import { build, createServer, type InlineConfig } from './vite.js'
 import { contextualize, issue, type Diagnostic } from './diagnostic.js'
 import { checkFormButtons } from './lint.js'
 import { fixLoaderStack } from './reporter.js'
+import { tailwind, tailwindPath } from './tailwind.js'
 import { traceLinks, type LocalLink } from './links.js'
 import { emptyMotion, type MotionReport, type MotionTrace } from './motion.js'
 import type { SeoAudit } from './seo.js'
@@ -47,7 +48,6 @@ export interface Report {
 }
 
 type Assets = Map<string, Buffer>
-const tailwindPath = '/_kiem/tailwind.css'
 const here = (file: string) => fileURLToPath(new URL(file, import.meta.url))
 const viteOptions = (root: string): InlineConfig => ({
   root,
@@ -282,16 +282,7 @@ async function prepare(root: string, { links, seo, warnings }: AnalysisOptions =
     const redirects = planRedirects(config, routes, publicFiles, site)
     if (redirects?.executor === 'cloudflare-assets' && redirects.rules.length)
       assets.set('/_redirects', Buffer.from(assetRedirects(redirects)))
-    if (config.tailwind) {
-      const { tailwind } = await import('./tailwind.js')
-      try {
-        assets.set(tailwindPath, Buffer.from(await tailwind(root)))
-      } catch (error) {
-        throw contextualize(error, 'TAILWIND_FAILED', 'build', {
-          file: 'src/styles/tailwind.css', hint: 'Check the stylesheet and its imports, then run kiem check again.',
-        })
-      }
-    }
+    if (config.tailwind) assets.set(tailwindPath, Buffer.from(await tailwind(root)))
     // Cache per build. Paths with the same capabilities share one immutable
     // asset, independent of template identity or the order of the bindings.
     const clients = new Map<string, string>()

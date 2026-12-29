@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { text } from 'node:stream/consumers'
-import { buildSite } from '../lib/build.js'
+import { analyze, buildSite } from '../lib/build.js'
 import { createDevServer } from '../lib/dev.js'
 import { add } from '../lib/scaffold.js'
 import { tailwind } from '../lib/tailwind.js'
@@ -80,4 +80,49 @@ test('development styles reflect edited classes without stale utilities', async 
   const css = await get(vite, sheet)
   assert.match(css, /\.p-8\{/)
   assert.doesNotMatch(css, /\.p-4\{/)
+})
+
+test('theme changes reach dev and check, and disabling Tailwind leaves the theme intact', async (t) => {
+  const root = await site(t)
+  const theme = join(root, 'src/styles/tailwind.css')
+  const css = join(root, 'dist/client', sheet)
+  const source = '@theme { --color-sprout: #bada55; }'
+  await writeFile(join(root, 'src/pages/index.kiem'), '<div class="text-sprout">Hello</div>')
+  add(root, ['tailwind'])
+  const vite = await createDevServer(root, 5173, true)
+  t.after(() => vite.close())
+  assert.doesNotMatch(await get(vite, sheet), /\.text-sprout\{/)
+  await writeFile(theme, source)
+  const edited = await get(vite, sheet)
+  assert.match(edited, /\.text-sprout\{/)
+  const [checked] = await analyze(root)
+  assert.deepEqual(checked.stylesheets, [{ source: sheet, bytes: Buffer.byteLength(edited) }])
+  await assert.rejects(readFile(css), { code: 'ENOENT' })
+  await buildSite(root)
+  assert.equal(await readFile(css, 'utf8'), edited)
+  await writeFile(join(root, 'kiem.config.json'), '{"tailwind":false}')
+  const [plain] = await buildSite(root)
+  assert.deepEqual(plain.stylesheets, [])
+  assert.equal(plain.jsBytes, 0)
+  await assert.rejects(readFile(css), { code: 'ENOENT' })
+  assert.equal(await readFile(theme, 'utf8'), source)
+})
+
+test('Tailwind reports a failed theme and a reserved asset without replacing the last build', async (t) => {
+  const root = await site(t)
+  add(root, ['tailwind'])
+  await buildSite(root)
+  const css = join(root, 'dist/client', sheet)
+  const original = await readFile(css, 'utf8')
+  const file = 'src/styles/tailwind.css'
+  await writeFile(join(root, file), '@import "./missing.css";')
+  for (const run of [analyze, buildSite]) {
+    await assert.rejects(run(root), ({ diagnostic }) => diagnostic.code === 'TAILWIND_FAILED' && diagnostic.file === file)
+  }
+  await rm(join(root, file))
+  await mkdir(join(root, 'public/_kiem'))
+  await writeFile(join(root, 'public', sheet), '/* authored */')
+  await assert.rejects(buildSite(root), ({ diagnostic }) =>
+    diagnostic.code === 'RESERVED_ASSET_PATH' && diagnostic.file === 'public' + sheet)
+  assert.equal(await readFile(css, 'utf8'), original)
 })

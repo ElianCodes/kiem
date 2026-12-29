@@ -189,7 +189,7 @@ try {
     assert.ok(!existsSync(join(minimal, path)), 'Unexpected path in minimal template: ' + path)
 
   await npm(temp, 'create', 'kiem@' + channel, 'my-site', '--', '--template', 'demo', '--add', 'tailwind,motion', '--git', '--install')
-  assert.equal(json(join(site, 'package.json')).devDependencies.kiem, dependency)
+  assert.deepEqual(json(join(site, 'package.json')).devDependencies, { kiem: dependency, '@kiemlabs/tailwind': version })
   assert.ok(existsSync(join(site, '.git/HEAD')))
   const config = json(join(site, 'kiem.config.json'))
   assert.equal(config.tailwind, true)
@@ -218,7 +218,19 @@ try {
   await npm(minimal, 'install', '--ignore-scripts')
   const modules = join(minimal, 'node_modules')
   for (const name of releases.slice(1)) assert.ok(!existsSync(join(modules, name)), 'Unexpected in plain install: ' + name)
-  motion(minimal, join(modules, 'kiem/bin/kiem.mjs'))
+  const minimalBin = join(modules, 'kiem/bin/kiem.mjs')
+  motion(minimal, minimalBin)
+  const output = join(minimal, 'dist/client/index.html')
+  const original = readFileSync(output)
+  for (const feature of ['tailwind', 'markdown']) {
+    writeFileSync(join(minimal, 'kiem.config.json'), JSON.stringify({ [feature]: true }))
+    await assert.rejects(promisify(execFile)(process.execPath, [minimalBin, 'build', '--json'],
+      { cwd: minimal, env: environment(), timeout: 20000 }), error => {
+      const [diagnostic] = JSON.parse(error.stdout).diagnostics
+      return error.code === 1 && diagnostic.code === 'MISSING_INTEGRATION' && diagnostic.file === 'kiem.config.json'
+    })
+    assert.deepEqual(readFileSync(output), original)
+  }
   for (const name of releases.slice(1, -1)) {
     const consumer = mkdtempSync(join(temp, 'integration-'))
     writeFileSync(join(consumer, 'package.json'), JSON.stringify({ private: true, dependencies: {

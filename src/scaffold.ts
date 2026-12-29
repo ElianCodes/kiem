@@ -429,6 +429,11 @@ export function create(root: string, name: string, dryRun = false, options: Temp
         .split(sep)
         .join('/')
     : 'npm:' + pkg.name + '@' + pkg.version
+  const devDependencies: Record<string, string> = { kiem: dependency }
+  for (const feature of ['markdown', 'tailwind']) {
+    if (features.includes(feature))
+      devDependencies['@kiemlabs/' + feature] = local ? dependency + '/packages/' + feature : pkg.version
+  }
   const files: Files = {
     [name + '/package.json']: json({
       name,
@@ -441,7 +446,7 @@ export function create(root: string, name: string, dryRun = false, options: Temp
         preview: 'kiem preview',
         kiem: 'kiem',
       },
-      devDependencies: { kiem: dependency },
+      devDependencies,
     }),
     [name + '/.gitignore']: 'node_modules/\n.kiem/\ndist/\n.env*\n*.log\n',
   }

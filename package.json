@@ -57,17 +57,14 @@
     "site:check": "npm run build && cd site && npm run check"
   },
   "dependencies": {
-    "@tailwindcss/node": "4.3.5",
-    "@tailwindcss/oxide": "4.3.5",
-    "marked": "18.1.0",
     "parse5": "7.3.0",
-    "tailwindcss": "4.3.5",
     "typescript": "5.9.3",
     "vite": "8.4.0"
   },
   "devDependencies": {
     "@types/node": "26.6.11",
-    "jsdom": "20.0.3"
+    "jsdom": "20.0.3",
+    "marked": "18.1.0"
   },
   "exports": {
     "./types": {
@@ -82,6 +79,8 @@
   },
   "workspaces": [
     "packages/create-kiem",
+    "packages/markdown",
+    "packages/tailwind",
     "apps/playground",
     "site"
   ]

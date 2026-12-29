@@ -2,12 +2,13 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { marked } from 'marked'
-import { markdown } from '../../lib/markdown.js'
+import { loadMarkdown } from '../../lib/markdown.js'
 import { article } from '../../starter/src/shared/article.ts'
 import { navigation } from '../../site/src/shared/navigation.ts'
 import { searchIndex } from '../../site/src/shared/search.ts'
 import { formSnippets } from './snippets.mjs'
 
+const { markdown } = await loadMarkdown()
 export const root = fileURLToPath(new URL('../../', import.meta.url))
 export const origin = 'https://kiem.build'
 export const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' })

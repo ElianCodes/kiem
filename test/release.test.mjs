@@ -27,7 +27,8 @@ function fixture(t) {
   const guides = ['README.md', 'packages/create-kiem/README.md', 'starter/src/content/guide.md',
     'site/src/pages/index.kiem', 'site/src/content/docs/getting-started.md', 'site/src/content/docs/cli.md']
   const lookups = ['site/src/content/docs/runtimes.md', 'site/src/content/docs/troubleshooting.md']
-  for (const file of ['scripts/release-packages.json', 'package.json', 'packages/create-kiem/package.json', 'package-lock.json', ...badges, ...guides, ...lookups]) {
+  for (const file of ['scripts/release-packages.json', 'packages/markdown/package.json', 'packages/tailwind/package.json',
+    'package.json', 'packages/create-kiem/package.json', 'package-lock.json', ...badges, ...guides, ...lookups]) {
     mkdirSync(dirname(join(dir, file)), { recursive: true })
     copyFileSync(new URL('../' + file, import.meta.url), join(dir, file))
   }

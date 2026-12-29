@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { markdown, markdownPage } from './markdown.js'
+import { loadMarkdown } from './markdown.js'
 import { compile, componentLocation, unknownComponent, type Template } from './template.js'
 import { contextualize, DiagnosticError, DiagnosticGroup, issue } from './diagnostic.js'
 import { isMotionAttribute, planMotion } from './motion.js'
@@ -88,6 +88,7 @@ function motionPath(css: string) {
 
 export async function discover(root: string, loadModule: (file: string) => Promise<Loader>) {
   const config = readConfig(root)
+  const content = config.markdown ? await loadMarkdown() : undefined
   const preserve = config.experimental?.motion ? isMotionAttribute : undefined
   const source = (file: string) => readFileSync(join(root, file), 'utf8')
   const all = new Map<string, Template>()
@@ -153,7 +154,7 @@ export async function discover(root: string, loadModule: (file: string) => Promi
       let input = source(path)
       if (file.endsWith('.md')) {
         requireMarkdown(config, path)
-        input = markdownPage(input)
+        input = content!.page(input)
       }
       const template = compile(input, path, { kind: 'page', layouts, preserve })
       const modules = ['ts', 'js', 'mjs']
@@ -276,7 +277,7 @@ export async function discover(root: string, loadModule: (file: string) => Promi
     for (const output of paths) claimOutput(output, where.file)
     routes.push({ ...page, methods, tailwind: config.tailwind, mod, mode, paths,
       generator: config.generator === true ? `Kiem v${version}` : config.generator === 'name' ? 'Kiem' : undefined,
-      ...(mode === 'static' && config.markdown ? { markdown } : {}) })
+      ...(mode === 'static' && content ? { markdown: content.markdown } : {}) })
   }
   if (config.cloudflare && !routes.some(route => route.mode === 'request' || route.methods))
     readCloudflareBindings(root, false)

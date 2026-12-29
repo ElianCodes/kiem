@@ -15,11 +15,12 @@ type Data = Record<string, unknown>
 type Point = { line: number; column: number }
 type Expression = Point & { path: string; decoded?: true }
 type Text = Array<string | Expression>
-type Attribute = { name: string; value: Text; bind: boolean }
+type Attribute = { name: string; value: Text; bind: boolean; location?: Point & { literalAt?: Point } }
 type Fill = Point & { name: string; children: Part[] }
 type Element = Point & {
   tag: string
   component: boolean
+  literalStart?: string
   end: string
   attrs: Attribute[]
   children: Part[]
@@ -30,6 +31,7 @@ type Element = Point & {
   text?: Expression
   markdown?: Expression
 }
+export type TemplateElement = Element
 type Part = string | Expression | Element
 
 /** A tree of data, never executable code. Safe to persist in a server build. */
@@ -197,10 +199,11 @@ function htmlError(file: string, input: string, error: { startOffset: number; co
 type CompileOptions = {
   kind?: 'page' | 'component' | 'layout'
   layouts?: ReadonlySet<string>
+  preserve?: (attribute: string) => boolean
 }
 
 /** Read HTML tokens before browser tree repair so PascalCase and self-closing components survive. */
-export function compile(source: string, file: string, { kind, layouts }: CompileOptions = {}): Template {
+export function compile(source: string, file: string, { kind, layouts, preserve }: CompileOptions = {}): Template {
   const point = positions(source)
   const bindings: StateBinding[] = []
   function expression(raw: string, start: number): Expression {
@@ -245,7 +248,7 @@ export function compile(source: string, file: string, { kind, layouts }: Compile
     return out
   }
   const body: Part[] = []
-  const stack: Array<{ node: Element; start: number; fill?: boolean }> = []
+  const stack: Array<{ node: Element; start: number; openEnd?: number; fill?: boolean }> = []
   const components = new Set<string>()
   const slots = new Set<string>()
   let layoutRoot: Element | undefined
@@ -280,11 +283,19 @@ export function compile(source: string, file: string, { kind, layouts }: Compile
   const children = () => stack.at(-1)?.node.children ?? body
   // Keep contiguous static subtrees as original HTML. The renderer can copy
   // them without traversing each tag or allocating an attributes object.
-  const close = (node: Element, start: number) => {
+  const close = (node: Element, start: number, openEnd = offset, closeStart = offset) => {
     if (node.component || node.tag === 'slot' || node.each || node.when || node.text || node.markdown) return
     if (node.tag === 'code' && node.attrs.some(a => a.name === 'data-syntax')) return
-    if (!node.children.every((c) => typeof c === 'string')) return
-    if (node.attrs.some((a) => a.value.some((v) => typeof v !== 'string'))) return
+    const plain = node.children.every(c => typeof c === 'string')
+    if (!plain && (!preserve || !node.children.every(c => typeof c === 'string' || ('tag' in c && c.literalStart)))) return
+    if (node.attrs.some(a => a.value.some(v => typeof v !== 'string'))) return
+    // A trace needs to see these nodes, but must preserve the original bytes
+    // of otherwise static tags, including whitespace and boolean attributes.
+    if (!plain || (preserve && node.attrs.some(a => a.location))) {
+      node.literalStart = source.slice(start, openEnd)
+      node.end = source.slice(closeStart, offset)
+      return
+    }
     const siblings = children()
     siblings[siblings.length - 1] = source.slice(start, offset)
   }
@@ -453,6 +464,11 @@ export function compile(source: string, file: string, { kind, layouts }: Compile
             }
             element.attrs.push({
               name: target, bind,
+              ...(preserve?.(target.toLowerCase()) && { location: {
+                ...point(start),
+                // Never offer a source replacement for decoded or multiline values.
+                ...(/^[\w-]+$/.test(value) && source.startsWith(value, startOfValue) && { literalAt: point(startOfValue) }),
+              } }),
               value: bind ? [expression(value, startOfValue)] : parts(value, startOfValue, end),
             })
           }
@@ -474,7 +490,7 @@ export function compile(source: string, file: string, { kind, layouts }: Compile
           close(element, startOffset)
           return
         }
-        stack.push({ node: element, start: startOffset })
+        stack.push({ node: element, start: startOffset, openEnd: offset })
         if (component) return
         if (name === 'script') tokenizer.state = TokenizerMode.SCRIPT_DATA
         else if (rawTags.has(name)) tokenizer.state = TokenizerMode.RAWTEXT
@@ -497,7 +513,7 @@ export function compile(source: string, file: string, { kind, layouts }: Compile
             related: [{ file, line: opening.line, column: opening.column, message: `<${opening.tag}> opens here.` }],
           })
         }
-        if (!top.fill) close(top.node, top.start)
+        if (!top.fill) close(top.node, top.start, top.openEnd, token.location!.startOffset)
       },
       onEof(token) {
         before(token)
@@ -664,6 +680,7 @@ export function render(
   data: Data,
   components: Record<string, Template> = {},
   trace?: ClientTrace,
+  onPreservedElement?: (node: TemplateElement) => void,
 ): string {
   type Slot = (name?: string, state?: string) => string | undefined
   function expand(t: Template, scope: Data, stack: string[], inherited?: string, slot?: Slot): string {
@@ -692,6 +709,10 @@ export function render(
     function element(node: Element, locals: Data, parent?: string): string {
       if (node.when && !lookup(locals, node.when, t.file, parent, true)) return ''
       if (node.tag === 'slot' && stack.length) return slot?.(node.outlet, parent) ?? block(node.children, locals, parent)
+      if (onPreservedElement && node.attrs.some(a => a.location)) onPreservedElement(node)
+      if (node.literalStart) {
+        return node.literalStart + block(node.children, locals, parent) + node.end
+      }
       const { props, state } = attributes(node, locals, t.file, parent)
       if (node.component) {
         if (!Object.hasOwn(components, node.tag)) {
@@ -765,6 +786,7 @@ export function render(
 export function validate(
   html: string, file: string, page?: { template: Template; components: Record<string, Template>; generator?: string },
   features?: Set<ClientFeature>,
+  motionHref?: string,
 ): string {
   const doc = /^\s*(?:<!--[\s\S]*?-->\s*)*(?:<!doctype\b|<html\b)/i.test(html)
   const root = (doc ? parse : parseFragment)(html, {
@@ -889,7 +911,7 @@ export function validate(
     }
   }
   visit(root)
-  if (doc && page?.generator) {
+  if (doc && (page?.generator || motionHref)) {
     // Use the composed document and the same offsets as validation. Look only
     // at direct head children so script text, template contents and body tags
     // cannot suppress the generator. HTML also allows omitted head tags.
@@ -897,15 +919,17 @@ export function validate(
       parent.childNodes.find((n): n is DOM.Element => 'tagName' in n && n.tagName === name)
     const document = element(root, 'html')
     const head = document && element(document, 'head')
-    if (head && !head.childNodes.some(n => 'tagName' in n && n.tagName === 'meta' &&
-        n.attrs.some(a => a.name === 'name' && a.value.toLowerCase() === 'generator'))) {
+    const generator = head && !head.childNodes.some(n => 'tagName' in n && n.tagName === 'meta' &&
+        n.attrs.some(a => a.name === 'name' && a.value.toLowerCase() === 'generator')) ? page?.generator : undefined
+    if (head && (generator || motionHref)) {
       const offset = head.sourceCodeLocation?.endTag?.startOffset
         ?? head.sourceCodeLocation?.startTag?.endOffset
         ?? head.childNodes[0]?.sourceCodeLocation?.startOffset
         ?? document?.sourceCodeLocation?.startTag?.endOffset
         ?? root.childNodes.find(n => n.nodeName === '#documentType')?.sourceCodeLocation?.endOffset
       if (offset !== undefined) edits.push({ start: offset, end: offset,
-        text: `<meta name="generator" content="${escape(page.generator)}">` })
+        text: (generator ? `<meta name="generator" content="${escape(generator)}">` : '') +
+          (motionHref ? `<link rel="stylesheet" href="${escape(motionHref)}">` : '') })
     }
   }
   // Patch only the relevant spans. Serializing the parsed tree would

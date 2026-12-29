@@ -3,13 +3,15 @@ const topics: Record<string, string> = {
   version: 'kiem version\nPrint the installed Kiem version. Equivalent to kiem --version.',
   help: 'kiem help [command]\nList commands or show help for a single command, e.g. kiem help make.',
 
-  why: `kiem why [route] [--js] [--css] [--server] [--links] [--root <dir>] [--json]
+  why: `kiem why [route] [--js] [--css] [--server] [--links] [--motion] [--source] [--root <dir>] [--json]
 
 Explain what a route ships and when Kiem renders it. Omit the route to
 see every page. Defaults to --js, --css and --server. Add --links for destinations.
 
   --js       Trace bindings, runtime features and authored scripts
   --css      Trace direct stylesheet links, inline <style> blocks and Tailwind
+  --motion   Explain experimental motion, preset counts and template locations
+  --source   Include the generated CSS with --motion
   --links    Trace local links, anchors and assets in generated HTML
   --server   Identify the page or loader that determines when HTML is generated
   --root     Choose a project directory
@@ -18,6 +20,7 @@ see every page. Defaults to --js, --css and --server. Add --links for destinatio
   kiem why                     What does each route ship?
   kiem why /                   How does the home page work?
   kiem why / --js --css        Which scripts and styles reach the browser?
+  kiem why / --motion --source  How does the browser animate this page?
   kiem why /guide --server     Does the guide need a server?
   kiem why /guide --links      Where do links and assets resolve?
   kiem why --css --json        Which stylesheets does each page reference?
@@ -36,6 +39,7 @@ Existing settings are preserved. Repeating the command makes no further edits.
 
   markdown    Render Markdown pages and trusted fragments
   tailwind    Generate the Tailwind stylesheet
+  motion      Enable experimental.motion for native CSS effects and placement
   node        Enable the Node server adapter
   cloudflare  Generate a Wrangler configuration and a Worker when needed
 
@@ -45,6 +49,10 @@ Existing settings are preserved. Repeating the command makes no further edits.
 
   kiem add markdown tailwind --dry-run
   kiem add node
+  kiem add motion
+
+Try <figure data-scroll="fade-up">…</figure> below the fold.
+Run kiem why / --motion --source to see the generated CSS.
 
 No page loaders run. Use kiem doctor to review the enabled features.`,
 

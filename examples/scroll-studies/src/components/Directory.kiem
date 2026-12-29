@@ -1,0 +1,10 @@
+<div class="directory">
+  <h3>Field team</h3>
+  <ol data-scroll="shadows" tabindex="0" aria-label="Field team, scroll for more names">
+    <li data-each="member of props.team" data-scroll="fly-through">
+      <span aria-hidden="true">{{ member.initials }}</span>
+      <div>{{ member.name }}<small>{{ member.role }}</small></div>
+      <i>{{ member.place }}</i>
+    </li>
+  </ol>
+</div>

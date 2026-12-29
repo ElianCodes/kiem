@@ -1,8 +1,9 @@
+import { describeMotion } from './motion.js'
 import { describeClient } from './describe-client.js'
 import type { Report } from './build.js'
 import type { LocalLink } from './links.js'
 
-type Options = { js?: boolean; css?: boolean; server?: boolean; links?: boolean; root?: string }
+type Options = { motion?: boolean; js?: boolean; css?: boolean; server?: boolean; links?: boolean; root?: string }
 type Resource = Report['scripts'][number]
 const number = new Intl.NumberFormat('en-US')
 const size = (n: number | null) => n === null ? 'unknown' : number.format(n) + ' B'
@@ -27,6 +28,7 @@ function source(item: Resource) {
   if (runtime(item)) return 'Kiem runtime · ' + item.source
   if (item.bytes === null || !item.source.startsWith('/')) return item.source
   if (item.source === '/_kiem/tailwind.css') return 'Tailwind · ' + item.source
+  if (item.source.startsWith('/_kiem/motion-')) return 'Kiem Motion · ' + item.source
   return 'public' + item.source
 }
 
@@ -70,7 +72,7 @@ function wrap(text: string, width: number, indent = 0) {
 }
 
 // Keep the terminal layout separate from the stable JSON reasons and inspect output.
-export function formatWhy(routes: Report[], options: Options, width = process.stdout.columns || 100) {
+export function formatWhy(routes: Report[], options: Options, width = process.stdout.columns || 100): string {
   if (!routes.length) return 'No routes to explain. Check the entries returned by paths().'
   const { env, stdout } = process
   const color = !env.NO_COLOR && !env.NODE_DISABLE_COLORS && env.FORCE_COLOR !== '0' && env.TERM !== 'dumb'
@@ -80,7 +82,15 @@ export function formatWhy(routes: Report[], options: Options, width = process.st
   const path = (text: string) => paint(36, text)
   const warn = (text: string) => paint(33, text)
   const lines: string[] = []
-  const { js, css, server, links } = options
+  const { js, css, server, links, motion } = options
+  if (motion) {
+    const base = js || css || links || server ? formatWhy(routes, { ...options, motion: false }, width) + '\n\n' : ''
+    return base + routes.map(route => {
+      const text = [path(clean(route.path)), ...describeMotion(route).map(line => '  ' + clean(line))]
+      if (route.motion?.css) text.push('', route.motion.css.trimEnd())
+      return text.join('\n')
+    }).join('\n\n')
+  }
   const all = !js && !css && !server && !links
   width = Math.max(width, 24)
 

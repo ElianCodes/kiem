@@ -1,0 +1,17 @@
+<Gallery data-bind-page="page">
+  <nav class="atlas" id="index" aria-label="Study index">
+    <div class="atlas-copy">
+      <p class="eyebrow">The collection / 01–10</p>
+      <h2>One scroll,<br><em>many rhythms.</em></h2>
+      <p>Fifteen ideas from <a href="https://scroll-driven-animations.style/">Bramus’ demos</a>, reworked as ten studies in Kiem. Try each one, then open its source to see which parts come from Kiem and which are written by hand.</p>
+      <p class="support">Scroll timelines are unavailable here. You can still browse the prints and inspect the code.</p>
+      <p class="less">Reduced motion is on. The prints stay still and all the source code remains available.</p>
+    </div>
+    <ol>
+      <li data-each="study of page.chapters">
+        <a data-bind-href="study.href"><span>{{ study.no }}</span>{{ study.title }}<b aria-hidden="true">↘</b></a>
+      </li>
+    </ol>
+  </nav>
+  <Studies data-bind-page="page" />
+</Gallery>

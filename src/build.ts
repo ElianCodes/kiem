@@ -8,6 +8,7 @@ import { build, createServer, type InlineConfig } from './vite.js'
 import { contextualize, issue } from './diagnostic.js'
 import { fixLoaderStack } from './reporter.js'
 import { traceLinks, type LocalLink } from './links.js'
+import { emptyMotion, type MotionReport, type MotionTrace } from './motion.js'
 import type { SeoAudit } from './seo.js'
 import { discover, files, serverRoutes, type Route } from './project.js'
 import { match, needsClient, renderPage } from './route.js'
@@ -36,6 +37,7 @@ export interface Report {
   clientFeatures?: ClientFeature[]
   scripts: Resource[]
   dataBlocks?: Array<{ type: 'application/json' | 'application/ld+json'; bytes: number }>
+  motion?: MotionReport
   stylesheets: Resource[]
   jsBytes: number
   unmeasuredScripts: boolean
@@ -274,6 +276,11 @@ async function prepare(root: string, { links, seo }: AnalysisOptions = {}) {
       clients.set(key, path)
       return path
     }
+    function emitMotion(trace?: MotionTrace) {
+      const sheet = trace?.finish()
+      if (sheet) assets.set(sheet.report.source, Buffer.from(sheet.css))
+      return sheet?.report ?? (config.experimental?.motion ? emptyMotion() : undefined)
+    }
     const reports: Report[] = []
     const requests: Route[] = []
     for (const route of routes) {
@@ -295,7 +302,10 @@ async function prepare(root: string, { links, seo }: AnalysisOptions = {}) {
           components: Object.keys(route.components),
           clientSources: route.clientSources,
         }
+        const motionTrace = route.motionPlan?.(route.mode)
         if (route.mode === 'request') {
+          const motion = emitMotion(motionTrace)
+          route.motionHref = motion?.source
           // No fake request at build time. Report the possible client code for this template.
           const features = possibleFeatures([route.template, ...Object.values(route.components)])
           const script = needsClient(features) ? await clientFor(features) : undefined
@@ -309,7 +319,11 @@ async function prepare(root: string, { links, seo }: AnalysisOptions = {}) {
             ...meta,
             ...(script && { clientFeatures: [...features].sort() }),
             scripts: script ? [{ source: script, bytes: jsBytes }] : [],
-            stylesheets: sheet ? [{ source: tailwindPath, bytes: sheet.byteLength }] : [],
+            ...(motion && { motion }),
+            stylesheets: [
+              ...(sheet ? [{ source: tailwindPath, bytes: sheet.byteLength }] : []),
+              ...(motion?.source ? [{ source: motion.source, bytes: motion.bytes }] : []),
+            ],
             jsBytes,
             unmeasuredScripts: custom,
           })
@@ -317,7 +331,7 @@ async function prepare(root: string, { links, seo }: AnalysisOptions = {}) {
         }
         const trace = new Map<string, string[]>()
         let selected: ClientFeature[] | undefined
-        const html = await renderPage(route, route.mod, match(route.pattern, path)!, features => {
+        const html = await renderPage(motionTrace ? { ...route, motionTrace } : route, route.mod, match(route.pattern, path)!, features => {
           selected = [...features].sort()
           return clientFor(features)
         }, undefined, trace)
@@ -333,11 +347,13 @@ async function prepare(root: string, { links, seo }: AnalysisOptions = {}) {
         // Locations let checks point into the generated HTML and preserve
         // original byte counts when the parser normalizes CRLF to LF.
         const doc = parse(html, { sourceCodeLocationInfo: !!seo || html.includes('\r\n') })
+        const motion = emitMotion(motionTrace)
         if (!errorStatus) seo?.add(meta, doc)
         // A trusted Markdown fragment can supply all bindings from its loader.
         if (selected && !trace.size && route.loader) trace.set(route.loader, [meta.file, route.loader])
         reports.push({
           ...meta,
+          ...(motion && { motion }),
           ...(errorStatus && { errorStatus }),
           ...(selected && { clientFeatures: selected }),
           clientSources: selected ? [...trace.keys()] : [],

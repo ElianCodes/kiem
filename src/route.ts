@@ -1,3 +1,4 @@
+import type { MotionTrace } from './motion.js'
 import type { ClientFeature } from './client.js'
 import { isRead, methodNotAllowed, runEndpoint, type Handlers } from './endpoint.js'
 import { contextualize, DiagnosticError, issue } from './diagnostic.js'
@@ -8,6 +9,7 @@ export type { DiagnosticReport } from './reporter.js'
 
 export interface ProjectConfig {
   generator?: boolean | 'name'
+  experimental?: { motion?: boolean }
   node?: boolean
   cloudflare?: boolean
   cloudflareDomain?: string
@@ -53,6 +55,8 @@ export interface Page {
   clientSources: string[]
   clientScript?: string
   generator?: string
+  motionHref?: string
+  motionTrace?: MotionTrace
   tailwind?: boolean
   markdown?: MarkdownRenderer
 }
@@ -89,7 +93,11 @@ export function needsClient(features: Set<ClientFeature>) {
 }
 
 export async function documentFor(page: Page, data: Data, script: ClientScript, trace?: ClientTrace) {
-  let html = render(page.template, data, page.components, trace)
+  // Only link a request route's prebuilt sheet if this response uses it.
+  // Keep the flag local, since concurrent requests share the same Page.
+  let motionHref: string | undefined
+  const visit = page.motionHref ? () => { motionHref = page.motionHref } : page.motionTrace?.visit
+  let html = render(page.template, data, page.components, trace, visit)
   if (!/^\s*(?:<!--[\s\S]*?-->\s*)*(?:<!doctype\b|<html\b)/i.test(html)) {
     const title = page.pattern.replace(/^\//, '') || 'Home'
     html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title></head><body>${html}</body></html>`
@@ -101,7 +109,7 @@ export async function documentFor(page: Page, data: Data, script: ClientScript, 
     else html = html.replace(/<html(?:\s[^>]*)?>/i, (tag) => tag + '<head>' + link + '</head>')
   }
   const features = new Set<ClientFeature>()
-  html = validate(html, page.template.file, page, features)
+  html = validate(html, page.template.file, page, features, motionHref ?? page.motionTrace?.finish()?.report.source)
   if (needsClient(features)) {
     const src = typeof script === 'string' ? script : await script(features)
     const tag = `<script type="module" src="${src}"></script>`

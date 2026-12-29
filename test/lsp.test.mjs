@@ -228,6 +228,36 @@ export function load() {
   assert.equal(flag.code, 'AMBIGUOUS_FLAG')
   assert.deepEqual(flag.range, { start: { line: 0, character: 18 }, end: { line: 0, character: 26 } })
   assert.equal(flag.relatedInformation[0].location.uri, url(component))
+  const photo = '<figure data-scroll="fade-up">Photo</figure>'
+  change(12, photo)
+  assert.deepEqual(await diagnostics(), [])
+  const preset = photo.indexOf('fade-up')
+  const config = join(project, 'kiem.config.json')
+  writeFileSync(join(root, 'kiem.config.json'), '{"experimental":{"motion":true}}')
+  assert.deepEqual(await follow(preset, 'completion'), []) // Parent project cannot opt this site in.
+  assert.equal(await follow(preset, 'hover'), null)
+  writeFileSync(config, '{"experimental":{"motion":true}}')
+  const [fade] = await follow(preset + 5, 'completion')
+  assert.deepEqual(fade.textEdit, {
+    range: { start: { line: 0, character: preset }, end: { line: 0, character: preset + 7 } }, newText: 'fade-up',
+  })
+  assert.ok((await follow(preset + 5, 'hover')).contents.value.includes(fade.detail))
+  change(13, photo.replace('fade-up', 'fdae-up'))
+  const [motionTypo] = await diagnostics()
+  assert.equal(motionTypo.code, 'INVALID_MOTION')
+  assert.equal(motionTypo.range.start.character, preset)
+  const [repair] = await call('textDocument/codeAction', {
+    textDocument, range: motionTypo.range, context: { diagnostics: [motionTypo] },
+  })
+  assert.deepEqual(repair.edit.changes[uri], [{ range: motionTypo.range, newText: 'fade-up' }])
+  change(14, photo)
+  assert.deepEqual(await diagnostics(), [])
+  for (const value of ['{"experimental":{"motion":false}}', '{"experimental":']) {
+    writeFileSync(config, value)
+    assert.deepEqual(await follow(preset, 'completion'), [])
+    assert.equal(await follow(preset, 'hover'), null)
+    assert.ok((await follow(2, 'completion')).some(item => item.label === 'figure'))
+  }
   notify('textDocument/didClose', { textDocument })
   assert.deepEqual(await diagnostics(), [])
   assert.equal(existsSync(sentinel), false)

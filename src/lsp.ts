@@ -4,12 +4,20 @@ import { analyzeDocument, componentFiles } from './editor.js'
 import { bindingReference, completions, definition, hover, stateReference } from './editor-features.js'
 import { loaderDefinition } from './loader-navigation.js'
 import { formatDocument } from './format.js'
+import { readConfig } from './scaffold.js'
 import { receive, send } from './rpc.js'
 import { DiagnosticError, type Diagnostic } from './diagnostic.js'
 
 interface Position { line: number; character: number }
 interface Range { start: Position; end: Position }
 interface Document { root: string; uri: string; file: string; text: string; version: number }
+
+// Read the nearest project's saved JSON on demand so config edits take effect
+// without restarting the server. An unfinished config keeps normal HTML help.
+function motionEnabled(root: string) {
+  try { return readConfig(root).experimental?.motion === true }
+  catch { return false }
+}
 
 function pathFor(uri?: string): string | undefined {
   if (!uri?.startsWith('file:')) return
@@ -143,7 +151,7 @@ export function runLanguageServer(fallback = process.cwd()) {
   }
 
   function analyze(doc: Document) {
-    return analyzeDocument(doc.root, doc.file, doc.text, sources(doc.root))
+    return analyzeDocument(doc.root, doc.file, doc.text, sources(doc.root), motionEnabled(doc.root))
   }
 
   function publish(doc: Document) {
@@ -246,11 +254,12 @@ export function runLanguageServer(fallback = process.cwd()) {
         if (definitionLinks) return [{ originSelectionRange: nav.origin, targetUri: uri, targetRange: range, targetSelectionRange: range }]
         return { uri, range }
       }
-      const value = nav ? nav.title + '\n\n' + nav.links.map(linkMarkdown).join('  \n') : hover(doc.text, at, components)
+      const value = nav ? nav.title + '\n\n' + nav.links.map(linkMarkdown).join('  \n')
+        : hover(doc.text, at, components, motionEnabled(doc.root))
       return value ? { contents: { kind: 'markdown', value }, range: nav?.origin } : null
     }
     if (method === 'textDocument/completion') {
-      const items = completions(doc.text, at, components)
+      const items = completions(doc.text, at, components, motionEnabled(doc.root))
       if (!items.length) return []
       const pos: Position = params.position
       // All items in an operator list replace only the operator, including

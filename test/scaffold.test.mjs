@@ -36,6 +36,38 @@ test('add validates all features, merges settings and is idempotent', (t) => {
   assert.deepEqual(add(root, ['node', 'markdown']).files, [])
 })
 
+test('motion requires experimental opt-in and add migrates the old boolean without changing other settings', t => {
+  const root = scratch(t)
+  const path = join(root, 'kiem.config.json')
+  const original = '{"motion":true,"node":true,"experimental":{"other":"keep"}}'
+  writeFileSync(path, original)
+  assert.equal(readConfig(root).experimental, undefined)
+  assert.deepEqual(add(root, ['motion'], true).added, ['motion'])
+  assert.equal(readFileSync(path, 'utf8'), original)
+  assert.deepEqual(add(root, ['motion', 'markdown', 'motion']).added, ['motion', 'markdown'])
+  assert.deepEqual(JSON.parse(readFileSync(path, 'utf8')), {
+    node: true, markdown: true, experimental: { other: 'keep', motion: true },
+  })
+  assert.deepEqual(readConfig(root).experimental, { motion: true })
+  assert.deepEqual(add(root, ['motion']).files, [])
+  writeFileSync(path, '{"experimental":{"motion":false}}')
+  assert.equal(readConfig(root).experimental, undefined)
+  assert.deepEqual(add(root, ['motion']).added, ['motion'])
+  assert.deepEqual(readConfig(root).experimental, { motion: true })
+})
+
+test('invalid experimental settings fail before writing and keep values private', t => {
+  const root = scratch(t)
+  const path = join(root, 'kiem.config.json')
+  for (const experimental of [false, null, [], 'private-value', { motion: 'private-value' }, { motion: 1 }, { motion: null }]) {
+    const text = JSON.stringify({ experimental })
+    writeFileSync(path, text)
+    assert.throws(() => add(root, ['motion']), ({ diagnostic: d }) =>
+      d.file === 'kiem.config.json' && /experimental/.test(d.message) && !JSON.stringify(d).includes('private-value'))
+    assert.equal(readFileSync(path, 'utf8'), text)
+  }
+})
+
 test('add refuses to overwrite a malformed config', (t) => {
   const root = scratch(t)
   const path = join(root, 'kiem.config.json')

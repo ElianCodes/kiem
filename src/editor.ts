@@ -1,3 +1,4 @@
+import { isMotionAttribute, planMotion } from './motion.js'
 import { lintTemplate } from './lint.js'
 import { lstatSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -86,7 +87,7 @@ function conditions(template: Template) {
 
 /** Read template source only. Never execute a workspace module or call a page loader. */
 export function analyzeDocument(
-  root: string, file: string, text: string, openFiles: ReadonlyMap<string, string> = new Map(),
+  root: string, file: string, text: string, openFiles: ReadonlyMap<string, string> = new Map(), motion = false,
 ): Diagnostic[] {
   const known = componentFiles(root, openFiles)
   const kind = file.startsWith('src/layouts/') ? 'layout'
@@ -95,7 +96,8 @@ export function analyzeDocument(
   for (const [name, path] of known) if (path.startsWith('src/layouts/')) layouts.add(name)
   let template: Template
   try {
-    template = compile(text, file, { kind, layouts })
+    template = compile(text, file, { kind, layouts, preserve: motion ? isMotionAttribute : undefined })
+    if (motion) planMotion([template])
   } catch (error) {
     if (error instanceof DiagnosticError) return [error.diagnostic]
     throw error

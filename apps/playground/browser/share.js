@@ -4,7 +4,8 @@ function project(value) {
     throw new Error('Invalid project')
   const { template, data, css } = value
   if (new TextEncoder().encode(template + data + css).length > 40000) throw new Error('Project too large')
-  return { template, data, css }
+  // Old fragments have no motion flag. Never infer opt-in from markup.
+  return { template, data, css, ...(value.motion === true ? { motion: true } : {}) }
 }
 
 export function encodeShare(draft) {

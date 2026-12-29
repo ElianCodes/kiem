@@ -1,0 +1,84 @@
+.print-flow {
+  position: relative;
+  color: var(--paper);
+  background: radial-gradient(ellipse at 50% 35%, #41615a, var(--ink) 70%);
+}
+
+/* The index mark stays still while the prints turn beneath it. */
+.print-flow::before {
+  content: "";
+  position: absolute;
+  inset: clamp(.85rem, 2.2vw, 1.8rem) 0 auto;
+  margin: auto;
+  width: 1.15rem;
+  height: .65rem;
+  background: var(--lime);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+
+.print-flow__track {
+  padding-block: clamp(2.7rem, 6vw, 5rem) clamp(2rem, 4vw, 3.5rem);
+  scrollbar-color: var(--lime) transparent;
+  scrollbar-width: thin;
+}
+
+.print-flow__slot { scroll-margin-block-start: 9rem }
+.print-flow__slot:nth-child(3) { scroll-initial-target: nearest }
+
+.print-flow__mount {
+  position: relative;
+  padding: clamp(.65rem, 1.45vw, 1.25rem);
+  color: var(--ink);
+  background: var(--paper);
+  box-shadow: 0 2px 0 #c4bdab, 0 1.25rem 1.5rem -1rem #041a18bf;
+}
+
+.print-flow__mount img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 3;
+}
+
+.print-flow__mount figcaption {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .5rem;
+  padding-top: clamp(.75rem, 1.7vw, 1.5rem);
+  font: italic clamp(1.25rem, 2.75vw, 2.2rem)/1 Georgia, serif;
+  letter-spacing: -.045em;
+  overflow-wrap: anywhere;
+}
+
+.print-flow__mount figcaption span:last-child {
+  font: .8rem/1 var(--mono);
+  letter-spacing: normal;
+}
+
+.print-flow__index {
+  display: flex;
+  justify-content: center;
+  padding: .5rem 0 1.25rem;
+  gap: clamp(0rem, 1vw, 1rem);
+}
+
+.print-flow__index a {
+  display: grid;
+  place-items: center;
+  width: min(14%, 3rem);
+  min-height: 2.75rem;
+  color: var(--paper);
+  text-decoration: none;
+  border-bottom: 1px solid #f7f4e980;
+  font: .9rem/1 var(--mono);
+}
+
+.print-flow__index a:is(:hover, :focus-visible) {
+  color: var(--ink);
+  background: var(--lime);
+  border-color: var(--lime);
+}
+
+.print-flow__track:focus-visible { outline: 3px solid var(--lime); outline-offset: -5px }
+.print-flow__index a:focus-visible { outline: 2px solid var(--paper); outline-offset: 3px }

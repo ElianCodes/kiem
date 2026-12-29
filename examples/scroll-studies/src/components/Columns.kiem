@@ -1,0 +1,14 @@
+<div class="study-columns" data-scroll="reverse-columns">
+  <div class="study-columns-edge" aria-hidden="true">
+    <img data-each="print of props.prints" data-bind-src="print.src" alt="" width="960" height="720">
+  </div>
+  <div class="study-columns-main">
+    <figure data-each="print of props.prints">
+      <img data-bind-src="print.src" data-bind-alt="print.alt" width="960" height="720">
+      <figcaption><span>{{ print.no }}</span>{{ print.title }}</figcaption>
+    </figure>
+  </div>
+  <div class="study-columns-edge" aria-hidden="true">
+    <img data-each="print of props.prints" data-bind-src="print.src" alt="" width="960" height="720">
+  </div>
+</div>

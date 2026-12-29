@@ -47,6 +47,21 @@ npm create kiem my-site -- --template demo --add tailwind,markdown --git --insta
 
 In CI, outside an interactive terminal or with `--yes`, `--dry-run` or `--json`, Kiem skips questions. Unspecified options default to the minimal template, no integrations, no Git and no installation. In `npm create --yes kiem my-site -- --yes --install` the first `--yes` lets npm fetch the generator and the second skips Kiem’s questions.
 
+## Start from a public GitHub repository
+
+Preview a starter first. GitHub templates require network access even with `--dry-run`. Replace the repository name with one you trust.
+
+```sh
+npm create kiem my-site -- --template Kiemlabs/starter-lichtlijn --dry-run --json
+npm create kiem my-site -- --template Kiemlabs/starter-lichtlijn
+```
+
+The report includes `source.repository` and `source.revision`. To reproduce the preview, append `#` and the full commit ID to the repository name. You can also use a tag or branch, for example `--template 'owner/repo#v1'`. A moving branch may resolve to a different commit on a later run.
+
+Use a single Kiem site with a page in `src/pages/`. Kiem reads `kiem.config.json`, combines its flags with any explicit `--add` options and generates a new private manifest with the CLI’s matching package versions. It replaces the starter’s scripts and ignores lockfiles, dependencies, dotfiles such as `.env` and `.github`, and build output. Public `.well-known` files are supported. Clone the repository yourself if it requires other dependencies, custom scripts or a workspace.
+
+The CLI contacts GitHub anonymously and reads every file at the resolved commit. It accepts up to 200 files, 2 MiB per file and 10 MiB in total. Links and submodules are rejected. No checkout or project code runs during creation. Git is opt-in with `--git`. Omit `--install` and review the downloaded source before installing or running it. Page loaders and endpoints can execute code when you use Kiem.
+
 ## Try Motion (experimental)
 
 [Open a working example](https://play.kiem.build/#motion) and scroll the preview. Switch **Settings → Motion** off to compare. For a new project with `create-kiem` version `0.0.1-alpha.7` or later, select **Motion (experimental)** in the wizard or run the following command.

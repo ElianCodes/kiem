@@ -28,6 +28,10 @@ For a scripted setup, choose `--template minimal` or `--template demo`. The `--a
 
 Use `--yes` (`-y`) to accept defaults without prompts. CI, non-interactive terminals, `--json` and `--dry-run` also skip prompts. Defaults are `minimal`, no integrations, no Git and no installation. For automation, read the JSON output instead of parsing the terminal display.
 
+For a public GitHub starter, preview the files and commit with `npm create kiem my-site -- --template Kiemlabs/starter-lichtlijn --dry-run --json`. Supply `owner/repo#ref` for a branch, tag or commit. Pin the returned `source.revision` to reproduce that preview. The CLI needs network access and uses no GitHub credentials.
+
+Choose a single project with pages in `src/pages/` and only official Kiem dependencies. The CLI reads integration flags and generates fresh scripts and matching dependencies. Git is opt-in. Omit `--install` and inspect the downloaded code before running any commands in it. The [installer guide](https://github.com/Kiemlabs/kiem/blob/main/packages/create-kiem/README.md#start-from-a-public-github-repository) lists file limits and exclusions.
+
 ## [Extend a project](#extend)
 
 In a project, `kiem add` enables features in `kiem.config.json`. Published builds install matching development dependencies for Tailwind, Markdown and the selected adapter. Repeat calls preserve existing settings. `kiem make` writes files without overwriting existing ones. Preview either command with `--dry-run`.

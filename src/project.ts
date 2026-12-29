@@ -88,7 +88,7 @@ function motionPath(css: string) {
 
 export async function discover(root: string, loadModule: (file: string) => Promise<Loader>) {
   const config = readConfig(root)
-  const content = config.markdown ? await loadMarkdown() : undefined
+  const content = config.markdown ? await loadMarkdown(root) : undefined
   const preserve = config.experimental?.motion ? isMotionAttribute : undefined
   const source = (file: string) => readFileSync(join(root, file), 'utf8')
   const all = new Map<string, Template>()

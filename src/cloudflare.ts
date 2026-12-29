@@ -3,10 +3,8 @@ import { importRange, localFile } from './reporter.js'
 import { existsSync, readFileSync } from 'node:fs'
 import { isBuiltin } from 'node:module'
 import { basename, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { build } from './vite.js'
-import { serverRoutes, type Route } from './project.js'
-import type { RedirectPlan } from './redirects.js'
+import type { OutputPlan } from './output-plan.js'
 import { readCloudflareBindings, readCloudflareDomain } from './scaffold.js'
 
 function workerName(root: string) {
@@ -55,16 +53,9 @@ const workerModule = `
   }
 `
 
-export async function cloudflare(
-  root: string,
-  requests: Route[],
-  staticPaths: string[],
-  { notFound, errorPage, slash, redirects }: {
-    notFound: boolean; errorPage?: string; slash?: 'always' | 'never' | 'ignore'; redirects?: RedirectPlan
-  },
-): Promise<Map<string, Buffer>> {
+export async function cloudflare(plan: OutputPlan): Promise<Map<string, Buffer>> {
+  const { root, requests, staticPaths, notFound, errorPage, slash, redirects, runtime } = plan
   const files = new Map<string, Buffer>()
-  const writes = requests.some(route => route.methods)
   const domain = readCloudflareDomain(root)
   const bindings = readCloudflareBindings(root, requests.length > 0)
   const config = {
@@ -78,7 +69,7 @@ export async function cloudflare(
       ...(slash && { html_handling: slash === 'never' ? 'drop-trailing-slash' : 'force-trailing-slash' }),
       ...(notFound && { not_found_handling: '404-page' }),
       ...(requests.length ? { binding: 'ASSETS' } : {}),
-      ...((writes || redirects?.executor === 'cloudflare-worker') && { run_worker_first: true }),
+      ...((plan.hasHandlers || redirects?.executor === 'cloudflare-worker') && { run_worker_first: true }),
     },
   }
   files.set('wrangler.jsonc', Buffer.from(JSON.stringify(config, null, 2) + '\n'))
@@ -86,13 +77,12 @@ export async function cloudflare(
 
   // Keep the worker independent of both the development server and the Node HTTP adapter.
   const entry = 'virtual:kiem-worker'
-  const { imports, entries } = serverRoutes(root, requests)
-  const runtime = fileURLToPath(new URL('./route.js', import.meta.url))
+  const { imports, entries } = plan.dispatch
   const source = `
-    import { requestHandler } from ${JSON.stringify(runtime)}
-    import { logServerError } from ${JSON.stringify(fileURLToPath(new URL('./server-error.js', import.meta.url)))}
+    import { requestHandler } from ${JSON.stringify(runtime.route)}
+    import { logServerError } from ${JSON.stringify(runtime.serverError)}
     ${imports}
-    ${redirects ? `import { withRedirects } from ${JSON.stringify(fileURLToPath(new URL('./redirects.js', import.meta.url)))}` : ''}
+    ${redirects ? `import { withRedirects } from ${JSON.stringify(runtime.redirects)}` : ''}
     const dispatch = requestHandler(
       [${entries}], ${JSON.stringify(staticPaths)}, ${JSON.stringify(errorPage)}
     )

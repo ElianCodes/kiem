@@ -12,8 +12,9 @@ import { tailwind, tailwindPath } from './tailwind.js'
 import { traceLinks, type LocalLink } from './links.js'
 import { emptyMotion, type MotionReport, type MotionTrace } from './motion.js'
 import type { SeoAudit } from './seo.js'
-import { discover, files, serverRoutes, type Route } from './project.js'
-import { assetRedirects, pageURL, planRedirects, redirectHandler, type RedirectPlan } from './redirects.js'
+import { discover, files, type Route } from './project.js'
+import { planOutput, type OutputPlan } from './output-plan.js'
+import { assetRedirects, pageURL, planRedirects, redirectHandler } from './redirects.js'
 import { match, needsClient, renderPage } from './route.js'
 import { clientFeatures, type ClientFeature } from './client.js'
 import { possibleFeatures } from './template.js'
@@ -85,20 +86,21 @@ export async function bundleClient(root: string, features: Set<ClientFeature> = 
 }
 
 // Include only request loaders in the Node artifact. Build-time data never crosses the boundary.
-async function bundleServer(root: string, routes: Route[], files: string[], errorPage?: string, redirects?: RedirectPlan) {
+async function bundleServer(plan: OutputPlan) {
+  const { root, runtime, staticPaths, errorPage, redirects } = plan
   const entry = 'virtual:kiem-server'
-  const { imports, entries } = serverRoutes(root, routes)
-  const source = redirects && !routes.length ? `
-    import { redirectHandler } from ${JSON.stringify(here('redirects.js'))}
-    export { createApp, serve } from ${JSON.stringify(here('http.js'))}
+  const { imports, entries } = plan.dispatch
+  const source = redirects && !plan.requests.length ? `
+    import { redirectHandler } from ${JSON.stringify(runtime.redirects)}
+    export { createApp, serve } from ${JSON.stringify(runtime.http)}
     export const handler = redirectHandler(${JSON.stringify(redirects)})
   ` : `
-    import { requestHandler } from ${JSON.stringify(here('route.js'))}
-    export { createApp, serve } from ${JSON.stringify(here('http.js'))}
+    import { requestHandler } from ${JSON.stringify(runtime.route)}
+    export { createApp, serve } from ${JSON.stringify(runtime.http)}
     ${imports}
-    ${redirects ? `import { withRedirects } from ${JSON.stringify(here('redirects.js'))}` : ''}
+    ${redirects ? `import { withRedirects } from ${JSON.stringify(runtime.redirects)}` : ''}
     const dispatch = requestHandler(
-      [${entries}], ${JSON.stringify(files)}, ${JSON.stringify(errorPage)}
+      [${entries}], ${JSON.stringify(staticPaths)}, ${JSON.stringify(errorPage)}
     )
     export const handler = ${redirects ? `withRedirects(${JSON.stringify(redirects)}, dispatch)` : 'dispatch'}
   `
@@ -146,7 +148,7 @@ const host = process.env.HOST || '127.0.0.1'
 const timeout = Number(process.env.KIEM_SHUTDOWN_TIMEOUT_MS ?? 10000)
 if (!Number.isInteger(timeout) || timeout < 1 || timeout > 2147483647)
   throw new Error('KIEM_SHUTDOWN_TIMEOUT_MS must be an integer from 1 to 2147483647')
-const origin = process.env.KIEM_ORIGIN ?? ${JSON.stringify(readSite(root))}
+const origin = process.env.KIEM_ORIGIN ?? ${JSON.stringify(plan.site)}
 const app = await serve(directory, handler, Number(process.env.PORT ?? 3000), host, origin)
 function shutdown() {
   if (!app.listening) return
@@ -399,7 +401,7 @@ async function prepare(root: string, { links, seo, warnings }: AnalysisOptions =
         assets.set('/robots.txt', Buffer.from(`User-agent: *\nAllow: /\nSitemap: ${site}/sitemap.xml\n`))
     }
     if (links) traceLinks(reports, assets, site, config)
-    return { reports, assets, requests, config, redirects }
+    return { reports, assets, requests, config, redirects, site }
   } catch (error) {
     fixLoaderStack(error, vite)
     throw error
@@ -418,7 +420,7 @@ export async function analyze(root: string, options: AnalysisOptions = {}): Prom
 }
 
 export async function buildSite(root: string): Promise<Report[]> {
-  const { reports, assets, requests, config, redirects } = await prepare(root)
+  const { reports, assets, requests, config, redirects, site } = await prepare(root)
   const output = join(root, 'dist')
   const marker = 'kiem-manifest.json'
   const existing = lstatSync(output, { throwIfNoEntry: false })
@@ -429,17 +431,12 @@ export async function buildSite(root: string): Promise<Report[]> {
     throw issue('DIST_NOT_OWNED', 'build', 'Refusing to overwrite an unrelated dist directory', {
       file: 'dist', hint: 'Check --root. Move any files you need to keep out of dist before rebuilding.',
     })
-  const paths = reports.filter((r) => r.mode === 'static').map((r) => r.path)
-  // Only the rendered document travels with the server, never its loader.
-  const errorPage = reports.some(r => r.errorStatus === 500) && requests.some(r => r.mode === 'request' && 'template' in r)
-    ? assets.get('/500.html')!.toString()
-    : undefined
+  const plan = planOutput({ root, site, reports, assets, requests, slash: config.trailingSlash, redirects })
   const server: Assets =
-    (requests.length || redirects) && config.node ? await bundleServer(root, requests, paths, errorPage, redirects) : new Map()
+    (plan.requests.length || plan.redirects) && config.node ? await bundleServer(plan) : new Map()
   if (config.cloudflare) {
     const { cloudflare } = await import('./cloudflare.js')
-    const notFound = reports.some(r => r.errorStatus === 404)
-    for (const [file, bytes] of await cloudflare(root, requests, paths, { notFound, errorPage, slash: config.trailingSlash, redirects })) server.set(file, bytes)
+    for (const [file, bytes] of await cloudflare(plan)) server.set(file, bytes)
   }
   const temp = await mkdtemp(join(root, '.kiem-build-'))
   const next = join(temp, 'new')

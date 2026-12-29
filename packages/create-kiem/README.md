@@ -23,6 +23,8 @@ Edit `src/pages/index.kiem` and open the URL Vite prints. Follow the [meetup gui
 
 The generator pins its matching version of `@kiemlabs/kiem` under the local name `kiem`. If npm cannot find the generator, check `npm view create-kiem@alpha version` or use the [source checkout](#run-from-a-source-checkout).
 
+When you select Tailwind or Markdown, the generator pins the matching optional packages in `devDependencies`. With `--no-install` those pins go into the manifest and the directory stays free of installed dependencies. Motion only needs a configuration flag.
+
 ## Choose options up front
 
 Pass generator options after npm’s `--`. Each option skips its corresponding question. See `npm create kiem -- --help` for the full list. Use the first command to preview the files and the second to create a demo project with Tailwind and Markdown.

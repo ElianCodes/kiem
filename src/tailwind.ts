@@ -1,16 +1,12 @@
-import { contextualize, issue } from './diagnostic.js'
+import { resolveFeature } from './feature-packages.js'
+import { contextualize } from './diagnostic.js'
 
 // Core owns the public URL and HTML link. The integration only returns CSS.
 export const tailwindPath = '/_kiem/tailwind.css'
 
 export async function tailwind(root: string): Promise<string> {
-  const { assets } = await import('@kiemlabs/tailwind').catch(error => {
-    if (error?.code !== 'ERR_MODULE_NOT_FOUND' || !error.message.includes('@kiemlabs/tailwind')) throw error
-    throw issue('MISSING_INTEGRATION', 'config', 'Tailwind requires @kiemlabs/tailwind.', {
-      file: 'kiem.config.json',
-      hint: 'Install @kiemlabs/tailwind at the same version as Kiem, then run "kiem add tailwind".',
-    })
-  })
+  const entry = resolveFeature(root, 'tailwind') ?? '@kiemlabs/tailwind'
+  const { assets }: typeof import('@kiemlabs/tailwind') = await import(entry)
   try {
     const { stylesheet } = await assets({ root })
     return stylesheet

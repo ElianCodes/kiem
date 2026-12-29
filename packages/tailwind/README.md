@@ -1,7 +1,7 @@
 # @kiemlabs/tailwind
 
-Use Tailwind CSS v4 in a Kiem project. Install `@kiemlabs/tailwind` as a development
-dependency at the same version as Kiem. From the project root, run
+Use Tailwind CSS v4 in a Kiem project. The add command installs the matching
+version of `@kiemlabs/tailwind` as a development dependency. From the project root, run
 
 ```sh
 npm run kiem -- add tailwind

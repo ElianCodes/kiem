@@ -20,10 +20,10 @@ export function emptyMotion(): MotionReport {
   return { bytes: 0, presets: { included: 0, available }, uses: [] }
 }
 
-const attributes = new Set(['data-scroll', 'data-reveal', 'data-motion', 'data-place'])
+export const motionAttributes = Object.freeze(['data-scroll', 'data-reveal', 'data-motion', 'data-place'])
 
 export function isMotionAttribute(name: string) {
-  return attributes.has(name)
+  return motionAttributes.includes(name)
 }
 
 export interface MotionTrace {

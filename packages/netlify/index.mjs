@@ -4,7 +4,9 @@ export function emit(plan) {
   const sources = new Set()
   const lines = []
   for (const { from, to, status } of plan.redirects?.rules ?? []) {
-    const source = from.replace(/\/$/, '') || '/'
+    // Netlify matches the decoded pathname. The planner already rejected
+    // whitespace, which would split the source into multiple tokens.
+    const source = decodeURIComponent(from).replace(/\/$/, '') || '/'
     if (sources.has(source)) continue
     sources.add(source)
     lines.push([source, to, status].join(' '))

@@ -67,7 +67,7 @@ export async function emitAdapters(
   }
   if (config.vercel) {
     const vercel: typeof import('../packages/vercel/index.mjs') = await import(resolveAdapter(root, 'vercel'))
-    return vercel.emit(plan, { assets })
+    return vercel.emit(plan, { assets, issue })
   }
   let files = new Map<string, Buffer>()
   if (config.node && (requests.length || plan.redirects)) {

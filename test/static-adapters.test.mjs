@@ -137,3 +137,55 @@ test('Netlify protects host actions behind its slash normalization', async t => 
   await assert.rejects(build({ redirects, hostActions: ['/rss.xml/'] }), diagnostic('REDIRECT_CONFLICT'))
   await build({ redirects: [{ ...redirects[0], to: '/docs' }], trailingSlash: 'ignore' })
 })
+
+test('Netlify emits decoded sources and refuses whitespace before disturbing the previous build', async t => {
+  const { build, read } = project(t, 'netlify')
+  const rules = ['/caf%C3%A9', '/old+version', '/legacy/value%3D42'].map(from => ({ ...redirects[0], from }))
+  await build({ redirects: rules })
+  const before = read('client/_redirects')
+  assert.equal(before, '/café /docs/ 301\n/old+version /docs/ 301\n/legacy/value=42 /docs/ 301\n')
+  for (const from of ['/old version', '/old%20version', '/old%C2%A0version']) {
+    await assert.rejects(build({ redirects: [{ ...redirects[0], from }] }), error => {
+      assert.equal(error.diagnostic.code, 'REDIRECT_UNSUPPORTED')
+      assert.match(error.diagnostic.hint, /netlify\.toml/)
+      return true
+    })
+  }
+  assert.equal(read('client/_redirects'), before)
+})
+
+test('Netlify rejects sources and page targets already owned by pretty public HTML paths', async t => {
+  const { build, write } = project(t, 'netlify')
+  write('public/archive.html', 'Archived page')
+  write('public/manual/index.htm', 'Manual')
+  for (const from of ['/archive', '/archive/', '/manual/', '/manual/index'])
+    await assert.rejects(build({ redirects: [{ ...redirects[0], from }] }), diagnostic('REDIRECT_CONFLICT'))
+  write('public/docs.html', 'Second docs page')
+  await assert.rejects(build({ redirects }), diagnostic('REDIRECT_CONFLICT'))
+})
+
+test('Vercel escapes nested literal parentheses before the filesystem and custom 404', async t => {
+  const { build, read } = project(t, 'vercel')
+  await build({ redirects: [{ from: '/v1/guide(2).html', to: '/docs/', status: 302 }] })
+  const { routes } = JSON.parse(read('.vercel/output/config.json'))
+  const boundary = routes.findIndex(route => route.handle === 'filesystem')
+  const moves = routes.slice(0, boundary).filter(route => route.headers?.Location)
+  assert.equal(moves.length, 2)
+  assert.ok(moves.every(move => move.caseSensitive && move.status === 302))
+  const matches = path => moves.some(move => new RegExp(move.src).test(path))
+  assert.ok(matches('/v1/guide(2).html') && matches('/v1/guide(2).html/'))
+  assert.ok(!matches('/v1/guide2Xhtml') && !matches('/v1/guide(2)Xhtml'))
+  assert.ok(routes.slice(boundary + 1).some(route => route.status === 404))
+})
+
+test('Vercel validates escaped regex length including the additional page slash before emitting', async t => {
+  const { build, read } = project(t, 'vercel')
+  // An escaped dot takes two characters. The anchors and slash take three.
+  const path = '/' + 'a.'.repeat(1364)
+  const rule = { from: path, to: '/docs/', status: 301 }
+  await build({ redirects: [rule] })
+  const before = read('.vercel/output/config.json')
+  assert.equal(JSON.parse(before).routes[1].src.length, 4096)
+  await assert.rejects(build({ redirects: [{ ...rule, from: path + 'b' }] }), diagnostic('REDIRECT_LIMIT'))
+  assert.equal(read('.vercel/output/config.json'), before)
+})

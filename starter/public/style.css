@@ -418,6 +418,7 @@ pre .tok-operator { color: #a2cec0 }
 }
 @media (max-width: 560px) {
   .site-header .version { display: inline }
+  .site-header .primary a[aria-current]::before { left: calc(50% - .19rem); top: auto; bottom: -.14rem }
   .footer { flex-direction: column; align-items: flex-start }
   .footer nav { gap: .75rem }
   .install, .route-trace { padding: .7rem .75rem .95rem }
@@ -427,4 +428,7 @@ pre .tok-operator { color: #a2cec0 }
   .welcome-docs ul { grid-template-columns: 1fr }
   .journey .actions { justify-content: space-between }
   .journey .action { flex-basis: 100% }
+}
+@media (max-width: 380px) {
+  .site-header .primary { display: grid; grid-template-columns: repeat(3, 1fr); justify-items: center }
 }

@@ -293,7 +293,12 @@ test('Settings toggles Motion on the current draft and round-trips both modes', 
 
 test('every Motion reference link compiles in the shipped playground with the advertised CSS', async t => {
   const { rows } = motionCatalog()
-  const { window, el, until } = page(t, new URL(rows[0].editor).hash)
+  // Reopen a v1 project independently of the current share encoder.
+  const saved = { template: '<p data-scroll="fade-up">Saved print</p>', data: '{}', css: '', motion: true }
+  const { window, el, until } = page(t, '#code=1.' + Buffer.from(JSON.stringify(saved)).toString('base64url'))
+  await until(() => el('frame').srcdoc.includes('Saved print'))
+  assert.ok(el('motion').checked)
+  assert.match(el('frame').srcdoc, /animation-range: entry 0% cover 32%;/)
   for (const row of rows) {
     window.location.hash = new URL(row.editor).hash
     await until(() => el('input').value === row.template && el('frame').srcdoc.includes(row.css))

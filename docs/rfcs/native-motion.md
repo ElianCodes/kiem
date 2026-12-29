@@ -41,7 +41,7 @@ Set the flag to `false` or remove it to opt out. A top-level `"motion": true` fr
 
 | Attribute | Place it on | What the browser does | Without the effect |
 | --- | --- | --- | --- |
-| `data-scroll="fade-up"` | A visible element | Changes opacity and translation over the first 65% of its entry range | Shows the element |
+| `data-scroll="fade-up"` | A visible element | Rises 3rem from 18% opacity over the first 32% of its cover range | Shows the element |
 | `data-scroll="zoom-in"` | A visible element | Scales from 92% over the same range | Uses natural size |
 | `data-scroll="progress"` | A decorative `div` or `span` near the start of the body | Draws a line across the top on the root scroll timeline | Omits the line |
 | `data-scroll="curtain"` | An `img` | Opens a cropped image from its center during entry | Shows the full image |
@@ -89,18 +89,18 @@ A short example of the mechanism behind `data-scroll="fade-up"` follows. The [fu
 
 ```css
 @keyframes rise {
-  from { opacity: .55; translate: 0 1rem; }
+  from { opacity: .18; translate: 0 3rem; }
 }
 
 .print {
   animation: rise linear backwards;
   animation-duration: auto;
   animation-timeline: view();
-  animation-range: entry 0% entry 65%;
+  animation-range: entry 0% cover 32%;
 }
 ```
 
-The timeline tracks the element as it enters its scroll container. Put the timeline after the `animation` shorthand so the shorthand does not reset it. The range is relative to the entry phase, so the movement ends before the element finishes entering. See [scroll progress and view progress](https://developer.chrome.com/docs/css-ui/scroll-driven-animations) and [time-based CSS triggers](https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Animation_triggers/Using_scroll-triggered_animations).
+The timeline tracks the element as it enters its scroll container. Put the timeline after the `animation` shorthand so the shorthand does not reset it. The fade starts as the element enters. Its end uses `cover` so short items stay in motion long enough to see. For a 130px card in a 795px scrollport with no insets, the fade spans 32% of 925px, or 296px of scrolling. The old `entry 65%` ended after just 85px. See [scroll progress and view progress](https://developer.chrome.com/docs/css-ui/scroll-driven-animations) and [time-based CSS triggers](https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Animation_triggers/Using_scroll-triggered_animations).
 
 ```sh
 node bin/kiem.mjs why / --root examples/motion --motion
@@ -183,10 +183,10 @@ In the [first gallery](https://github.com/ElianCodes/ElianCodes-frontend/tree/d6
 | Authored CSS, including design and gallery | 29,152 B | 19,512 B |
 | Generated Motion CSS | 2,712 B | 15,104 B |
 | Total CSS | 31,864 B | 34,616 B |
-| Estimated total CSS, individual files gzipped | 11,894 B | 11,017 B |
+| Estimated total CSS, individual files gzipped | 11,894 B | 11,032 B |
 | Client JS | 0 B | 0 B |
 
-These counts compare the Kiem builds of the [same ten studies](../../examples/scroll-studies/README.md). The general rules include fallbacks, options and selection guards. Uncompressed CSS grew by 2,752 B. The per-file gzip estimate fell by 877 B. Both numbers exclude HTML, embedded code listings and images. Measure transfer and caching independently before releasing.
+These counts compare the Kiem builds of the [same ten studies](../../examples/scroll-studies/README.md). The general rules include fallbacks, options and selection guards. Uncompressed CSS grew by 2,752 B. The per-file gzip estimate fell by 862 B. Both numbers exclude HTML, embedded code listings and images. Measure transfer and caching independently before releasing.
 
 ## Diagnostics and failure behavior
 

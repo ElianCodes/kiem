@@ -322,6 +322,16 @@ test('the CLI explains how to go from disabled to a first scroll effect', async 
   assert.match(run('why', '/', '--motion', '--source'), /@keyframes kiem-scroll-fade-up/)
 })
 
+test('only scroll fade-up uses the longer cover range', () => {
+  const fade = presets['scroll:fade-up']
+  assert.match(fade, /from \{ opacity: \.18; translate: 0 3rem;/)
+  assert.match(fade, /@supports .*\(animation-range: entry 0% cover 32%\)/)
+  assert.match(fade, /animation-range: entry 0% cover 32%;/)
+  assert.match(presets['scroll:zoom-in'], /animation-range: entry 0% entry 65%;/)
+  assert.match(presets['reveal:fade-up'], /from \{ opacity: \.55; translate: 0 1rem;/)
+  assert.match(presets['motion:fade-up'], /opacity: 0;\s+translate: 0 \.5rem;/)
+})
+
 test('scroll study presets keep distinct timelines, keyboard exceptions and a visible fallback', async t => {
   const { root, write, read } = site(t)
   add(root, ['motion'])

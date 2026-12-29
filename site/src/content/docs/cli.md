@@ -32,7 +32,7 @@ Use `--yes` (`-y`) to accept defaults without prompts. CI, non-interactive termi
 
 In a project, `kiem add` enables features in `kiem.config.json`. Repeat calls preserve existing settings. `kiem make` writes files without overwriting existing ones. Preview either command with `--dry-run`.
 
-Run `kiem add tailwind motion --dry-run --json` to see which features Kiem supplies. The `providers` array includes each requested feature once, even if it is already enabled. Each entry gives its `feature`, `kind` and `source`. A `bundled` feature needs no extra package. The preview never installs dependencies, imports project code or writes files.
+Run `kiem add tailwind motion --dry-run --json` to see which features Kiem supplies. The `providers` array includes each requested feature once, even if it is already enabled. Each entry gives its `feature`, `kind` and `source`. A `bundled` feature needs no extra package. The preview never installs dependencies, imports project code or writes files. If a separate package is required, review `installPackages` and `packageManager` before running the command without `--dry-run`. Repeating an add skips packages that already resolve to the matching version.
 
 ```shell Terminal
 kiem add node markdown --dry-run

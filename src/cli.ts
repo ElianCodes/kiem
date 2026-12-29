@@ -286,12 +286,15 @@ export async function main(args: string[], wizard?: CreateWizard): Promise<void>
       const plan = addition ?? make(root, first, second, dry)
       const lines = plan.files.map((file) => '  ' + file)
       const heading = !lines.length ? 'Already enabled.' : dry ? 'Planned changes' : 'Updated files'
+      if (addition?.installPackages) {
+        lines.push(`  ${dry ? 'Would install' : 'Installed'} with ${addition.packageManager}: ${addition.installPackages.join(', ')}`)
+      }
       if (dry && addition) {
         for (const provider of addition.providers) {
           const source = provider.source === 'package' ? provider.name + '@' + provider.version : 'bundled with Kiem'
           lines.push(`  ${provider.feature} · ${provider.kind} · ${source}`)
         }
-        if (addition.packageManager) lines.push('  Package manager: ' + addition.packageManager)
+        if (addition.packageManager && !addition.installPackages) lines.push('  Package manager: ' + addition.packageManager)
       }
       if (command === 'add' && positionals.includes('motion')) {
         const { motionIntro } = await import('./create-site.js')

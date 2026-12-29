@@ -43,7 +43,7 @@ Existing settings are preserved. Repeating the command makes no further edits.
   node        Enable the Node server adapter
   cloudflare  Generate a Wrangler configuration and a Worker when needed
 
-  --dry-run   Preview files and feature providers without writing files
+  --dry-run   Preview providers and packages without writing files or installing
   --root      Choose a project directory
   --json      Report added features, providers and affected files
 

@@ -19,13 +19,15 @@ export type Extracted = readonly Exclude<Feature, 'motion'>[]
 // Move a name here only once its matching package is available to consumers.
 const extracted: Extracted = []
 
-const lockfiles = {
+export const lockfiles = {
   npm: ['package-lock.json', 'npm-shrinkwrap.json'],
   pnpm: ['pnpm-lock.yaml'],
   yarn: ['yarn.lock'],
   bun: ['bun.lock', 'bun.lockb'],
   deno: ['deno.lock'],
 }
+
+export type Manager = keyof typeof lockfiles
 
 export function defaultManager() {
   if (process.versions.deno) return 'deno'
@@ -34,14 +36,16 @@ export function defaultManager() {
   return agent === 'pnpm' || agent === 'yarn' || agent === 'bun' ? agent : 'npm'
 }
 
-function projectManifest(root: string) {
+export function projectManifest(root: string) {
   const path = join(root, 'package.json')
   const stat = lstatSync(path, { throwIfNoEntry: false })
   if (!stat) return {}
   if (stat.isFile()) {
     try {
       const pkg = JSON.parse(readFileSync(path, 'utf8'))
-      if (pkg && typeof pkg === 'object' && !Array.isArray(pkg)) return pkg
+      const record = (value: unknown) => value && typeof value === 'object' && !Array.isArray(value)
+      if (record(pkg) && ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies']
+        .every(field => pkg[field] === undefined || record(pkg[field]))) return pkg
     } catch { /* Parser messages can contain manifest values. */ }
   }
   throw issue('INVALID_PROJECT_MANIFEST', 'scaffold', 'Expected a readable JSON object in a regular file.', {
@@ -65,7 +69,7 @@ function projectManager(root: string) {
     throw issue('CONFLICTING_PACKAGE_MANAGERS', 'scaffold', 'Multiple package managers identified.', {
       file: 'package.json', hint: 'Make the packageManager field and project lockfiles agree before installing.',
     })
-  return managers[0] ?? defaultManager()
+  return (managers[0] ?? defaultManager()) as Manager
 }
 
 function provider(feature: string, registry: Extracted) {
@@ -89,6 +93,10 @@ export function featurePlan(root: string, features: string[], enabled: Record<st
       file: 'kiem.config.json', hint: 'Select either node or cloudflare before adding a packaged adapter.',
     })
   return { providers, ...(needsPackages && { packageManager: projectManager(root) }) }
+}
+
+export function featureDependencies(plan: ReturnType<typeof featurePlan>) {
+  return Object.fromEntries(plan.providers.filter(p => p.source === 'package').map(p => [p.name, p.version]))
 }
 
 // Resolve the manifest and executable independently from the consuming project.

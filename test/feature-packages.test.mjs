@@ -86,7 +86,8 @@ test('resolve a declared package from the consumer, verify its name and version 
   const config = join(root, 'kiem.config.json')
   const original = '{"tailwind":true,"other":"keep"}'
   writeFileSync(config, original)
-  assert.throws(() => add(root, ['motion', 'tailwind'], false, registry), error => error.diagnostic.code === 'MISSING_INTEGRATION')
+  assert.throws(() => add(root, ['motion', 'tailwind'], false, registry, () => {}),
+    error => error.diagnostic.code === 'INTEGRATION_INSTALL_FAILED')
   assert.equal(readFileSync(config, 'utf8'), original)
   mkdirSync(dir, { recursive: true })
   writeFileSync(entry, 'throw Error("do not import")')

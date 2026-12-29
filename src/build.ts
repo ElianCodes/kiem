@@ -397,7 +397,7 @@ async function prepare(root: string, { links, seo, warnings }: AnalysisOptions =
       if (!assets.has('/robots.txt') && assets.has('/sitemap.xml'))
         assets.set('/robots.txt', Buffer.from(`User-agent: *\nAllow: /\nSitemap: ${site}/sitemap.xml\n`))
     }
-    if (links) traceLinks(reports, assets, site)
+    if (links) traceLinks(reports, assets, site, config.hostActions)
     return { reports, assets, requests, config }
   } catch (error) {
     fixLoaderStack(error, vite)

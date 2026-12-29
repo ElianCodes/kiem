@@ -1,0 +1,20 @@
+<Shell title="Contact">
+  <h1>Contact</h1>
+  <p>Email <a href="mailto:hello@example.org">hello@example.org</a> or use the form when available.</p>
+  <form id="contact" method="post" action="/api/contact/" hidden>
+    <fieldset>
+      <legend>Send a message</legend>
+      <label>First name <input name="first-name" autocomplete="given-name" required></label>
+      <label>Last name <input name="last-name" autocomplete="family-name" required></label>
+      <label>Email <input name="email" type="email" autocomplete="email" required></label>
+      <label>Phone (optional) <input name="phone" type="tel" autocomplete="tel"></label>
+      <label>Subject <input name="subject" required></label>
+      <label>Message <textarea name="message" required></textarea></label>
+      <button type="submit">Send</button>
+    </fieldset>
+    <p role="status"></p>
+  </form>
+  <template slot="scripts">
+    <script type="module" src="/contact.js"></script>
+  </template>
+</Shell>

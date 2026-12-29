@@ -6,7 +6,7 @@ import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build } from './vite.js'
 import { serverRoutes, type Route } from './project.js'
-import { readCloudflareDomain } from './scaffold.js'
+import { readCloudflareBindings, readCloudflareDomain } from './scaffold.js'
 
 function workerName(root: string) {
   const pkg = join(root, 'package.json')
@@ -34,7 +34,7 @@ function workerName(root: string) {
 // Workers checks static assets first. The binding is also the fallback for unmatched requests.
 const workerModule = `
   export default {
-    async fetch(request, env) {
+    async fetch(request, env, executionContext) {
       const head = request.method === 'HEAD'
       try {
         decodeURIComponent(new URL(request.url).pathname)
@@ -42,7 +42,7 @@ const workerModule = `
         return new Response(head ? null : 'Bad Request', { status: 400 })
       }
       try {
-        const response = (await handler(request, env)) ?? (await env.ASSETS.fetch(request))
+        const response = (await handler(request, env, executionContext)) ?? (await env.ASSETS.fetch(request))
         if (!head) return response
         await response.body?.cancel()
         return new Response(null, response)
@@ -63,7 +63,13 @@ export async function cloudflare(
   const files = new Map<string, Buffer>()
   const writes = requests.some(route => route.methods)
   const domain = readCloudflareDomain(root)
+  const bindings = readCloudflareBindings(root)
+  if (!requests.length && bindings && Object.values(bindings).some(list => list.length))
+    throw issue('INVALID_CLOUDFLARE_BINDINGS', 'config', 'A static site has no Worker to receive cloudflareBindings.', {
+      file: 'kiem.config.json', hint: 'Remove the bindings or add a request page, form action or API route.',
+    })
   const config = {
+    ...bindings,
     name: workerName(root),
     compatibility_date: '2026-10-01',
     ...(domain ? { routes: [{ pattern: domain, custom_domain: true }] } : {}),

@@ -3,12 +3,14 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { add, make, readCloudflareDomain, readConfig, readSite } from './scaffold.js'
-import { files, isEndpointFile, isPageFile, requireEndpointAdapter, requireMarkdown } from './route-files.js'
+import { files, isEndpointFile, isPageFile, requireMarkdown } from './route-files.js'
 import { issue, suggest, type Diagnostic } from './diagnostic.js'
 import { diagnosticsFor, formatDiagnostics, report } from './reporter.js'
+import { inspectServer, quote, rootFlag, serverOutput, traceServer } from './server-requirements.js'
 import { match } from './route.js'
 import { describeMotion, motionCSS } from './motion.js'
 import { describeClient } from './describe-client.js'
+import { describeLink } from './links.js'
 import type { Report } from './build.js'
 import type { CreateWizard } from './create-site.js'
 
@@ -149,9 +151,9 @@ function selectRoutes(routes: Report[], path?: string): Report[] {
   return [route]
 }
 
-type Filters = { motion?: boolean; js?: boolean; css?: boolean; server?: boolean; links?: boolean }
+type Filters = { root?: string; motion?: boolean; js?: boolean; css?: boolean; server?: boolean; links?: boolean }
 
-function explain(r: Report, { js, css, server, links, motion }: Filters): string[] {
+function explain(r: Report, { js, css, server, links, motion, root }: Filters): string[] {
   const lines: string[] = []
   const all = !js && !css && !server && !links && !motion
   const request = r.mode === 'request'
@@ -163,6 +165,7 @@ function explain(r: Report, { js, css, server, links, motion }: Filters): string
     if (r.errorStatus) lines.push('HTTP ' + r.errorStatus + ' error document · ' + r.errorStatus + '.html')
     if (r.methods?.includes('POST') && r.file !== r.loader)
       lines.push(`Form action · POST handled on the server by ${r.loader}.`)
+    if (request || r.methods?.includes('POST')) lines.push(serverOutput(root))
   }
   const size = (bytes: number | null) => (bytes === null ? 'unknown size' : `${bytes} B`)
   if (js || all) {
@@ -195,7 +198,7 @@ function explain(r: Report, { js, css, server, links, motion }: Filters): string
     if (request) lines.push('Links depend on the response. No request was simulated.')
     else if (!r.links?.length) lines.push('No local links or assets.')
     for (const link of r.links ?? [])
-      lines.push(`Link · ${link.target} · ${link.problem ?? link.kind} (HTML line ${link.line})`)
+      lines.push(`Link · ${describeLink(link)} (HTML line ${link.line})`)
   }
   return lines
 }
@@ -315,7 +318,15 @@ export async function main(args: string[], wizard?: CreateWizard): Promise<void>
       const endpoints = sources.filter(isEndpointFile)
       const markdown = pages.find(file => file.endsWith('.md'))
       if (markdown) requireMarkdown(config, 'src/pages/' + markdown)
-      if (endpoints.length) requireEndpointAdapter(config, 'src/pages/' + endpoints[0])
+      const serverRequirements = await inspectServer(root, pages, endpoints, new Set(sources), values.root)
+      const required = serverRequirements.find(item => item.reason !== 'unknown')
+      if (required && !config.node && !config.cloudflare) {
+        const { route, file, reason } = required
+        const flag = rootFlag(values.root)
+        throw issue('MISSING_ADAPTER', 'config', `${route} requires a server (${reason}).`, {
+          route, file, hint: `Run "kiem add node${flag}" or "kiem add cloudflare${flag}", then ${required.command}.`,
+        })
+      }
       const { version: vite, rolldownVersion: rolldown } = await import('./vite.js')
       const pipeline = {
         template: 'Kiem + parse5',
@@ -334,6 +345,7 @@ export async function main(args: string[], wizard?: CreateWizard): Promise<void>
         pipeline,
         pages,
         endpoints,
+        serverRequirements,
         config,
       }
       const [major, minor] = process.versions.node.split('.').map(Number)
@@ -349,6 +361,8 @@ export async function main(args: string[], wizard?: CreateWizard): Promise<void>
           `HTML  ${pipeline.template}  ·  TypeScript  ${pipeline.typescript}  ·  Client minifier  ${pipeline.clientMinifier}`,
           `${pages.length} page file${pages.length === 1 ? '' : 's'}  ·  ${endpoints.length} API endpoint${endpoints.length === 1 ? '' : 's'}`,
           `Node adapter ${config.node ? 'on' : 'off'}  ·  Cloudflare ${config.cloudflare ? 'on' : 'off'}  ·  Tailwind ${config.tailwind ? 'on' : 'off'}  ·  Markdown ${config.markdown ? 'on' : 'off'}${config.experimental?.motion ? '  ·  experimental.motion on' : ''}`,
+          ...serverRequirements.map(({ route, file, reason, command }) =>
+            `${route}  ·  ${reason === 'unknown' ? 'Check exports' : 'Server for ' + reason}  ·  ${file}  ·  ${command}`),
         ].join('\n'),
       )
     }
@@ -379,6 +393,7 @@ export async function main(args: string[], wizard?: CreateWizard): Promise<void>
       return print(formatWhy(routes, values))
     }
     const failures: Diagnostic[] = []
+    let delegated = 0
     const lines: string[] = []
     const reasons: Record<string, string[]> = {}
     for (const r of routes) {
@@ -386,7 +401,7 @@ export async function main(args: string[], wizard?: CreateWizard): Promise<void>
       if (values.static && (r.mode !== 'static' || r.methods?.includes('POST')))
         failures.push(issue('REQUEST_ROUTE', 'check', r.methods ? `${r.path} requires a server for ${r.methods.includes('POST') ? 'POST' : 'its API'}` : `${r.path} requires request rendering`, {
           ...location, file: r.loader ?? r.file,
-          hint: r.methods ? 'Move the handler to a server deployment or narrow the static check to another route.' : 'Remove the request render setting for static data, or narrow the static check to another route.',
+          hint: 'Run ' + traceServer(r.path, values.root) + ' to identify the server requirement.',
         }).diagnostic)
       if (limit !== undefined && (r.unmeasuredScripts || r.jsBytes > limit)) {
         const reason = r.unmeasuredScripts ? 'contains unmeasured scripts' : `ships ${r.jsBytes} B`
@@ -398,14 +413,23 @@ export async function main(args: string[], wizard?: CreateWizard): Promise<void>
               : 'Remove unnecessary scripts or move interactive components off this route.',
           }).diagnostic)
       }
+      const jsSize = r.unmeasuredScripts && !r.jsBytes ? 'unknown direct JS' :
+        `${r.jsBytes} B${r.unmeasuredScripts ? ' + unknown' : ''} direct JS`
+      lines.push(`${r.path}  ·  ${r.mode}` + (r.methods ? '  ·  ' + r.methods.join(', ') : '') + '  ·  ' + jsSize)
       if (command === 'check' && values.links) {
         for (const link of r.links ?? []) {
+          if (link.kind === 'host') {
+            delegated++
+            lines.push(`  ${describeLink(link)} (${r.file}, HTML line ${link.line})`)
+          }
           if (!link.problem) continue
           failures.push(issue('BROKEN_LINK', 'check', `${link.problem}: ${link.target}`, {
             ...location, line: link.line, origin: 'generated',
-            hint: link.problem === 'missing anchor'
-              ? 'Check the fragment against the id in the destination page.'
-              : 'Check the URL, the route name and the files in public/.',
+            hint: link.problem === 'missing POST handler'
+              ? 'Check the action URL and its POST export. If the host handles it, list the exact path in hostActions and test the rewrite separately.'
+              : link.problem === 'missing anchor'
+                ? 'Check the fragment against the id in the destination page.'
+                : 'Check the URL, the route name and the files in public/.',
           }).diagnostic)
         }
         if (path && r.mode === 'request')
@@ -413,9 +437,6 @@ export async function main(args: string[], wizard?: CreateWizard): Promise<void>
             ...location, hint: 'Test this response at request time, or check a static route.',
           }).diagnostic)
       }
-      const jsSize = r.unmeasuredScripts && !r.jsBytes ? 'unknown direct JS' :
-        `${r.jsBytes} B${r.unmeasuredScripts ? ' + unknown' : ''} direct JS`
-      lines.push(`${r.path}  ·  ${r.mode}` + (r.methods ? '  ·  ' + r.methods.join(', ') : '') + '  ·  ' + jsSize)
       if (command === 'inspect') {
         lines.push((r.file === r.loader ? '  Endpoint: ' : '  Page: ') + r.file)
         if (r.loader && r.loader !== r.file) lines.push('  Loader: ' + r.loader)
@@ -450,8 +471,8 @@ export async function main(args: string[], wizard?: CreateWizard): Promise<void>
         ? `${d.route} · HTML line ${d.line} · ${d.message}`
         : d.message)
       const filters = [values.static && '--server', limit !== undefined && '--js', values.links && '--links'].filter(Boolean).join(' ')
-      const target = path ? ' ' + (path.includes('[') ? `'${path}'` : path) : ''
-      const project = values.root ? ' --root ' + JSON.stringify(values.root) : ''
+      const target = path ? ' ' + quote(path) : ''
+      const project = rootFlag(values.root)
       const hint = `kiem why${target} ${filters}${project}`
       throw new CliError('CONSTRAINT', [...violations, 'Trace with ' + hint].join('\n'), {
         ...details, violations, hint,
@@ -464,7 +485,9 @@ export async function main(args: string[], wizard?: CreateWizard): Promise<void>
     if (routes.length) lines.push('Direct JS uses uncompressed bytes. Kiem skips imports and scripts added at runtime.')
     if (command === 'check' && values.links) {
       const total = routes.reduce((n, r) => n + (r.links?.length ?? 0), 0)
-      lines.push(`Checked ${total} local references in static HTML. Request bodies skipped.`)
+      const checked = total - delegated
+      lines.push(`Checked ${checked} local reference${checked === 1 ? '' : 's'} in static HTML. Request bodies skipped.`)
+      if (delegated) lines.push(`Verify ${delegated} host-managed POST reference${delegated === 1 ? '' : 's'} on your host.`)
     }
     if (seo) lines.push(`SEO: ${seo.checked} checked, ${seo.skipped} skipped (request, error or noindex), ${seo.warnings.length} warning${seo.warnings.length === 1 ? '' : 's'}.`)
     if (command === 'check') lines.push(`Checked ${summary}.`)

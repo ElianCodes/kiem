@@ -8,20 +8,33 @@ import { render, validate, type ClientTrace, type Template } from './template.js
 export type { Diagnostic, Phase as DiagnosticPhase } from './diagnostic.js'
 export type { DiagnosticReport } from './reporter.js'
 
+export interface CloudflareBindings {
+  kv_namespaces?: { binding: string; id: string }[]
+  d1_databases?: { binding: string; database_name: string; database_id: string }[]
+  r2_buckets?: { binding: string; bucket_name: string }[]
+}
+
 export interface ProjectConfig {
   generator?: boolean | 'name'
   experimental?: { motion?: boolean }
   node?: boolean
   cloudflare?: boolean
   cloudflareDomain?: string
+  cloudflareBindings?: CloudflareBindings
   markdown?: boolean
   tailwind?: boolean
   site?: string
+  /** Exact same-origin POST paths delegated to the host during static link checks. */
+  hostActions?: string[]
 }
 
 export type Params = Record<string, string>
 export type Data = Record<string, unknown>
 export type MarkdownRenderer = typeof import('./markdown.js').markdown
+/** The part of the Workers execution context Kiem supports without vendor types. */
+export interface WorkerExecutionContext {
+  waitUntil(promise: Promise<unknown>): void
+}
 export interface LoadContext<Env = Record<string, unknown>> {
   /** Available in static loaders when Markdown is enabled. Use trusted author content only. */
   markdown?: MarkdownRenderer
@@ -29,12 +42,15 @@ export interface LoadContext<Env = Record<string, unknown>> {
   request?: Request
   headers?: Headers
   env?: Env
+  /** Present only when a Worker receives an execution context. */
+  executionContext?: WorkerExecutionContext
 }
 export interface RequestContext<Env = Record<string, unknown>> extends LoadContext<Env> {
   env: Env
   request: Request
   headers: Headers
 }
+export type RequestRuntime = Pick<RequestContext, 'env' | 'executionContext'>
 export type { Endpoint } from './endpoint.js'
 export interface Loader extends Handlers {
   render?: 'static' | 'request'
@@ -132,14 +148,14 @@ export async function renderPage(
   request?: Request,
   trace?: ClientTrace,
   headers?: Headers,
-  env?: Record<string, unknown>,
+  runtime?: RequestRuntime,
   onOmission?: OnOmission,
 ) {
   let data
   try {
     const context: LoadContext = { params, request, headers }
     if (page.markdown) context.markdown = page.markdown
-    if (request) context.env = env ?? {}
+    if (request) Object.assign(context, runtime ?? { env: {} })
     data = mod.load ? await mod.load(context) : {}
   } catch (error) {
     throw contextualize(error, 'LOADER_FAILED', 'loader', {
@@ -174,7 +190,9 @@ export function requestHandler(
   routes: [Page | ApiRoute, Loader][], staticPaths: string[], errorPage?: string,
 ) {
   const files = new Set(staticPaths)
-  const handle = async (request: Request, env?: Record<string, unknown>): Promise<Response | undefined> => {
+  const handle = async (
+    request: Request, env: Record<string, unknown> = {}, executionContext?: WorkerExecutionContext,
+  ): Promise<Response | undefined> => {
     const path = decodeURIComponent(new URL(request.url).pathname).replace(/\/$/, '') || '/'
     const file = files.has(path)
     if (file && isRead(request.method)) return
@@ -185,8 +203,9 @@ export function requestHandler(
       const params = match(page.pattern, path)
       if (!params) continue
       const render = 'template' in page && isRead(request.method)
+      const runtime = { env, executionContext }
       try {
-        if (!render) return await runEndpoint(page, mod, params, request, env)
+        if (!render) return await runEndpoint(page, mod, params, request, runtime)
         const headers = new Headers({ 'content-type': 'text/html; charset=utf-8', 'cache-control': 'private, no-store' })
         // Report a bad binding once, even if a feed repeats it in every row.
         const reported = new Set<string>()
@@ -197,7 +216,7 @@ export function requestHandler(
           reported.add(key)
           logServerError(error, request.method, page.pattern, 'omitted')
         }
-        const result = await renderPage(page, mod, params, page.clientScript ?? '', request, undefined, headers, env, omit)
+        const result = await renderPage(page, mod, params, page.clientScript ?? '', request, undefined, headers, runtime, omit)
         return result instanceof Response ? result : new Response(result, { headers })
       } catch (error) {
         logServerError(error, request.method, page.pattern)

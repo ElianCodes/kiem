@@ -171,7 +171,9 @@ The budget reports raw direct script bytes before compression. It covers the run
 
 ## Checking internal links
 
-Run `kiem check --links` to validate direct references in static HTML. Kiem builds an index of rendered IDs before resolving relative paths, the first base URL, public assets, and links to generated pages. Set `site` to include absolute links to your own origin. The checker performs no HTTP requests. It excludes external URLs, CSS imports, srcset candidates, and links created by browser scripts. For request destinations it can match the route pattern only. It checks a form’s action URL without submitting a body or verifying the HTTP method. The site-wide check skips request bodies. Selecting a request route as the source fails explicitly.
+Run `kiem check --links` to validate direct references in static HTML. Kiem builds an index of rendered IDs before resolving relative paths, the first base URL, public assets, and links to generated pages. Set `site` to include absolute links to your own origin. The checker performs no HTTP requests. It excludes external URLs, CSS imports and links created by browser scripts. The site-wide check skips request bodies. Selecting a request route as the source fails explicitly.
+
+For explicit POST form actions, [traceLinks()](../src/links.ts) checks the concrete static route first, then the matching request pattern. A matching POST handler yields `kind: "request"`. Otherwise only an exact, case-sensitive `hostActions` entry for the URL pathname yields `kind: "host"`. Both include `method: "POST"`. Keep these references separate from links and assets when deduplicating. Unknown POSTs stay broken. A declaration has no effect on dispatch, adapters or preview. Verify the [host rewrite](../site/src/content/docs/deployment.md#host-actions) independently.
 
 `kiem why /guide --links` and `kiem inspect /guide --links --json` show each unique local target and its first line in the rendered document. The default `why` output stays focused on rendering, styles and scripts.
 

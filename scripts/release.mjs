@@ -210,11 +210,13 @@ function waitForRegistry(ms, target, reason) {
 // Check every immutable version before any upload. An interrupted
 // upload can be retried from the same commit without republishing the first.
 export async function publishPackages(packages, lookup, publish, wait = waitForRegistry, promote, activate) {
-  // The registry can lag a successful upload by minutes. Bound the total time
-  // spent checking all packages and their tags. Never retry an upload here.
-  let remaining = 6 * 60_000
+  // Eight packages can require 24 sequential visibility checks. Leave five
+  // minutes of the 15-minute CI job for setup and npm writes, and never let
+  // one missing version or tag consume more than the original six minutes.
+  let remaining = 10 * 60_000
   async function check(pkg, ref) {
     const target = pkg.name + '@' + (ref ?? pkg.version)
+    const reserve = Math.max(0, remaining - 6 * 60_000)
     for (let delay = 3000; ; delay = Math.min(20_000, delay * 2)) {
       const start = Date.now()
       let reason = 'not visible yet'
@@ -231,8 +233,8 @@ export async function publishPackages(packages, lookup, publish, wait = waitForR
         reason = error.message
       }
       remaining -= Date.now() - start
-      if (remaining <= 0) throw new Error('Cannot verify ' + target + ': ' + reason + '. Retry the failed release job.')
-      const pause = Math.min(remaining, delay)
+      if (remaining <= reserve) throw new Error('Cannot verify ' + target + ': ' + reason + '. Retry the failed release job.')
+      const pause = Math.min(remaining - reserve, delay)
       await wait(pause, target, reason)
       remaining -= pause
     }

@@ -216,6 +216,28 @@ test('transient registry failures before or after upload do not trigger duplicat
   assert.deepEqual(responses, [])
 })
 
+test('all public packages tolerate registry lag across candidate, alpha and latest writes', async () => {
+  const packages = releasePackages().map(({ name }) => ({ name, version: '0.0.1-alpha.9', integrity: name + '-hash' }))
+  const visible = new Map()
+  let elapsed = 0
+  const lookup = (name, version, ref = version) =>
+    visible.get(name + '@' + ref) <= elapsed ? name + '-hash' : null
+  const write = (pkg, ref = pkg.version) => {
+    const key = pkg.name + '@' + ref
+    assert.ok(!visible.has(key), 'Repeated write of ' + key)
+    if (ref !== pkg.version) {
+      const required = ref === 'alpha' ? pkg.version : 'alpha'
+      for (const { name, version, integrity } of packages)
+        assert.equal(lookup(name, version, required), integrity)
+    }
+    visible.set(key, elapsed + 15_000)
+    return true
+  }
+  await publishPackages(packages, lookup, write, ms => { elapsed += ms }, pkg => write(pkg, 'latest'), write)
+  assert.equal(visible.size, packages.length * 3)
+  assert.ok(elapsed <= 10 * 60_000)
+})
+
 test('registry access errors and mismatched integrity after upload fail immediately', async () => {
   const denied = (name, version, ref) => published(name, version, ref, () => new Response(null, { status: 403 }))
   const unexpected = () => assert.fail('Unexpected retry or upload')
@@ -328,6 +350,38 @@ test('interrupted integration release resumes before any install tag is promoted
   assert.deepEqual(attempts, [pair[0].name, extra.name, extra.name, pair[1].name])
   assert.deepEqual(promotions, packages.map(pkg => pkg.name))
   assert.deepEqual(activations, promotions)
+})
+
+test('a lost response after a dist-tag write resumes without publishing or tagging twice', async () => {
+  const packages = releasePackages().map(({ name }) => ({ name, version: '0.0.1-alpha.9', integrity: name + '-hash' }))
+  const registry = new Map()
+  const writes = []
+  const request = url => {
+    const name = decodeURIComponent(new URL(url).pathname.slice(1))
+    return registry.has(name) ? Response.json(registry.get(name)) : new Response(null, { status: 404 })
+  }
+  const upload = ({ name, version, integrity }) => {
+    assert.ok(!registry.has(name))
+    registry.set(name, { name, 'dist-tags': { candidate: version },
+      versions: { [version]: { name, version, dist: { integrity } } } })
+  }
+  const tag = (spec, target = 'latest') => {
+    const name = spec.slice(0, spec.lastIndexOf('@'))
+    const tags = registry.get(name)['dist-tags']
+    assert.ok(!tags[target])
+    tags[target] = tags.candidate
+    writes.push(name + '@' + target)
+    if (name === packages[1].name) throw Error('lost response')
+  }
+  const run = () => publishPackages(packages, (name, version, ref) => published(name, version, ref, request),
+    upload, () => assert.fail('Unexpected retry'), pkg => promoteAlpha(pkg, tag, request),
+    (pkg, target) => activateCandidate(pkg, target, tag, request))
+  await assert.rejects(run(), /lost response/)
+  assert.equal(writes.length, 2)
+  await assert.rejects(run(), /lost response/)
+  assert.equal(writes.length, packages.length + 2)
+  await run()
+  assert.deepEqual(writes, ['alpha', 'latest'].flatMap(target => packages.map(pkg => pkg.name + '@' + target)))
 })
 
 test('candidate activation checks the archive and never rolls back a channel on retry', async () => {

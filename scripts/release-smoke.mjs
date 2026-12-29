@@ -279,12 +279,12 @@ function motion(root, bin) {
   console.log('PASS Motion opt-in, two uses share one stylesheet, last removal drops it · 0 B JS')
 }
 
-async function dev() {
+async function dev(root, check) {
   console.log('$ npm run dev -- --port 0')
   // npm starts a shell and Vite. Give this test its own process group so a
   // startup timeout or a failed assertion cannot leave a server running.
   const child = spawn('npm', ['run', 'dev', '--', '--port', '0'], {
-    cwd: site, env: environment(), detached: true, stdio: ['ignore', 'pipe', 'inherit'],
+    cwd: root, env: environment(), detached: true, stdio: ['ignore', 'pipe', 'inherit'],
   })
   const closed = new Promise(resolve => child.once('close', resolve))
   const stop = () => {
@@ -305,14 +305,8 @@ async function dev() {
         if (address) resolve(address[0])
       })
     })
-    const get = path => fetch(new URL(path, url), { redirect: 'error', signal: AbortSignal.timeout(10000) })
-    const home = await get('/')
-    assert.equal(home.status, 200)
-    const html = await home.text()
-    assert.ok(html.includes('/@vite/client') && html.includes('data-on-click="count++"'))
-    assert.equal((await get('/_kiem/tailwind.css')).status, 200)
-    assert.equal((await get('/guide/')).status, 404)
-    console.log('PASS dev counter and Tailwind, no local guide')
+    const get = (path, options) => fetch(new URL(path, url), { ...options, redirect: 'error', signal: AbortSignal.timeout(10000) })
+    await check(get)
   } finally {
     clearTimeout(timer)
     stop()
@@ -388,19 +382,29 @@ try {
   const output = join(minimal, 'dist/client/index.html')
   const original = readFileSync(output)
   const adapters = ['node', 'cloudflare', 'netlify', 'vercel']
-  for (const feature of ['tailwind', 'markdown', ...adapters]) {
-    writeFileSync(join(minimal, 'kiem.config.json'), JSON.stringify({ [feature]: true }))
-    for (const command of ['doctor', 'check', 'build']) {
-      await assert.rejects(promisify(execFile)(process.execPath, [minimalBin, command, '--json'],
-        { cwd: minimal, env: environment(), timeout: 20000 }), error => {
-        const [diagnostic] = JSON.parse(error.stdout).diagnostics
-        return error.code === 1 && diagnostic.code === 'MISSING_INTEGRATION' &&
-          diagnostic.file === 'kiem.config.json' && diagnostic.hint.includes('kiem add ' + feature)
-      })
+  const loader = join(minimal, 'src/pages/index.page.ts')
+  writeFileSync(loader, 'throw new Error("Missing packages must be diagnosed before importing loaders")')
+  await dev(minimal, async get => {
+    for (const feature of ['tailwind', 'markdown', ...adapters]) {
+      writeFileSync(join(minimal, 'kiem.config.json'), JSON.stringify({ [feature]: true }))
+      const page = await get('/', { headers: { Accept: 'application/json' } })
+      assert.equal(page.status, 500)
+      const [diagnostic] = (await page.json()).diagnostics
+      assert.equal(diagnostic.code, 'MISSING_INTEGRATION')
+      assert.ok(diagnostic.hint.includes('kiem add ' + feature))
+      for (const command of ['doctor', 'check', 'build']) {
+        await assert.rejects(promisify(execFile)(process.execPath, [minimalBin, command, '--json'],
+          { cwd: minimal, env: environment(), timeout: 20000 }), error => {
+          const [diagnostic] = JSON.parse(error.stdout).diagnostics
+          return error.code === 1 && diagnostic.code === 'MISSING_INTEGRATION' &&
+            diagnostic.file === 'kiem.config.json' && diagnostic.hint.includes('kiem add ' + feature)
+        })
+      }
+      assert.ok(!existsSync(join(modules, '@kiemlabs', feature)))
+      assert.deepEqual(readFileSync(output), original)
     }
-    assert.ok(!existsSync(join(modules, '@kiemlabs', feature)))
-    assert.deepEqual(readFileSync(output), original)
-  }
+  })
+  rmSync(loader)
   for (const name of releases.slice(1, -1)) {
     const feature = name.split('/').at(-1)
     const project = 'integration-' + feature
@@ -446,7 +450,15 @@ try {
   assert.match(readFileSync(join(minimal, 'dist/client/_kiem/tailwind.css'), 'utf8'), /\.font-bold/)
   assert.match(readFileSync(join(minimal, 'dist/client/hello/index.html'), 'utf8'), /Hello Kiem/)
   await packageLifecycle(minimal, minimalBin, cli)
-  await dev()
+  await dev(site, async get => {
+    const home = await get('/')
+    assert.equal(home.status, 200)
+    const html = await home.text()
+    assert.ok(html.includes('/@vite/client') && html.includes('data-on-click="count++"'))
+    assert.equal((await get('/_kiem/tailwind.css')).status, 200)
+    assert.equal((await get('/guide/')).status, 404)
+    console.log('PASS dev counter and Tailwind, no local guide')
+  })
   await npm(site, 'run', 'check')
   await npm(site, 'run', 'build')
   const client = join(site, 'dist/client')

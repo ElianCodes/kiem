@@ -65,6 +65,22 @@ test('one redirect to a canonical page, exact file moves and HEAD without a body
   assert.equal(await ignore(request('/open-source/')), undefined)
 })
 
+test('a homepage alias keeps repeated query parameters and leaves the root alone', async () => {
+  const home = { ...page, pattern: '/', paths: ['/'] }
+  const handler = redirectHandler(planRedirects({ ...node, redirects: [move('/start', '/')] }, [home], []))
+  const send = (path, method = 'GET') => handler(new Request('https://example.org' + path, { method }))
+  for (const path of ['/start', '/start/']) {
+    const response = await send(path + '?lang=nl&lang=en', 'HEAD')
+    assert.equal(response.status, 301)
+    assert.equal(response.headers.get('location'), '/?lang=nl&lang=en')
+    assert.equal(response.body, null)
+    const post = await send(path, 'POST')
+    assert.equal(post.status, 405)
+    assert.equal(post.headers.get('allow'), 'GET, HEAD')
+  }
+  assert.equal(await send('/?lang=nl&lang=en'), undefined)
+})
+
 test('build static Node and Workers artifacts and preserve the last good build on a conflict', async t => {
   const root = mkdtempSync(join(tmpdir(), 'kiem-redirects-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))

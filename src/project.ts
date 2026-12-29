@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { loadMarkdown } from './markdown.js'
+import { resolveFeature } from './feature-packages.js'
 import { compileDocument, type Compiler } from './compiler.js'
 import { componentLocation, unknownComponent, type Template } from './template.js'
 import { contextualize, DiagnosticError, DiagnosticGroup, issue } from './diagnostic.js'
@@ -90,6 +91,8 @@ function motionPath(css: string) {
 export async function discover(root: string, loadModule: (file: string) => Promise<Loader>, backend?: Compiler) {
   const config = readConfig(root)
   const content = config.markdown ? await loadMarkdown(root) : undefined
+  // CSS is built later, but every route needs its provider before any loader runs.
+  if (config.tailwind) resolveFeature(root, 'tailwind')
   const preserve = config.experimental?.motion ? motionAttributes : undefined
   const source = (file: string) => readFileSync(join(root, file), 'utf8')
   const all = new Map<string, Template>()

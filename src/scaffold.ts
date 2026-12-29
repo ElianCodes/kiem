@@ -1,3 +1,5 @@
+import { prepareInstall, type Installer } from './install-features.js'
+import { featurePlan, featuresList, featureDependencies, type Extracted } from './feature-packages.js'
 import { redirectConfig } from './redirects.js'
 import type { CloudflareBindings, ProjectConfig } from './route.js'
 import { randomUUID } from 'node:crypto'
@@ -17,7 +19,7 @@ import { issue, suggest } from './diagnostic.js'
 import { files as projectFiles, isEndpointFile, isPageFile, routeIdentity, routePattern } from './route-files.js'
 
 const framework = fileURLToPath(new URL('../', import.meta.url))
-export const featuresList = ['tailwind', 'markdown', 'node', 'cloudflare', 'motion']
+export { featuresList }
 const templates: Record<string, string[]> = {
   minimal: ['src/pages/index.kiem'],
   demo: ['src/pages/index.kiem', 'src/components/Counter.kiem', 'public/style.css'],
@@ -237,12 +239,16 @@ function enable(current: Config, features: string[]) {
   return added
 }
 
-export function add(root: string, features: string[], dryRun = false) {
+export function add(root: string, features: string[], dryRun = false, registry?: Extracted, installer?: Installer) {
   if (!features.length) throw issue('USAGE', 'scaffold', 'Usage: kiem add node | markdown | cloudflare | tailwind | motion')
   const current = config(root)
-  const added = enable(current, uniqueFeatures(features, 'kiem add'))
-  if (!added.length) return { files: [], added, dryRun }
-  if (!dryRun) {
+  const requested = uniqueFeatures(features, 'kiem add')
+  const added = enable(current, requested)
+  const plan = featurePlan(root, requested, registry)
+  const pending = plan.packageManager && prepareInstall(root, plan, registry)
+  const files = [...(pending?.files ?? []), ...(added.length ? [configFile] : [])]
+  function commit() {
+    if (!added.length) return
     // Replace the config atomically. Keep settings unrelated to this invocation.
     const path = destination(root, configFile)
     const temp = path + '.' + randomUUID()
@@ -254,7 +260,11 @@ export function add(root: string, features: string[], dryRun = false) {
       throw error
     }
   }
-  return { files: [configFile], added, dryRun }
+  if (!dryRun) {
+    if (pending) pending.apply(commit, installer)
+    else commit()
+  }
+  return { files, added, dryRun, ...plan, ...(pending && { installPackages: pending.requested }) }
 }
 
 function loader(param?: string) {
@@ -417,9 +427,10 @@ export function templateOptions(options: TemplateOptions) {
   return { template, features: uniqueFeatures(options.features ?? [], '--add') }
 }
 
-export function create(root: string, name: string, dryRun = false, options: TemplateOptions = {}) {
+export function create(root: string, name: string, dryRun = false, options: TemplateOptions = {}, registry?: Extracted) {
   validateProjectName(root, name)
   const { template, features } = templateOptions(options)
+  const plan = featurePlan(join(root, name), features, registry)
   const pkg = JSON.parse(readFileSync(join(framework, 'package.json'), 'utf8'))
   const local = existsSync(join(framework, 'src', 'scaffold.ts'))
   // npm resolves relative dependencies against the physical path (e.g. /private/var on macOS).
@@ -441,7 +452,7 @@ export function create(root: string, name: string, dryRun = false, options: Temp
         preview: 'kiem preview',
         kiem: 'kiem',
       },
-      devDependencies: { kiem: dependency },
+      devDependencies: { kiem: dependency, ...featureDependencies(plan, dependency) },
     }),
     [name + '/.gitignore']: 'node_modules/\n.kiem/\ndist/\n.env*\n*.log\n',
   }
@@ -471,7 +482,7 @@ export function create(root: string, name: string, dryRun = false, options: Temp
   for (const file of templates[template]) {
     files[name + '/' + file] = readFileSync(join(framework, 'templates', template, file))
   }
-  return { ...generate(root, files, dryRun), name, template, features }
+  return { ...generate(root, files, dryRun), name, template, features, ...plan }
 }
 
 /** An explicit production origin opts a project into static discovery files. */

@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
-import { nextVersion, versionFiles } from './release.mjs'
+import { nextVersion, releasePackages, versionFiles } from './release.mjs'
 
 const repo = 'Kiemlabs/kiem'
 const [owner] = repo.split('/')
@@ -151,7 +151,8 @@ export function prepare(dir, choice, gh) {
   const title = 'Release Kiem v' + plan.version
   const body = [
     'Review the changelog and version changes. Merging this PR publishes the tested merge commit.',
-    '', '- npm + GitHub Release: `@kiemlabs/kiem` and `create-kiem` ' + plan.version + ' (`' + plan.tag + '`)',
+    '', '- npm + GitHub Release: ' + releasePackages(dir).map(pkg => '`' + pkg.name + '`').join(', ')
+      + ' ' + plan.version + ' (`' + plan.tag + '`)',
     ...(plan.tag === 'alpha' ? ['  The `latest` tag also tracks alpha until a stable release is available.'] : []),
     plan.extension ? '- VS Code Marketplace: `kiem-build.kiem` ' + plan.extension : '- VS Code Marketplace: unchanged',
     '', 'Use **Prepare version** on main to change the bump. Keep feature work in separate PRs.',

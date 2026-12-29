@@ -29,6 +29,14 @@ A static page can load data at build time. Add a request handler when something 
 
 Test both questions. Does this route need a server? Does this page send browser code?
 
+## Small core, first-class integrations
+
+A developer building a timetable with HTML and plain CSS should be able to install Kiem without downloading a utility CSS compiler. When they add Tailwind, the CLI should explain what it installs, where the stylesheet came from and how to remove it safely. Check the installed dependency tree and the bytes sent to the browser separately.
+
+Keep shared web behavior in core. A form should keep its method, validation and redirect when it moves between hosts. Let adapters translate those requirements into platform output. Give optional features the same diagnostics, inspection and upgrade guidance as built-ins.
+
+Before creating a package, identify the dependency or platform behavior it isolates. Test a plain project, an upgraded project and a project that removes the feature. See the [package RFC](rfcs/modular-packages.md) for the proposed boundaries.
+
 ## Keep behavior visible in the markup
 
 ```html

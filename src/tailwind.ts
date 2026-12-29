@@ -1,27 +1,18 @@
-import { existsSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
-import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { compile, optimize } from '@tailwindcss/node'
-import { Scanner } from '@tailwindcss/oxide'
+import { resolveFeature } from './feature-packages.js'
+import { contextualize } from './diagnostic.js'
 
-// Keep the source list explicit. Neither a previous build nor the caller's working
-// directory should contribute utilities to this site.
+// Core owns the public URL and HTML link. The integration only returns CSS.
+export const tailwindPath = '/_kiem/tailwind.css'
+
 export async function tailwind(root: string): Promise<string> {
-  const src = join(root, 'src')
-  const base = join(src, 'styles')
-  const from = join(base, 'tailwind.css')
-  const theme = existsSync(from) ? await readFile(from, 'utf8') : ''
-  const compiler = await compile('@import "tailwindcss" source(none);\n' + theme, {
-    base,
-    from,
-    // A linked Kiem checkout may live outside the site's node_modules tree.
-    customCssResolver: async (id) =>
-      id === 'tailwindcss' ? fileURLToPath(import.meta.resolve('tailwindcss/index.css')) : undefined,
-    onDependency() {}, // Each compilation starts fresh, including during development.
-  })
-  const scanner = new Scanner({
-    sources: [{ base: src, pattern: '**/*.{kiem,md,html,ts,js,mjs}', negated: false }],
-  })
-  return optimize(compiler.build(scanner.scan()), { minify: true }).code
+  const entry = resolveFeature(root, 'tailwind') ?? '@kiemlabs/tailwind'
+  const { assets }: typeof import('@kiemlabs/tailwind') = await import(entry)
+  try {
+    const { stylesheet } = await assets({ root })
+    return stylesheet
+  } catch (error) {
+    throw contextualize(error, 'TAILWIND_FAILED', 'build', {
+      file: 'src/styles/tailwind.css', hint: 'Check the stylesheet and its imports, then run kiem check again.',
+    })
+  }
 }

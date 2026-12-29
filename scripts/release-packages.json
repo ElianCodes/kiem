@@ -1,0 +1,26 @@
+[
+  {
+    "name": "@kiemlabs/kiem",
+    "path": "",
+    "files": [
+      "bin/kiem.mjs", "bin/kiem-lsp.mjs", "lib/cli.js", "lib/lsp.js", "lib/route.d.ts",
+      "templates/minimal/src/pages/index.kiem", "templates/demo/src/pages/index.kiem",
+      "templates/demo/src/components/Counter.kiem", "templates/demo/public/style.css", "diagnostics.schema.json"
+    ]
+  },
+  {
+    "name": "@kiemlabs/markdown",
+    "path": "packages/markdown",
+    "files": ["index.mjs", "index.d.mts"]
+  },
+  {
+    "name": "@kiemlabs/tailwind",
+    "path": "packages/tailwind",
+    "files": ["index.mjs", "index.d.mts"]
+  },
+  {
+    "name": "create-kiem",
+    "path": "packages/create-kiem",
+    "files": ["index.mjs", "wizard.mjs"]
+  }
+]

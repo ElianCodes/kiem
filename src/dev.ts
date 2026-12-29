@@ -8,7 +8,7 @@ import { isRead, methodNotAllowed, runEndpoint, supported } from './endpoint.js'
 import { nodeRequest, sendResponse } from './http.js'
 import { match, renderPage } from './route.js'
 import { devError } from './dev-error.js'
-import { contextualize } from './diagnostic.js'
+import { tailwind, tailwindPath } from './tailwind.js'
 import { fixLoaderStack } from './reporter.js'
 
 const clientPath = '/_kiem/client.js'
@@ -85,17 +85,14 @@ export async function createDevServer(
               res.end(req.method === 'HEAD' ? undefined : motionSheets.get(path))
               return
             }
-            if (path === '/_kiem/tailwind.css' && (req.method === 'GET' || req.method === 'HEAD')) {
+            if (path === tailwindPath && (req.method === 'GET' || req.method === 'HEAD')) {
               try {
                 if (!readConfig(root).tailwind) return next()
-                const { tailwind } = await import('./tailwind.js')
                 const css = await tailwind(root)
                 res.writeHead(200, { 'Content-Type': 'text/css; charset=utf-8', 'Cache-Control': 'no-store' })
                 res.end(req.method === 'HEAD' ? undefined : css)
               } catch (error) {
-                return report(contextualize(error, 'TAILWIND_FAILED', 'build', {
-                  file: 'src/styles/tailwind.css', hint: 'Check the stylesheet and its imports, then run kiem check again.',
-                }))
+                return report(error)
               }
               return
             }

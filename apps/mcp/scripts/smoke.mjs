@@ -32,6 +32,17 @@ export async function smoke(url, revision) {
       assert.equal(section.id, 'state#visibility')
       assert.match(section.markdown, /data-show=/)
       console.log('Verified', section.version, section.revision, section.id)
+
+      const motion = await call('search_docs', { query: 'kiem add motion', version, limit: 1 })
+      assert.equal(motion.version, found.version)
+      assert.equal(motion.revision, found.revision)
+      assert.equal(motion.results[0]?.id, 'cli#motion')
+      const guide = await call('get_docs', {
+        topic: motion.results[0].id, version: motion.version, revision: motion.revision,
+      })
+      assert.equal(guide.id, 'cli#motion')
+      assert.match(guide.markdown, /npm run kiem -- add motion/)
+      console.log('Verified', guide.version, guide.revision, guide.id)
     }
   } finally { await client.close() }
 }

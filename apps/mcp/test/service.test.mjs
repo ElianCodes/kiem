@@ -50,9 +50,13 @@ test('public docs over stateless Streamable HTTP', async t => {
       }
     }
     const latest = await call('search_docs', { query: '--seo' })
-    assert.equal(latest.version, '0.0.1-alpha.6')
+    assert.equal(latest.version, '0.0.1-alpha.7')
     assert.ok(latest.defaulted)
     assert.equal(latest.results[0]?.id, 'cli#seo')
+    const motion = await call('search_docs', { query: 'kiem add motion' })
+    assert.equal(motion.results[0]?.id, 'cli#motion')
+    const beforeMotion = await call('search_docs', { query: 'kiem add motion', version: '0.0.1-alpha.6' })
+    assert.equal(beforeMotion.status, 'no_documented_match')
     const previous = await call('search_docs', { query: '--seo', version: '0.0.1-alpha.5' })
     assert.equal(previous.version, '0.0.1-alpha.5')
     assert.equal(previous.status, 'no_documented_match')

@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.0.1-alpha.9
+
+- Browse 9 starter sites, 15 feature demos and 10 integrations on /examples/ (#182) ([0fe8b51d](https://github.com/Kiemlabs/kiem/commit/0fe8b51d6e1fa6c5861dbb6838b6aa4af5d3f14b))
+- Open example update PRs after verified npm releases (#183) ([caf3fe7b](https://github.com/Kiemlabs/kiem/commit/caf3fe7b6deb599cee392be3c6a85061cc3772cf))
+- Check Tailwind before loaders and allow for registry lag across all eight packages (#169) ([bcdfb8e6](https://github.com/Kiemlabs/kiem/commit/bcdfb8e6d021bc1acf7fbb370827901125ba1a4d))
+- Pin the released alpha.8 documentation in Docs MCP (#158) ([16f8768b](https://github.com/Kiemlabs/kiem/commit/16f8768bdeb87111454d4bb410a627f5f7e77aa1))
+- Match Netlify CDN paths and serve redirect destinations in one hop (#168) ([383593e9](https://github.com/Kiemlabs/kiem/commit/383593e91353b79e2bf2841d6145942e56cd06f8))
+- Verify static host redirects and guard unsupported Netlify and Vercel rules (#167) ([e2bd25f2](https://github.com/Kiemlabs/kiem/commit/e2bd25f224902f6b588b4e5fd65c895a0fcc7190))
+- Update and remove optional features with dependency and route checks (#166) ([db2b8144](https://github.com/Kiemlabs/kiem/commit/db2b8144168b213637348d1d6246f72db43bdb9b))
+- Test an isolated Motion preset across renderers and tools (#165) ([7744008e](https://github.com/Kiemlabs/kiem/commit/7744008eaf2ee9f3dc315041744651c00239f9f0))
+- Show optional package versions and preview updates and removals (#164) ([a85f356b](https://github.com/Kiemlabs/kiem/commit/a85f356bc125b1caa535e5d4a9ab722e757e0e5f))
+- Introduce a versioned template compiler boundary for the editor (#162) ([7b9bba20](https://github.com/Kiemlabs/kiem/commit/7b9bba2001ef17e4877942e9c9ad770a03c7700a))
+- Package Node and Cloudflare and add static Netlify and Vercel output (#163) ([e772b01c](https://github.com/Kiemlabs/kiem/commit/e772b01c6fe1aadfe0c2cc2792dc6a8613d6d387))
+- Extract Tailwind and Markdown into optional workspaces (#160) ([271d2a6b](https://github.com/Kiemlabs/kiem/commit/271d2a6b22f65ef3ae8a7eb2603611a28922240d))
+- Share one output plan across Node and Cloudflare (#159) ([4dc40be5](https://github.com/Kiemlabs/kiem/commit/4dc40be5cb316e0b767377fdf24acc026361e191))
+- Preview official feature packages and resolve them from the project (#157) ([a440c2a0](https://github.com/Kiemlabs/kiem/commit/a440c2a01d1e81b637ef2e2c7932dc9aa8fd4c28))
+- Prepare independently packed workspaces and measure plain installs (#156) ([1751c44e](https://github.com/Kiemlabs/kiem/commit/1751c44e85e92320e526a887c7639cb7b76ce3e4))
+- RFC: Small core, first-class integrations (#155) ([c6268a69](https://github.com/Kiemlabs/kiem/commit/c6268a6916fe76e1eef693faa424b1ba2cf5f389))
+
 ## 0.0.1-alpha.8
 
 - Fix URL resolution, form validation, decimal input and server diagnostics (#146) ([580e122a](https://github.com/Kiemlabs/kiem/commit/580e122aa6d1aa0e3e63f1a08fa56f2088bfde63))

@@ -2,7 +2,7 @@ import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
-import { add, make, readCloudflareDomain, readConfig, readSite } from './scaffold.js'
+import { add, make, readCloudflareBindings, readCloudflareDomain, readConfig, readSite } from './scaffold.js'
 import { files, isEndpointFile, isPageFile, requireMarkdown } from './route-files.js'
 import { issue, suggest, type Diagnostic } from './diagnostic.js'
 import { diagnosticsFor, formatDiagnostics, report } from './reporter.js'
@@ -319,6 +319,8 @@ export async function main(args: string[], wizard?: CreateWizard): Promise<void>
       const markdown = pages.find(file => file.endsWith('.md'))
       if (markdown) requireMarkdown(config, 'src/pages/' + markdown)
       const serverRequirements = await inspectServer(root, pages, endpoints, new Set(sources), values.root)
+      // An unknown export might provide a Worker. Leave that decision to check.
+      if (config.cloudflare && pages.length && !serverRequirements.length) readCloudflareBindings(root, false)
       const required = serverRequirements.find(item => item.reason !== 'unknown')
       if (required && !config.node && !config.cloudflare) {
         const { route, file, reason } = required
@@ -438,9 +440,11 @@ export async function main(args: string[], wizard?: CreateWizard): Promise<void>
             ...location, line: link.line, origin: 'generated',
             hint: link.problem === 'missing POST handler'
               ? 'Check the action URL and its POST export. If the host handles it, list the exact path in hostActions and test the rewrite separately.'
-              : link.problem === 'missing anchor'
-                ? 'Check the fragment against the id in the destination page.'
-                : 'Check the URL, the route name and the files in public/.',
+              : link.problem === 'missing GET handler'
+                ? 'Link to a readable page or add a GET export. To submit to a POST endpoint, use a form with method="post".'
+                : link.problem === 'missing anchor'
+                  ? 'Check the fragment against the id in the destination page.'
+                  : 'Check the URL, the route name and the files in public/.',
           }).diagnostic)
         }
         if (path && r.mode === 'request')

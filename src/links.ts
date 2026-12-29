@@ -1,5 +1,6 @@
 import { parse, type DefaultTreeAdapterTypes as DOM } from 'parse5'
-import { match } from './route.js'
+import { match, type ProjectConfig } from './route.js'
+import { pageURL } from './redirects.js'
 import type { Report } from './build.js'
 
 export interface LocalLink {
@@ -10,7 +11,17 @@ export interface LocalLink {
   problem?: string
 }
 
-interface Reference { value: string; line: number; method?: 'POST' }
+interface Reference { value: string; line: number; offset: number; method?: 'POST' }
+
+function attribute(el: DOM.Element, name: string) {
+  return el.attrs.find(a => a.name === name)?.value
+}
+
+function position(el: DOM.Element, name?: string) {
+  const source = el.sourceCodeLocation
+  const location = name ? source?.attrs?.[name] ?? source : source
+  return { line: location?.startLine ?? 1, offset: location?.startOffset ?? 0 }
+}
 
 export function describeLink(link: LocalLink) {
   const target = link.method ? link.method + ' ' + link.target : link.target
@@ -41,7 +52,10 @@ function* candidates(input: string) {
 
 // Parse generated documents only when requested. A link may point to a later
 // route, so collect every anchor before resolving any destination.
-export function traceLinks(routes: Report[], assets: Map<string, Buffer>, site = 'https://kiem.invalid', hostActions?: string[]) {
+export function traceLinks(
+  routes: Report[], assets: Map<string, Buffer>, site = 'https://kiem.invalid',
+  { hostActions, trailingSlash }: Pick<ProjectConfig, 'hostActions' | 'trailingSlash'> = {},
+) {
   const anchors = new Map<string, Set<string>>()
   const dynamic = routes.filter((r) => r.mode === 'request')
   const pages = new Map<string, Report>()
@@ -55,35 +69,69 @@ export function traceLinks(routes: Report[], assets: Map<string, Buffer>, site =
     const doc = parse(assets.get(file)!.toString(), { sourceCodeLocationInfo: true })
     const ids = new Set<string>()
     const refs: Reference[] = []
-    const page = new URL(route.errorStatus ? file : path, site)
+    const forms = new Map<string, DOM.Element>()
+    const submitters = new Map<DOM.Element, DOM.Element[]>()
+    const controls: { button: DOM.Element; owner: DOM.Element | string }[] = []
+    // The browser resolves relative references against the published URL.
+    // A slashless page still lives in a directory index on disk.
+    const page = new URL(route.errorStatus ? file : pageURL(route.path, trailingSlash), site)
     let base: URL | null = null
-    function visit(parent: DOM.ParentNode) {
+    function visit(parent: DOM.ParentNode, form?: DOM.Element, disabled = false) {
+      // The first legend of a disabled fieldset remains interactive.
+      const fieldset = 'tagName' in parent && parent.tagName === 'fieldset' && attribute(parent, 'disabled') !== undefined
+      let firstLegend = fieldset
       for (const el of parent.childNodes) {
         if (!('tagName' in el)) continue
         const tag = el.tagName
-        const attr = (name: string) => el.attrs.find((a) => a.name === name)?.value
+        const exempt = firstLegend && tag === 'legend'
+        if (exempt) firstLegend = false
+        const inactive = disabled || (fieldset && !exempt)
+        const attr = (name: string) => attribute(el, name)
         const id = attr('id') ?? (tag === 'a' ? attr('name') : undefined)
         if (id) ids.add(id)
         if (tag === 'base' && !base && attr('href')) base = URL.parse(attr('href')!, page)
         const resource = tag === 'link' && /\b(stylesheet|icon|preload|modulepreload|manifest)\b/i.test(attr('rel') ?? '')
-        const value = tag === 'a' || tag === 'area' || resource ? attr('href')
-          : tag === 'form' ? attr('action') : attr('src')
-        const line = (name: string) => el.sourceCodeLocation?.attrs?.[name]?.startLine ?? el.sourceCodeLocation?.startLine ?? 1
-        if (value !== undefined) {
-          if (tag === 'form' && attr('method')?.toLowerCase() === 'post')
-            refs.push({ value, line: line('action'), method: 'POST' })
-          else refs.push({ value, line: el.sourceCodeLocation?.startLine ?? 1 })
+        const value = tag === 'a' || tag === 'area' || resource ? attr('href') : attr('src')
+        if (tag !== 'form' && value !== undefined) refs.push({ value, ...position(el) })
+        if (tag === 'form') {
+          submitters.set(el, [])
+          if (id && !forms.has(id)) forms.set(id, el)
+        } else if ((tag === 'button' || tag === 'input') && !inactive && attr('disabled') === undefined) {
+          const type = attr('type')?.toLowerCase()
+          const submit = tag === 'button' ? type !== 'button' && type !== 'reset' : type === 'submit' || type === 'image'
+          const owner = attr('form') ?? form
+          if (owner && submit) controls.push({ button: el, owner })
         }
         if (tag === 'img' || (tag === 'source' && 'tagName' in parent && parent.tagName === 'picture')) {
           for (const candidate of candidates(attr('srcset') ?? ''))
-            refs.push({ value: candidate, line: line('srcset') })
+            refs.push({ value: candidate, ...position(el, 'srcset') })
         }
         if (tag === 'meta' && attr('property')?.toLowerCase() === 'og:image' && attr('content'))
-          refs.push({ value: attr('content')!, line: line('content') })
-        visit(el)
+          refs.push({ value: attr('content')!, ...position(el, 'content') })
+        visit(el, tag === 'form' ? el : form, inactive)
       }
     }
     visit(doc)
+    // An explicit form owner can come after the button and overrides ancestry.
+    for (const { button, owner } of controls) {
+      const form = typeof owner === 'string' ? forms.get(owner) : owner
+      if (form) submitters.get(form)!.push(button)
+    }
+    for (const [form, buttons] of submitters) {
+      // Without a submit button a form can still be submitted implicitly.
+      for (const button of buttons.length ? buttons : [undefined]) {
+        const action = button && attribute(button, 'formaction')
+        const method = button && attribute(button, 'formmethod')
+        const value = action ?? attribute(form, 'action')
+        const verb = (method ?? attribute(form, 'method'))?.toLowerCase()
+        // An omitted POST action submits to the document, even under a <base>.
+        if (verb === 'dialog' || (value === undefined && verb !== 'post')) continue
+        const at = button && action !== undefined ? position(button, 'formaction')
+          : button && method !== undefined ? position(button, 'formmethod') : position(form, value === undefined ? 'method' : 'action')
+        refs.push({ value: value || page.href, ...at, ...(verb === 'post' && { method: 'POST' as const }) })
+      }
+    }
+    if (submitters.size) refs.sort((a, b) => a.offset - b.offset)
     anchors.set(file, ids)
     sources.push({ route, base: base ?? page, refs })
   }
@@ -122,8 +170,13 @@ export function traceLinks(routes: Report[], assets: Map<string, Buffer>, site =
         links.push({ line, target, kind: 'broken', problem: 'missing anchor' })
       else if (ids) links.push({ line, target, kind: 'page' })
       else if (assets.has(file)) links.push({ line, target, kind: 'file' })
-      else if (dynamic.some((r) => match(r.path, path))) links.push({ line, target, kind: 'request' })
-      else links.push({ line, target, kind: 'broken', problem: 'missing page or file' })
+      else {
+        const receiver = dynamic.find(r => match(r.path, path))
+        if (!receiver) links.push({ line, target, kind: 'broken', problem: 'missing page or file' })
+        else if (receiver.methods && !receiver.methods.includes('GET'))
+          links.push({ line, target, kind: 'broken', problem: 'missing GET handler' })
+        else links.push({ line, target, kind: 'request' })
+      }
     }
     route.links = links
   }

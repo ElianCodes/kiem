@@ -175,13 +175,13 @@ function jsonDataType(el: DOM.Element) {
 }
 
 // Only account for direct references in the emitted HTML. Never fetch remote assets.
-function resources(html: string, target: string, assets: Assets, doc: DOM.Document) {
+function resources(html: string, documentPath: string, assets: Assets, doc: DOM.Document) {
   const scripts: Resource[] = []
   const dataBlocks: NonNullable<Report['dataBlocks']> = []
   const stylesheets: Resource[] = []
   const seen = new Set<string>()
   const origin = 'https://kiem.invalid'
-  const documentUrl = origin + target
+  const documentUrl = origin + documentPath
   let base: URL | undefined
   function linked(kind: 'script' | 'style', href: string) {
     const list = kind === 'script' ? scripts : stylesheets
@@ -388,7 +388,7 @@ async function prepare(root: string, { links, seo, warnings }: AnalysisOptions =
           ...(selected && { clientFeatures: selected }),
           clientSources: selected ? [...trace.keys()] : [],
           clientPaths: selected ? [...trace.values()] : [],
-          ...resources(html, target, assets, doc),
+          ...resources(html, errorStatus ? target : pageURL(path, config.trailingSlash), assets, doc),
         })
       }
     }
@@ -407,7 +407,7 @@ async function prepare(root: string, { links, seo, warnings }: AnalysisOptions =
       if (!assets.has('/robots.txt') && assets.has('/sitemap.xml'))
         assets.set('/robots.txt', Buffer.from(`User-agent: *\nAllow: /\nSitemap: ${site}/sitemap.xml\n`))
     }
-    if (links) traceLinks(reports, assets, site, config.hostActions)
+    if (links) traceLinks(reports, assets, site, config)
     return { reports, assets, requests, config, redirects }
   } catch (error) {
     fixLoaderStack(error, vite)

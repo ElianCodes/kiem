@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
+import { defaultManager } from './feature-packages.js'
 import { DiagnosticError, issue } from './diagnostic.js'
 import { create, featuresList, templateOptions, templatesList, validateProjectName } from './scaffold.js'
 
@@ -44,13 +45,6 @@ type Options = {
   yes?: boolean
   json?: boolean
   'dry-run'?: boolean
-}
-
-function packageManager() {
-  if (process.versions.deno) return 'deno'
-  if (process.versions.bun) return 'bun'
-  const agent = process.env.npm_config_user_agent?.split('/')[0]
-  return agent === 'pnpm' || agent === 'yarn' || agent === 'bun' ? agent : 'npm'
 }
 
 function inCI() {
@@ -161,7 +155,7 @@ export async function chooseProject(root: string, name: string | undefined, flag
     }
   }
   const git = preset.git ?? await question('Initialize a Git repository? (Y/n)', 'yes', confirm)
-  const install = preset.install ?? await question(`Install dependencies with ${packageManager()}? (Y/n)`, 'yes', confirm)
+  const install = preset.install ?? await question(`Install dependencies with ${defaultManager()}? (Y/n)`, 'yes', confirm)
   return { name: project, template, features, git, install }
 }
 
@@ -171,7 +165,7 @@ async function interactive(root: string, name: string | undefined, flags: Option
     const preset = presets(root, name, flags)
     if (Object.values(preset).every(value => value !== undefined)) return preset as Project
     return wizard({
-      preset, manager: packageManager(), templates, integrations,
+      preset, manager: defaultManager(), templates, integrations,
       validateName(name) {
         try {
           validateProjectName(root, name)
@@ -239,7 +233,7 @@ export async function createSite(root: string, name: string | undefined, flags: 
   const { git, install } = choices
   const plan = create(root, choices.name, dry, choices)
   const cwd = join(root, plan.name)
-  const manager = packageManager()
+  const manager = defaultManager()
   const dev = { npm: 'npm run dev', pnpm: 'pnpm dev', yarn: 'yarn dev', bun: 'bun --bun run dev', deno: 'deno task dev' }[manager]
   if (!dry && git) run(cwd, 'git', !!flags.json, install ? manager : undefined)
   if (!dry && install) run(cwd, manager, !!flags.json)

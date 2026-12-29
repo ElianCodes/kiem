@@ -43,9 +43,9 @@ Existing settings are preserved. Repeating the command makes no further edits.
   node        Enable the Node server adapter
   cloudflare  Generate a Wrangler configuration and a Worker when needed
 
-  --dry-run   Preview changes without writing files
+  --dry-run   Preview files and feature providers without writing files
   --root      Choose a project directory
-  --json      Report added features and affected files
+  --json      Report added features, providers and affected files
 
   kiem add markdown tailwind --dry-run
   kiem add node

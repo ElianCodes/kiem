@@ -1,3 +1,4 @@
+import { featurePlan, featuresList, resolveFeature, type Extracted } from './feature-packages.js'
 import { redirectConfig } from './redirects.js'
 import type { CloudflareBindings, ProjectConfig } from './route.js'
 import { randomUUID } from 'node:crypto'
@@ -17,7 +18,7 @@ import { issue, suggest } from './diagnostic.js'
 import { files as projectFiles, isEndpointFile, isPageFile, routeIdentity, routePattern } from './route-files.js'
 
 const framework = fileURLToPath(new URL('../', import.meta.url))
-export const featuresList = ['tailwind', 'markdown', 'node', 'cloudflare', 'motion']
+export { featuresList }
 const templates: Record<string, string[]> = {
   minimal: ['src/pages/index.kiem'],
   demo: ['src/pages/index.kiem', 'src/components/Counter.kiem', 'public/style.css'],
@@ -237,11 +238,16 @@ function enable(current: Config, features: string[]) {
   return added
 }
 
-export function add(root: string, features: string[], dryRun = false) {
+export function add(root: string, features: string[], dryRun = false, registry?: Extracted) {
   if (!features.length) throw issue('USAGE', 'scaffold', 'Usage: kiem add node | markdown | cloudflare | tailwind | motion')
   const current = config(root)
-  const added = enable(current, uniqueFeatures(features, 'kiem add'))
-  if (!added.length) return { files: [], added, dryRun }
+  const requested = uniqueFeatures(features, 'kiem add')
+  const added = enable(current, requested)
+  const plan = featurePlan(root, requested, current, registry)
+  if (!dryRun && plan.packageManager) {
+    for (const feature of requested) resolveFeature(root, feature, registry)
+  }
+  if (!added.length) return { files: [], added, dryRun, ...plan }
   if (!dryRun) {
     // Replace the config atomically. Keep settings unrelated to this invocation.
     const path = destination(root, configFile)
@@ -254,7 +260,7 @@ export function add(root: string, features: string[], dryRun = false) {
       throw error
     }
   }
-  return { files: [configFile], added, dryRun }
+  return { files: [configFile], added, dryRun, ...plan }
 }
 
 function loader(param?: string) {

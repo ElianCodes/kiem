@@ -33,8 +33,10 @@ if (process.argv[2] === 'tools') {
   const tip = hover(template, offset, new Map(), true)
   // Run the playground worker source with only the browser messaging API shimmed.
   let preview
-  globalThis.self ??= {}
-  self.postMessage = message => { preview = message }
+  // Bun's global onmessage keeps a process listening. Use a detached worker object.
+  Object.defineProperty(globalThis, 'self', {
+    configurable: true, value: { postMessage(message) { preview = message } },
+  })
   await import('../../apps/playground/browser/worker.js')
   self.onmessage({ data: { template, data: '{}', motion: true, revision: 1 } })
   console.log(JSON.stringify({ suggestions, tip, description, preview }))

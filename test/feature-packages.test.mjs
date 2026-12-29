@@ -19,7 +19,7 @@ function project(t) {
   return root
 }
 
-test('add preview explains bundled features once without importing code or installing anything', t => {
+test('add preview explains workspace and bundled features once without importing code or installing anything', t => {
   const root = project(t)
   writeFileSync(join(root, 'kiem.config.json'), '{"tailwind":true}')
   const preview = (...args) => execFileSync(process.execPath, [
@@ -28,10 +28,10 @@ test('add preview explains bundled features once without importing code or insta
   const plan = JSON.parse(preview('--json'))
   assert.deepEqual(plan.added, ['motion'])
   assert.deepEqual(plan.providers, [
-    { feature: 'tailwind', kind: 'integration', source: 'bundled' },
+    { feature: 'tailwind', kind: 'integration', source: 'workspace', name },
     { feature: 'motion', kind: 'experiment', source: 'bundled' },
   ])
-  assert.match(preview(), /tailwind · integration · bundled with Kiem/)
+  assert.match(preview(), /tailwind · integration · @kiemlabs\/tailwind/)
   assert.deepEqual(readdirSync(root), ['kiem.config.json'])
   assert.equal(readFileSync(join(root, 'kiem.config.json'), 'utf8'), '{"tailwind":true}')
 })
@@ -43,8 +43,8 @@ test('official features are selected explicitly and legacy builds can still targ
   for (const feature of ['constructor', '../tailwind', name])
     assert.throws(() => resolveFeature(root, feature, registry), error => error.diagnostic.code === 'UNKNOWN_FEATURE')
   assert.equal(featurePlan(root, ['node', 'cloudflare']).providers.length, 2)
-  assert.throws(() => featurePlan(root, ['cloudflare'], { node: true }, ['cloudflare']),
-    error => error.diagnostic.code === 'CONFLICTING_ADAPTERS')
+  const both = featurePlan(root, ['node', 'cloudflare'], ['node', 'cloudflare'])
+  assert.deepEqual(both.providers.map(p => p.name), ['@kiemlabs/node', '@kiemlabs/cloudflare'])
 })
 
 test('package plans honor the project manager and reject conflicting or invalid metadata', t => {

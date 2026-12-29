@@ -218,6 +218,18 @@ The Cloudflare example submits a plain GET form to `/plant`. Set `"cloudflareDom
 
 Run `kiem add tailwind` in a project. Write full utility classes in markup. Kiem scans the source tree, compiles Tailwind v4 and links `/_kiem/tailwind.css`. Put custom `@theme` declarations in `src/styles/tailwind.css`. Kiem handles the base import. See [the example theme](examples/cloudflare/src/styles/tailwind.css).
 
+### Upgrade a project using optional packages
+
+A plain install keeps Tailwind and Markdown out of the dependency tree. If an earlier project has `tailwind` or `markdown` enabled, keep its config and request the features you use. For example, to migrate both together, run
+
+```sh
+npm run kiem -- add tailwind markdown --dry-run
+npm run kiem -- add tailwind markdown
+npm run kiem -- doctor
+```
+
+The preview shows the matching versions. The second command installs missing packages and preserves existing settings. In a workspace, use its package manager to add the matching versions of `@kiemlabs/tailwind` and `@kiemlabs/markdown` to the project before repeating the command. Read the [CLI guide](https://kiem.build/docs/cli/#extend) for recovery steps.
+
 ## CLI reference
 
 | Command | Result |

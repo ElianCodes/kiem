@@ -19,7 +19,8 @@ function project(t) {
   git('config', 'user.email', 'test@example.org')
   git('init', '--bare', '-b', 'main', join(temp, 'remote'))
   git('remote', 'add', 'origin', join(temp, 'remote'))
-  for (const file of ['scripts/release-packages.json', 'package.json', 'package-lock.json', 'packages/create-kiem/package.json', 'packages/vscode/package.json',
+  for (const file of ['scripts/release-packages.json', 'packages/markdown/package.json', 'packages/tailwind/package.json',
+    'package.json', 'package-lock.json', 'packages/create-kiem/package.json', 'packages/vscode/package.json',
     'README.md', 'packages/create-kiem/README.md', 'starter/src/pages/index.kiem', 'starter/src/pages/guide.kiem',
     'starter/src/content/guide.md', 'site/src/components/SiteHeader.kiem', 'site/src/pages/index.kiem',
     'site/src/content/docs/getting-started.md', 'site/src/content/docs/cli.md', 'site/src/content/docs/runtimes.md',

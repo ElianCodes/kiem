@@ -7,7 +7,7 @@ import { JSDOM } from 'jsdom'
 import { buildSite } from '../lib/build.js'
 import { analyzeDocument } from '../lib/editor.js'
 import { formatDocument } from '../lib/format.js'
-import { markdown } from '../lib/markdown.js'
+import { loadMarkdown } from '../lib/markdown.js'
 import { compile, render } from '../lib/template.js'
 
 const file = 'src/pages/index.kiem'
@@ -94,6 +94,7 @@ test('a same-name loader value stays fixed, while the two documented disclosures
   writeFileSync(join(root, file), original)
   writeFileSync(join(root, 'src/pages/index.page.ts'), 'export function load() { return { open: false } }')
   const source = readFileSync(new URL('../site/src/content/docs/state.md', import.meta.url), 'utf8')
+  const { markdown } = await loadMarkdown()
   const docs = JSDOM.fragment(markdown(source).html)
   for (const name of ['links', 'menu']) {
     const path = 'src/pages/' + name + '.kiem'

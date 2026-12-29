@@ -16,8 +16,7 @@ const official = {
 export const featuresList = Object.keys(official)
 type Feature = keyof typeof official
 export type Extracted = readonly Exclude<Feature, 'motion'>[]
-// Move a name here only once its matching package is available to consumers.
-const extracted: Extracted = []
+const extracted: Extracted = ['tailwind', 'markdown']
 
 export const lockfiles = {
   npm: ['package-lock.json', 'npm-shrinkwrap.json'],
@@ -72,43 +71,46 @@ function projectManager(root: string) {
   return (managers[0] ?? defaultManager()) as Manager
 }
 
-function provider(feature: string, registry: Extracted) {
+function provider(feature: string, registry?: Extracted) {
   if (!Object.hasOwn(official, feature)) throw issue('UNKNOWN_FEATURE', 'scaffold', 'Unknown Kiem feature.')
   const name = feature as Feature
   const kind = official[name]
-  if (name === 'motion' || !registry.includes(name)) return { feature, kind, source: 'bundled' as const }
+  if (name === 'motion' || !(registry ?? extracted).includes(name)) return { feature, kind, source: 'bundled' as const }
+  // Published archives do not include src. Checkout fixtures use workspace
+  // providers directly and must never try to install an unpublished version.
+  if (!registry && existsSync(new URL('../src/feature-packages.ts', import.meta.url)))
+    return { feature, kind, source: 'workspace' as const, name: '@kiemlabs/' + name }
   // Match the CLI that is running, including when installed via the starter's kiem alias.
   const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
   return { feature, kind, source: 'package' as const, name: '@kiemlabs/' + name, version: version as string }
 }
 
-export function featurePlan(root: string, features: string[], enabled: Record<string, unknown> = {},
-  registry: Extracted = extracted) {
+export function featurePlan(root: string, features: string[], registry?: Extracted) {
   const providers = [...new Set(features)].map(feature => provider(feature, registry))
   const needsPackages = providers.some(p => p.source === 'package')
-  // Bundled projects may intentionally target Node and Workers in one build.
-  const adapters = ['node', 'cloudflare'].filter(name => enabled[name] === true || features.includes(name))
-  if (adapters.length > 1 && registry.some(name => adapters.includes(name)))
-    throw issue('CONFLICTING_ADAPTERS', 'config', 'Choose one deployment adapter.', {
-      file: 'kiem.config.json', hint: 'Select either node or cloudflare before adding a packaged adapter.',
-    })
+  // The legacy boolean flags allow one build to target both Node and Workers.
   return { providers, ...(needsPackages && { packageManager: projectManager(root) }) }
 }
 
-export function featureDependencies(plan: ReturnType<typeof featurePlan>) {
-  return Object.fromEntries(plan.providers.filter(p => p.source === 'package').map(p => [p.name, p.version]))
+export function featureDependencies(plan: ReturnType<typeof featurePlan>, framework: string) {
+  const dependencies: Record<string, string> = {}
+  for (const pkg of plan.providers) {
+    if (pkg.source === 'package') dependencies[pkg.name] = pkg.version
+    if (pkg.source === 'workspace') dependencies[pkg.name] = framework + '/packages/' + pkg.feature
+  }
+  return dependencies
 }
 
 // Resolve the manifest and executable independently from the consuming project.
 // Resolution never imports an integration or runs an installer.
-export function resolveFeature(root: string, feature: string, registry: Extracted = extracted) {
+export function resolveFeature(root: string, feature: string, registry?: Extracted) {
   const pkg = provider(feature, registry)
-  if (pkg.source === 'bundled') return
+  if (pkg.source !== 'package') return
   const { name, version } = pkg
   const manifest = projectManifest(root)
   const where = {
     file: 'kiem.config.json',
-    hint: `Install ${name}@${version} as a project dependency, then run "kiem add ${feature}".`,
+    hint: `Run "kiem add ${feature}" to install ${name}@${version} in this project.`,
   }
   const missing = () => issue('MISSING_INTEGRATION', 'config', `"${feature}" requires ${name}@${version}.`, where)
   if (!manifest.dependencies?.[name] && !manifest.devDependencies?.[name]) throw missing()

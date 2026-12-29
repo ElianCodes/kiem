@@ -35,7 +35,8 @@ enforce a rule, e.g. kiem check /guide --static --max-js 0.`,
   add: `kiem add <feature> [...] [--dry-run] [--root <dir>] [--json]
 
 Enable one or more features in kiem.config.json. Separate names with spaces.
-Existing settings are preserved. Repeating the command makes no further edits.
+Published builds install the matching package for Tailwind or Markdown.
+Existing settings are preserved. Repeat calls skip compatible packages.
 
   markdown    Render Markdown pages and trusted fragments
   tailwind    Generate the Tailwind stylesheet

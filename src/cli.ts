@@ -2,6 +2,7 @@ import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
+import { resolveFeature } from './feature-packages.js'
 import { add, make, readCloudflareBindings, readCloudflareDomain, readConfig, readSite } from './scaffold.js'
 import { files, isEndpointFile, isPageFile, requireMarkdown } from './route-files.js'
 import { issue, suggest, type Diagnostic } from './diagnostic.js'
@@ -291,7 +292,8 @@ export async function main(args: string[], wizard?: CreateWizard): Promise<void>
       }
       if (dry && addition) {
         for (const provider of addition.providers) {
-          const source = provider.source === 'package' ? provider.name + '@' + provider.version : 'bundled with Kiem'
+          const source = provider.source === 'package' ? provider.name + '@' + provider.version
+            : provider.source === 'workspace' ? provider.name + ' (workspace)' : 'bundled with Kiem'
           lines.push(`  ${provider.feature} · ${provider.kind} · ${source}`)
         }
         if (addition.packageManager && !addition.installPackages) lines.push('  Package manager: ' + addition.packageManager)
@@ -324,6 +326,8 @@ export async function main(args: string[], wizard?: CreateWizard): Promise<void>
       const config = readConfig(root)
       readSite(root)
       if (config.cloudflare) readCloudflareDomain(root)
+      if (config.markdown) resolveFeature(root, 'markdown')
+      if (config.tailwind) resolveFeature(root, 'tailwind')
       const sources = [...files(join(root, 'src/pages'))]
       const pages = sources.filter(isPageFile)
       const endpoints = sources.filter(isEndpointFile)

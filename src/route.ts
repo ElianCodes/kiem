@@ -31,7 +31,7 @@ export interface ProjectConfig extends RedirectConfig {
 
 export type Params = Record<string, string>
 export type Data = Record<string, unknown>
-export type MarkdownRenderer = typeof import('./markdown.js').markdown
+export type MarkdownRenderer = Awaited<ReturnType<typeof import('./markdown.js').loadMarkdown>>['markdown']
 /** The part of the Workers execution context Kiem supports without vendor types. */
 export interface WorkerExecutionContext {
   waitUntil(promise: Promise<unknown>): void

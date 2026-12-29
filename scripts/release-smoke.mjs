@@ -189,7 +189,7 @@ try {
     assert.ok(!existsSync(join(minimal, path)), 'Unexpected path in minimal template: ' + path)
 
   await npm(temp, 'create', 'kiem@' + channel, 'my-site', '--', '--template', 'demo', '--add', 'tailwind,motion', '--git', '--install')
-  assert.equal(json(join(site, 'package.json')).devDependencies.kiem, dependency)
+  assert.deepEqual(json(join(site, 'package.json')).devDependencies, { kiem: dependency, '@kiemlabs/tailwind': version })
   assert.ok(existsSync(join(site, '.git/HEAD')))
   const config = json(join(site, 'kiem.config.json'))
   assert.equal(config.tailwind, true)
@@ -218,7 +218,23 @@ try {
   await npm(minimal, 'install', '--ignore-scripts')
   const modules = join(minimal, 'node_modules')
   for (const name of releases.slice(1)) assert.ok(!existsSync(join(modules, name)), 'Unexpected in plain install: ' + name)
-  motion(minimal, join(modules, 'kiem/bin/kiem.mjs'))
+  const minimalBin = join(modules, 'kiem/bin/kiem.mjs')
+  motion(minimal, minimalBin)
+  const output = join(minimal, 'dist/client/index.html')
+  const original = readFileSync(output)
+  for (const feature of ['tailwind', 'markdown']) {
+    writeFileSync(join(minimal, 'kiem.config.json'), JSON.stringify({ [feature]: true }))
+    for (const command of ['doctor', 'check', 'build']) {
+      await assert.rejects(promisify(execFile)(process.execPath, [minimalBin, command, '--json'],
+        { cwd: minimal, env: environment(), timeout: 20000 }), error => {
+        const [diagnostic] = JSON.parse(error.stdout).diagnostics
+        return error.code === 1 && diagnostic.code === 'MISSING_INTEGRATION' &&
+          diagnostic.file === 'kiem.config.json' && diagnostic.hint.includes('kiem add ' + feature)
+      })
+    }
+    assert.ok(!existsSync(join(modules, '@kiemlabs', feature)))
+    assert.deepEqual(readFileSync(output), original)
+  }
   for (const name of releases.slice(1, -1)) {
     const consumer = mkdtempSync(join(temp, 'integration-'))
     writeFileSync(join(consumer, 'package.json'), JSON.stringify({ private: true, dependencies: {
@@ -231,6 +247,29 @@ try {
     execFileSync(process.execPath, ['--input-type=module', '-e', 'await import(process.argv[1])', name],
       { cwd: consumer, env: environment() })
   }
+  // Rehearse a legacy project with flags and no dependencies yet.
+  const cli = (...args) => promisify(execFile)(process.execPath, [minimalBin, ...args, '--json'],
+    { cwd: minimal, env: environment(), timeout: 50000 }).then(result => JSON.parse(result.stdout))
+  const legacy = '{ "markdown": true, "tailwind": true, "experimental": { "motion": true } }'
+  writeFileSync(join(minimal, 'kiem.config.json'), legacy)
+  const preview = await cli('add', 'tailwind', 'markdown', '--dry-run')
+  assert.deepEqual(preview.installPackages, ['@kiemlabs/tailwind@' + version, '@kiemlabs/markdown@' + version])
+  assert.deepEqual(json(join(minimal, 'package.json')).devDependencies, { kiem: dependency })
+  await cli('add', 'tailwind', 'markdown')
+  assert.equal(readFileSync(join(minimal, 'kiem.config.json'), 'utf8'), legacy)
+  assert.deepEqual(json(join(minimal, 'package.json')).devDependencies, {
+    kiem: dependency, '@kiemlabs/tailwind': version, '@kiemlabs/markdown': version,
+  })
+  assert.deepEqual((await cli('add', 'tailwind', 'markdown')).files, [])
+  writeFileSync(join(minimal, 'src/pages/hello.md'), '# Hello Kiem')
+  writeFileSync(join(minimal, 'src/pages/index.kiem'), '<h1 class="font-bold">Hello</h1>')
+  assert.equal((await cli('build')).routes.length, 2)
+  assert.match(readFileSync(join(minimal, 'dist/client/_kiem/tailwind.css'), 'utf8'), /\.font-bold/)
+  assert.match(readFileSync(join(minimal, 'dist/client/hello/index.html'), 'utf8'), /Hello Kiem/)
+  const pkg = join(modules, '@kiemlabs/markdown/package.json')
+  writeFileSync(pkg, JSON.stringify({ ...json(pkg), version: '0.0.0' }))
+  await assert.rejects(cli('doctor'), error => JSON.parse(error.stdout).diagnostics[0].code === 'INCOMPATIBLE_INTEGRATION')
+  console.log('PASS upgrade preview, add, idempotent retry, CSS, Markdown and incompatible package diagnosis')
   await dev()
   await npm(site, 'run', 'check')
   await npm(site, 'run', 'build')

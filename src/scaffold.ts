@@ -244,7 +244,7 @@ export function add(root: string, features: string[], dryRun = false, registry?:
   const current = config(root)
   const requested = uniqueFeatures(features, 'kiem add')
   const added = enable(current, requested)
-  const plan = featurePlan(root, requested, current, registry)
+  const plan = featurePlan(root, requested, registry)
   const pending = plan.packageManager && prepareInstall(root, plan, registry)
   const files = [...(pending?.files ?? []), ...(added.length ? [configFile] : [])]
   function commit() {
@@ -430,7 +430,7 @@ export function templateOptions(options: TemplateOptions) {
 export function create(root: string, name: string, dryRun = false, options: TemplateOptions = {}, registry?: Extracted) {
   validateProjectName(root, name)
   const { template, features } = templateOptions(options)
-  const plan = featurePlan(join(root, name), features, {}, registry)
+  const plan = featurePlan(join(root, name), features, registry)
   const pkg = JSON.parse(readFileSync(join(framework, 'package.json'), 'utf8'))
   const local = existsSync(join(framework, 'src', 'scaffold.ts'))
   // npm resolves relative dependencies against the physical path (e.g. /private/var on macOS).
@@ -452,7 +452,7 @@ export function create(root: string, name: string, dryRun = false, options: Temp
         preview: 'kiem preview',
         kiem: 'kiem',
       },
-      devDependencies: { kiem: dependency, ...featureDependencies(plan) },
+      devDependencies: { kiem: dependency, ...featureDependencies(plan, dependency) },
     }),
     [name + '/.gitignore']: 'node_modules/\n.kiem/\ndist/\n.env*\n*.log\n',
   }

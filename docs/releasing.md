@@ -54,7 +54,7 @@ Before the first automated release, check the following settings.
 - **npm** — Configure [trusted publishing](https://docs.npmjs.com/trusted-publishers/) separately for **every public package** with owner `Kiemlabs`, repository `kiem`, workflow `release.yml` and environment `npm`. Allow both `npm publish` and `npm dist-tag`. The workflow pins npm 11.21.3 to support OIDC for both commands. For a name requiring a first upload, use the exact verified tarball from the merged release with public access and the `candidate` tag. Configure trust for that name, then retry the original release workflow. The verified version must match byte for byte. Remove any temporary `NPM_TOKEN` when switching to OIDC and revoke it after verifying the new setup.
 - **VS Code Marketplace.** For publisher `kiem-build`, configure [Trusted Publishing](https://code.visualstudio.com/api/working-with-extensions/publishing-extension#_publish-with-github-actions-and-trusted-publishing) with the same owner, repository and workflow and the environment `marketplace`. The job uses `@vscode/vsce@4.1.1` with `--oidc`. To ship an update, increment the independent numeric version in `packages/vscode/package.json` in a feature PR.
 
-Check each publisher before merging the first release that includes its package. An existing grant for the framework covers only that package.
+Time the setup close to publication. A [new trusted publisher](https://docs.npmjs.com/trusted-publishers/#trusted-publisher-configuration-expiry) expires unless it completes its first successful publication within two days. Check each publisher before merging the first release that includes its package. An existing grant for the framework covers only that package.
 
 | npm package | What to verify |
 | --- | --- |

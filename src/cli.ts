@@ -2,7 +2,7 @@ import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
-import { resolveFeature } from './feature-packages.js'
+import { resolveFeature, inspectFeatures } from './feature-packages.js'
 import { add, make, readCloudflareBindings, readCloudflareDomain, readConfig, readSite } from './scaffold.js'
 import { files, isEndpointFile, isPageFile, requireMarkdown } from './route-files.js'
 import { issue, suggest, type Diagnostic } from './diagnostic.js'
@@ -29,6 +29,9 @@ const help = `Kiem ${pkg.version}   ·   Static HTML with opt-in interactivity
 
   kiem create [name]                 Start a new site. See kiem create --help for options
   kiem add <feature> [...]           Enable node, cloudflare, netlify, vercel, tailwind, markdown or experimental motion
+  kiem list                          Show package versions, enabled features and adapters
+  kiem update <feature> --dry-run    Preview alignment with this version of Kiem
+  kiem remove <feature> --dry-run    Review the impact of disabling a feature
   kiem make page|component|layout|loader|api|action <name>
                                      Create source files without overwriting existing ones
 
@@ -56,6 +59,9 @@ const help = `Kiem ${pkg.version}   ·   Static HTML with opt-in interactivity
 const commands: Record<string, { min?: number; max?: number; options?: string[] }> = {
   create: { max: 1, options: ['dry-run', 'template', 'add', 'git', 'no-git', 'install', 'no-install', 'yes'] },
   add: { min: 1, max: Infinity, options: ['dry-run'] },
+  list: {},
+  update: { min: 1, max: Infinity, options: ['dry-run'] },
+  remove: { min: 1, max: Infinity, options: ['dry-run'] },
   make: { min: 2, max: 2, options: ['dry-run'] },
   fmt: { max: Infinity, options: ['check', 'scripts'] },
   lint: { max: Infinity, options: ['fix', 'scripts', 'deny-warnings'] },
@@ -205,6 +211,7 @@ function explain(r: Report, { js, css, server, links, motion, root }: Filters): 
 }
 
 export async function main(args: string[], wizard?: CreateWizard): Promise<void> {
+  let inventory: ReturnType<typeof inspectFeatures> | undefined
   let command = ''
   let root = process.cwd()
   let json = args.includes('--json')
@@ -322,8 +329,18 @@ export async function main(args: string[], wizard?: CreateWizard): Promise<void>
       return
     }
 
-    if (command === 'doctor') {
-      const config = readConfig(root)
+    if (command === 'list' || command === 'update' || command === 'remove' || command === 'doctor') {
+      if ((command === 'update' || command === 'remove') && !values['dry-run'])
+        throw new CliError('USAGE', 'Only previews are supported. Run kiem ' + command + ' with --dry-run.')
+      const config = readConfig(root, { inspectOnly: true })
+      inventory = inspectFeatures(root, config)
+      if (command !== 'doctor') {
+        const { describePackages, previewPackages } = await import('./package-preview.js')
+        if (command === 'list') return output(inventory, describePackages(inventory))
+        const preview = previewPackages(inventory, command, positionals)
+        return output(preview.fields, preview.text)
+      }
+      for (const name of inventory.activeAdapters) resolveFeature(root, name)
       readSite(root)
       if (config.cloudflare) readCloudflareDomain(root)
       if (config.markdown) resolveFeature(root, 'markdown')
@@ -360,6 +377,7 @@ export async function main(args: string[], wizard?: CreateWizard): Promise<void>
         vite,
         rolldown,
         pipeline,
+        ...inventory,
         pages,
         endpoints,
         serverRequirements,
@@ -566,7 +584,7 @@ export async function main(args: string[], wizard?: CreateWizard): Promise<void>
       const code = cli?.code ?? first.code
       const message = cli?.diagnostics.length ? cli.message :
         command === 'why' && code === 'USAGE' ? first.message + '\n' + first.hint : first.message
-      print(JSON.stringify({ ...report(command, diagnostics, { code, message }), root, ...cli?.details }))
+      print(JSON.stringify({ ...report(command, diagnostics, { code, message }), root, ...inventory, ...cli?.details }))
     } else {
       console.error(formatDiagnostics(diagnostics, root))
       if (cli?.code === 'CONSTRAINT') console.error('  Trace with ' + (cli.details as { hint: string }).hint)

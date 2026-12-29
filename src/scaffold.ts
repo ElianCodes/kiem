@@ -135,11 +135,12 @@ function config(root: string): Config {
   return value
 }
 
-export function readConfig(root: string) {
+export function readConfig(root: string, options: { inspectOnly?: boolean } = {}) {
   const current = config(root)
   // Validate for doctor and check, but keep resource IDs out of their reports.
   cloudflareBindings(current)
-  for (const name of validateAdapters(current)) resolveAdapter(root, name)
+  const active = validateAdapters(current)
+  if (!options.inspectOnly) for (const name of active) resolveAdapter(root, name)
   const generator: NonNullable<ProjectConfig['generator']> = current.generator === 'name' ? 'name' : current.generator !== false
   return {
     ...redirectConfig(current),

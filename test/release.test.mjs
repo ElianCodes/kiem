@@ -3,7 +3,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import test from 'node:test'
-import { archiveName, nextVersion, promoteAlpha, published, publishPair, versionFiles } from '../scripts/release.mjs'
+import { activateCandidate, archiveName, nextVersion, promoteAlpha, published, publishPackages, versionFiles } from '../scripts/release.mjs'
 
 test('versions distinguish a fresh alpha, another alpha and a stable release', () => {
   assert.equal(nextVersion('0.0.1-alpha', 'current'), '0.0.1-alpha')
@@ -27,7 +27,7 @@ function fixture(t) {
   const guides = ['README.md', 'packages/create-kiem/README.md', 'starter/src/content/guide.md',
     'site/src/pages/index.kiem', 'site/src/content/docs/getting-started.md', 'site/src/content/docs/cli.md']
   const lookups = ['site/src/content/docs/runtimes.md', 'site/src/content/docs/troubleshooting.md']
-  for (const file of ['package.json', 'packages/create-kiem/package.json', 'package-lock.json', ...badges, ...guides, ...lookups]) {
+  for (const file of ['scripts/release-packages.json', 'package.json', 'packages/create-kiem/package.json', 'package-lock.json', ...badges, ...guides, ...lookups]) {
     mkdirSync(dirname(join(dir, file)), { recursive: true })
     copyFileSync(new URL('../' + file, import.meta.url), join(dir, file))
   }
@@ -146,7 +146,7 @@ test('both alpha tags verify before latest advances, with the framework visible 
     }
     return name + '-hash'
   }
-  await publishPair(pair, lookup, pkg => events.push('publish ' + pkg.name), () => {}, pkg => {
+  await publishPackages(pair, lookup, pkg => events.push('publish ' + pkg.name), () => {}, pkg => {
     events.push('promote ' + pkg.name)
     return true
   })
@@ -161,9 +161,9 @@ test('both alpha tags verify before latest advances, with the framework visible 
 
 test('stable releases skip promotion and later alphas do not expect latest to move', async () => {
   const unexpected = () => assert.fail('Unexpected write or retry')
-  await publishPair(pair.map(pkg => ({ ...pkg, version: '0.0.1' })), name => name + '-hash',
+  await publishPackages(pair.map(pkg => ({ ...pkg, version: '0.0.1' })), name => name + '-hash',
     unexpected, unexpected, unexpected)
-  await publishPair(pair, (name, version, ref) => {
+  await publishPackages(pair, (name, version, ref) => {
     assert.notEqual(ref, 'latest')
     return name + '-hash'
   }, unexpected, unexpected, () => false)
@@ -183,7 +183,7 @@ test('slow registry replication and tag updates only delay reads, including afte
     visible.set(pkg.name, elapsed + 75_000)
   }
   const waits = []
-  const run = () => publishPair(pair, lookup, upload, ms => { waits.push(ms); elapsed += ms })
+  const run = () => publishPackages(pair, lookup, upload, ms => { waits.push(ms); elapsed += ms })
   await run()
   assert.deepEqual([...visible.keys()], pair.map(pkg => pkg.name))
   assert.deepEqual(waits.slice(0, 4), [3000, 6000, 12000, 20000])
@@ -203,7 +203,7 @@ test('transient registry failures before or after upload do not trigger duplicat
   }
   const lookup = (name, version, ref) => published(name, version, ref, request)
   const uploads = []
-  await publishPair([pkg], lookup, () => uploads.push(responses.length), async () => {})
+  await publishPackages([pkg], lookup, () => uploads.push(responses.length), async () => {})
   assert.deepEqual(uploads, [3], 'Only a confirmed missing version should start an upload')
   assert.deepEqual(responses, [])
 })
@@ -211,9 +211,9 @@ test('transient registry failures before or after upload do not trigger duplicat
 test('registry access errors and mismatched integrity after upload fail immediately', async () => {
   const denied = (name, version, ref) => published(name, version, ref, () => new Response(null, { status: 403 }))
   const unexpected = () => assert.fail('Unexpected retry or upload')
-  await assert.rejects(publishPair(pair, denied, unexpected, unexpected), /HTTP 403/)
+  await assert.rejects(publishPackages(pair, denied, unexpected, unexpected), /HTTP 403/)
   const uploads = []
-  await assert.rejects(publishPair(pair, () => uploads.length ? 'conflict' : null,
+  await assert.rejects(publishPackages(pair, () => uploads.length ? 'conflict' : null,
     pkg => uploads.push(pkg.name), unexpected), /different contents/)
   assert.deepEqual(uploads, [pair[0].name])
 })
@@ -229,7 +229,7 @@ test('publishing waits for registry visibility and resumes after a failed genera
     registry.set(pkg.name, pkg.integrity)
     lag = 2
   }
-  const retry = () => publishPair(pair, lookup, upload, async () => {})
+  const retry = () => publishPackages(pair, lookup, upload, async () => {})
   await assert.rejects(retry(), /interrupted/)
   assert.deepEqual([...registry.keys()], ['@kiemlabs/kiem'])
   await retry()
@@ -239,7 +239,7 @@ test('publishing waits for registry visibility and resumes after a failed genera
 
 test('a conflicting second package or a registry failure blocks the first upload', async () => {
   const uploads = []
-  const publish = lookup => publishPair(pair, lookup, pkg => uploads.push(pkg))
+  const publish = lookup => publishPackages(pair, lookup, pkg => uploads.push(pkg))
   await assert.rejects(publish(name => name === '@kiemlabs/kiem' ? null : 'different'), /different contents/)
   await assert.rejects(publish(() => { throw new Error('npm unavailable') }), /npm unavailable/)
   assert.deepEqual(uploads, [])
@@ -248,7 +248,7 @@ test('a conflicting second package or a registry failure blocks the first upload
 test('an unverifiable framework upload blocks the generator', async () => {
   const uploads = []
   let elapsed = 0
-  await assert.rejects(publishPair(pair, () => null, pkg => uploads.push(pkg.name), ms => { elapsed += ms }), /Cannot verify/)
+  await assert.rejects(publishPackages(pair, () => null, pkg => uploads.push(pkg.name), ms => { elapsed += ms }), /Cannot verify/)
   assert.ok(elapsed > 300_000 && elapsed <= 360_000)
   assert.deepEqual(uploads, ['@kiemlabs/kiem'])
 })
@@ -257,6 +257,85 @@ test('matching immutable versions with a stale install tag cannot complete a rel
   const lookup = (name, version, ref) => name === 'create-kiem' && ref === 'alpha' ? null : name + '-hash'
   const uploads = []
   const write = pkg => uploads.push(pkg)
-  await assert.rejects(publishPair(pair, lookup, write, async () => {}, write), /create-kiem@alpha/)
+  await assert.rejects(publishPackages(pair, lookup, write, async () => {}, write), /create-kiem@alpha/)
   assert.deepEqual(uploads, [])
+})
+
+test('a third public workspace follows the release, private projects stay independent', t => {
+  const { dir, json } = fixture(t)
+  const write = (file, value) => writeFileSync(join(dir, file), JSON.stringify(value))
+  const path = 'packages/example'
+  const name = '@kiemlabs/example'
+  const entries = json('scripts/release-packages.json')
+  entries.splice(1, 0, { name, path, files: ['index.mjs'] })
+  write('scripts/release-packages.json', entries)
+  const core = json('package.json')
+  core.workspaces.push(path)
+  write('package.json', core)
+  const { version, publishConfig } = core
+  mkdirSync(join(dir, path))
+  const dependencies = { '@kiemlabs/kiem': version }
+  const workspace = { name, version, publishConfig, dependencies }
+  write(path + '/package.json', workspace)
+  const lock = json('package-lock.json')
+  lock.packages[path] = { name, version, dependencies }
+  write('package-lock.json', lock)
+  const next = versionFiles(dir, 'alpha').version
+  const updated = json('package-lock.json').packages
+  for (const pkg of [json(path + '/package.json'), updated[path]]) {
+    assert.equal(pkg.version, next)
+    assert.equal(pkg.dependencies['@kiemlabs/kiem'], next)
+  }
+  assert.deepEqual(updated.site, lock.packages.site)
+  entries.splice(1, 0, entries[1])
+  write('scripts/release-packages.json', entries)
+  assert.throws(() => versionFiles(dir, 'alpha'), /Duplicate release package/)
+  assert.equal(json('package.json').version, next)
+})
+
+test('interrupted integration release resumes before any install tag is promoted', async () => {
+  const extra = { ...pair[0], name: '@kiemlabs/example', integrity: 'example-hash' }
+  const packages = [pair[0], extra, pair[1]]
+  const uploaded = new Map()
+  const promotions = []
+  const activations = []
+  const attempts = []
+  const run = () => publishPackages(packages, name => uploaded.get(name) ?? null, pkg => {
+    attempts.push(pkg.name)
+    if (attempts.length === 2) throw Error('interrupted')
+    uploaded.set(pkg.name, pkg.integrity)
+  }, () => {}, pkg => {
+    assert.equal(uploaded.size, 3)
+    promotions.push(pkg.name)
+    return true
+  }, (pkg, tag) => {
+    assert.equal(uploaded.size, 3)
+    assert.equal(tag, 'alpha')
+    activations.push(pkg.name)
+  })
+  await assert.rejects(run(), /interrupted/)
+  assert.deepEqual(activations, [])
+  assert.deepEqual(promotions, [])
+  await run()
+  assert.deepEqual(attempts, [pair[0].name, extra.name, extra.name, pair[1].name])
+  assert.deepEqual(promotions, packages.map(pkg => pkg.name))
+  assert.deepEqual(activations, promotions)
+})
+
+test('candidate activation checks the archive and never rolls back a channel on retry', async () => {
+  const pkg = { ...pair[0], version: '0.0.1-alpha.10' }
+  const writes = []
+  const activate = (current, candidate = pkg.version, integrity = pkg.integrity, tag = 'alpha') =>
+    activateCandidate(pkg, tag, (...args) => writes.push(args), () => Response.json({
+      name: pkg.name, versions: { [pkg.version]: { dist: { integrity } } }, 'dist-tags': { [tag]: current, candidate },
+    }))
+  await activate('0.0.1-alpha.9')
+  await activate(pkg.version, '0.0.1-alpha.11')
+  await assert.rejects(activate('0.0.1-alpha.11'), /downgrade/)
+  await assert.rejects(activate('0.0.1-alpha.9', '0.0.1-alpha.11'), /tag moved/)
+  await assert.rejects(activate(undefined, pkg.version, 'bad'), /Unverified/)
+  assert.deepEqual(writes, [[pkg.name + '@' + pkg.version, 'alpha']])
+  pkg.version = '0.0.1'
+  await activate('0.0.1-alpha.10', pkg.version, pkg.integrity, 'latest')
+  assert.deepEqual(writes.at(-1), [pkg.name + '@0.0.1', 'latest'])
 })

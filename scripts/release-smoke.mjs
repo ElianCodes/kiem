@@ -1,4 +1,4 @@
-// Exercise the actual packed commands with fresh npm state. Neither Kiem
+// Exercise the actual packed commands with fresh npm state. No Kiem
 // package is requested from a public registry, even if a version is missing.
 import assert from 'node:assert/strict'
 import { execFile, execFileSync, spawn } from 'node:child_process'
@@ -9,7 +9,7 @@ import { createServer } from 'node:http'
 import { homedir, tmpdir } from 'node:os'
 import { delimiter, dirname, join, resolve } from 'node:path'
 import { promisify } from 'node:util'
-import { archiveName } from './release.mjs'
+import { archiveName, releasePackages } from './release.mjs'
 
 assert.equal(process.argv.length, 3, 'Usage: node scripts/release-smoke.mjs <tarball-directory>')
 const json = path => JSON.parse(readFileSync(path, 'utf8'))
@@ -17,7 +17,7 @@ const { name: framework, version, publishConfig } = json(new URL('../package.jso
 const channel = publishConfig?.tag ?? 'latest'
 const lock = json(new URL('../package-lock.json', import.meta.url))
 const folder = resolve(process.argv[2])
-const releases = [framework, 'create-kiem']
+const releases = releasePackages().map(pkg => pkg.name)
 const dependency = 'npm:' + framework + '@' + version
 const packages = new Map()
 const files = new Map()
@@ -176,12 +176,12 @@ try {
     if (name === 'create-kiem') {
       assert.equal(manifest.dependencies.kiem, dependency)
       assert.ok(manifest.dependencies['@clack/prompts'])
-    } else assert.ok(!manifest.dependencies['@clack/prompts'])
+    } else assert.ok(!manifest.dependencies?.['@clack/prompts'])
     register(manifest, 'sha512-' + createHash('sha512').update(readFileSync(path)).digest('base64'), path)
   }
   // With no terminal or explicit flags, creation must stay free of subprocess side effects.
   await npm(temp, 'create', 'kiem', 'minimal-site')
-  for (const name of releases) assert.ok(downloaded.has(name), 'npm did not download ' + name)
+  for (const name of [framework, 'create-kiem']) assert.ok(downloaded.has(name), 'npm did not download ' + name)
   const minimal = join(temp, 'minimal-site')
   assert.equal(json(join(minimal, 'package.json')).devDependencies.kiem, dependency)
   assert.ok(existsSync(join(minimal, 'src/pages/index.kiem')))
@@ -215,7 +215,22 @@ try {
   const entry = installedPackages['node_modules/kiem']
   assert.equal(entry.resolved, packages.get(framework).versions[version].dist.tarball)
   assert.equal(entry.integrity, packages.get(framework).versions[version].dist.integrity)
-  motion(minimal, bin)
+  await npm(minimal, 'install', '--ignore-scripts')
+  const modules = join(minimal, 'node_modules')
+  for (const name of releases.slice(1)) assert.ok(!existsSync(join(modules, name)), 'Unexpected in plain install: ' + name)
+  motion(minimal, join(modules, 'kiem/bin/kiem.mjs'))
+  for (const name of releases.slice(1, -1)) {
+    const consumer = mkdtempSync(join(temp, 'integration-'))
+    writeFileSync(join(consumer, 'package.json'), JSON.stringify({ private: true, dependencies: {
+      kiem: dependency, [name]: version,
+    } }))
+    await npm(consumer, 'install', '--ignore-scripts')
+    const entry = json(join(consumer, 'package-lock.json')).packages['node_modules/' + name]
+    assert.equal(entry.integrity, packages.get(name).versions[version].dist.integrity)
+    assert.ok(downloaded.has(name), 'Missing packed integration ' + name)
+    execFileSync(process.execPath, ['--input-type=module', '-e', 'await import(process.argv[1])', name],
+      { cwd: consumer, env: environment() })
+  }
   await dev()
   await npm(site, 'run', 'check')
   await npm(site, 'run', 'build')

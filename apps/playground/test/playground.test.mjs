@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { buildSite } from '../../../lib/build.js'
 import { setTimeout as delay } from 'node:timers/promises'
 import test from 'node:test'
 import { Worker } from 'node:worker_threads'
@@ -40,13 +43,15 @@ test('the playground is a separate static Kiem deployment with a standalone offl
   assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1200, 630])
   assert.ok(document.querySelector('a[href="https://github.com/Kiemlabs/kiem/tree/main/apps/playground"]'))
   window.close()
-  const html = read('playground.html')
-  assert.doesNotMatch(html, /<script src=|<link rel="stylesheet"/)
+  // The compiler itself contains a stylesheet link template as a JS string.
+  const offline = new JSDOM(read('playground.html')).window
+  assert.equal(offline.document.querySelector('script[src], link[rel~="stylesheet"]'), null)
+  offline.close()
 })
 
 // Run the actual inline compiler in a worker thread. Only the browser messaging
 // boundary and clipboard need a small adapter for this DOM harness.
-function page(t, hash = '', base = 'https://play.kiem.build/') {
+function page(t, hash = '', base = 'https://play.kiem.build/', initialExample) {
   let copied
   const children = []
   const dom = new JSDOM(read('playground.html'), {
@@ -80,6 +85,7 @@ function page(t, hash = '', base = 'https://play.kiem.build/') {
     async postMessage(value) { (await this.ready).postMessage(value) }
     terminate() { this.child?.terminate() }
   }
+  if (initialExample) document.getElementById('playground').dataset.initialExample = initialExample
   window.eval(document.querySelector('script').textContent)
   const el = key => document.getElementById('play-' + key)
   async function until(fn) {
@@ -215,4 +221,222 @@ test('offline sharing omits local file paths', async t => {
   local.el('share').click()
   assert.match(local.copied(), /^#code=1\./)
   assert.equal(decodeShare(local.copied()).template, examples[0].template)
+  local.el('motion').click()
+  local.el('share').click()
+  assert.equal(decodeShare(local.copied()).motion, true)
+  const reopened = page(t, local.copied(), 'file:///other/path/playground.html')
+  assert.equal(reopened.el('motion').checked, true)
+  await reopened.until(() => reopened.el('status').textContent.includes('0 B Motion CSS'))
+})
+
+test('Settings toggles Motion on the current draft and round-trips both modes', async t => {
+  const { el, document, window, change, until, copied } = page(t)
+  const settings = el('settings')
+  const summary = settings.querySelector('summary')
+  const motion = el('motion')
+  assert.equal(motion.checked, false)
+  assert.equal(settings.open, false)
+  assert.equal(motion.labels[0].textContent.trim(), 'Motion')
+  const draft = {
+    template: '<h1 data-scroll="fade-up">{{ title }}</h1>',
+    data: '{"title":"Ghent 🌱"}',
+    css: 'h1 { color: teal }',
+  }
+  change(draft.template)
+  el('tab-data').click()
+  change(draft.data)
+  el('tab-css').click()
+  change(draft.css)
+  el('input').setSelectionRange(5, 10)
+  el('tab-html').click()
+  summary.click()
+  assert.equal(settings.open, true)
+  motion.click()
+  await until(() => el('frame').srcdoc.includes('kiem-scroll-fade-up'))
+  assert.equal(el('input').value, draft.css)
+  assert.equal(el('input').selectionStart, 5)
+  assert.equal(el('source').getAttribute('aria-labelledby'), 'play-tab-css')
+  assert.equal(el('output').getAttribute('aria-labelledby'), 'play-tab-html')
+  assert.match(el('result').textContent, /Ghent 🌱/)
+  motion.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  assert.equal(settings.open, false)
+  assert.equal(document.activeElement, summary)
+
+  el('share').click()
+  const enabled = new URL(copied()).hash
+  assert.deepEqual(decodeShare(enabled), { ...draft, motion: true })
+  el('reset').click()
+  assert.equal(motion.checked, false)
+  const shared = page(t, enabled)
+  await shared.until(() => shared.el('frame').srcdoc.includes('kiem-scroll-fade-up'))
+  assert.equal(shared.el('motion').checked, true)
+  shared.el('tab-motion').click()
+  shared.el('motion').click()
+  assert.equal(shared.el('tab-motion').hidden, true)
+  assert.equal(shared.el('tab-motion').tabIndex, -1)
+  assert.equal(shared.el('output').getAttribute('aria-labelledby'), 'play-tab-preview')
+  await shared.until(() => !shared.el('frame').srcdoc.includes('data-generated="motion"'))
+  assert.match(shared.el('frame').srcdoc, /Ghent 🌱/)
+  assert.doesNotMatch(shared.el('status').textContent, /Motion/)
+  shared.el('share').click()
+  const disabled = new URL(shared.copied()).hash
+  assert.equal(disabled, encodeShare(draft))
+  const plain = page(t, disabled)
+  await plain.until(() => plain.el('frame').srcdoc.includes('Ghent 🌱'))
+  assert.equal(plain.el('motion').checked, false)
+  assert.doesNotMatch(plain.el('frame').srcdoc, /kiem-scroll-fade-up/)
+  shared.el('reset').click()
+  assert.equal(shared.el('motion').checked, true)
+  await shared.until(() => shared.el('frame').srcdoc.includes('kiem-scroll-fade-up'))
+})
+
+test('disabling Motion clears a live preset error without editing the source', async t => {
+  const { el, document, until, change } = page(t)
+  const template = '<p data-scroll="fdae-up">Hello</p>'
+  change(template)
+  el('tab-diagnostics').click()
+  el('motion').click()
+  await until(() => el('status').textContent.includes('INVALID_MOTION'))
+  const fix = document.querySelector('.play-fix')
+  assert.equal(fix.hidden, false)
+  el('motion').click()
+  assert.equal(fix.hidden, true)
+  await until(() => el('status').textContent.includes('Compiled'))
+  assert.equal(el('input').value, template)
+  assert.equal(JSON.parse(el('result').textContent).ok, true)
+  assert.ok(el('frame').srcdoc.includes(template))
+})
+
+test('a dedicated offline Motion entry still gives shared projects priority', async t => {
+  const { el, window, until } = page(t, '', 'file:///local/path/motion.html', 'motion')
+  await until(() => el('frame').srcdoc.includes('kiem-scroll-fade-up'))
+  window.location.hash = encodeShare(examples[1])
+  await until(() => el('frame').srcdoc.includes('Build a compiler'))
+  assert.equal(el('tab-motion').hidden, true)
+  assert.equal(el('motion').checked, false)
+  window.location.hash = '#stack'
+  await until(() => el('frame').srcdoc.includes('kiem-scroll-stack'))
+  assert.equal(el('motion').checked, true)
+  window.location.hash = '#motion'
+  await until(() => el('frame').srcdoc.includes('kiem-scroll-fade-up'))
+  assert.equal(el('tab-motion').hidden, false)
+})
+
+test('Motion previews and copies the generated sheet separately across edits, sharing and reset', async t => {
+  const { el, window, document, copied, until, change } = page(t, '#motion')
+  const frame = el('frame')
+  const sheet = () => JSDOM.fragment(frame.srcdoc).querySelector('style[data-generated="motion"]')?.textContent
+  await until(() => frame.srcdoc.includes('kiem-scroll-fade-up'))
+  assert.equal(el('tab-motion').hidden, false)
+  assert.match(el('help').textContent, /Experimental Motion/)
+  assert.equal(el('js').textContent, '0 B JS')
+  assert.doesNotMatch(frame.srcdoc, /<script/)
+  assert.equal(JSDOM.fragment(frame.srcdoc).querySelectorAll('[data-scroll]').length, 3)
+  assert.equal(sheet().match(/@keyframes/g).length, 1)
+  assert.ok(el('status').textContent.includes(Buffer.byteLength(sheet()).toLocaleString('en') + ' B Motion CSS'))
+  el('tab-html').click()
+  el('tab-html').dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight' }))
+  assert.equal(document.activeElement, el('tab-motion'))
+  assert.equal(el('output').getAttribute('aria-labelledby'), 'play-tab-motion')
+  assert.equal(el('result').textContent, sheet())
+  el('copy').click()
+  assert.equal(copied(), sheet())
+  el('tab-css').click()
+  assert.doesNotMatch(el('input').value, /@keyframes/)
+  el('tab-template').click()
+  const zoom = el('input').value.replace('fade-up', 'zoom-in')
+  change(zoom)
+  await until(() => el('result').textContent.includes('kiem-scroll-zoom-in'))
+  assert.doesNotMatch(sheet(), /fade-up/)
+  el('share').click()
+  const { hash } = new URL(copied())
+  assert.equal(decodeShare(hash).motion, true)
+  const shared = page(t, hash)
+  await shared.until(() => shared.el('frame').srcdoc.includes('kiem-scroll-zoom-in'))
+  assert.equal(shared.el('input').value, zoom)
+
+  change(zoom.replace('data-scroll="zoom-in"', ''))
+  await until(() => el('status').textContent.includes('· 0 B Motion CSS'))
+  assert.equal(sheet(), undefined)
+  assert.equal(el('copy').disabled, true)
+  assert.match(el('result').textContent, /No Motion CSS generated/)
+  el('reset').click()
+  await until(() => frame.srcdoc.includes('kiem-scroll-fade-up'))
+  assert.equal(el('tab-motion').hidden, false)
+  assert.equal(frame.hidden, false)
+})
+
+test('adding a seventh stop to Stacking cards reuses the same CSS and shares the edit', async t => {
+  const { el, choose, change, until, copied } = page(t)
+  const index = examples.findIndex(item => item.name === 'Motion · Stacking cards')
+  choose(index)
+  const preview = () => JSDOM.fragment(el('frame').srcdoc)
+  const sheet = () => preview().querySelector('style[data-generated="motion"]')?.textContent
+  await until(() => preview().querySelectorAll('ol[data-scroll="stack"] > li').length === 6)
+  const css = sheet()
+  assert.ok(css)
+  assert.doesNotMatch(examples[index].css, /@keyframes|animation|sticky/)
+  el('tab-data').click()
+  const data = JSON.parse(el('input').value)
+  data.stops.push('Portus Ganda')
+  change(JSON.stringify(data))
+  await until(() => preview().querySelector('li:nth-child(7)')?.textContent === 'Portus Ganda')
+  assert.equal(sheet(), css)
+  assert.equal(el('js').textContent, '0 B JS')
+  el('share').click()
+  const shared = decodeShare(new URL(copied()).hash)
+  assert.equal(shared.motion, true)
+  assert.equal(shared.css, examples[index].css)
+  assert.deepEqual(JSON.parse(shared.data), data)
+  el('tab-template').click()
+  change(el('input').value.replace(' data-scroll="stack"', ''))
+  await until(() => el('status').textContent.includes('0 B Motion CSS'))
+  assert.equal(sheet(), undefined)
+  assert.equal(preview().querySelectorAll('ol > li').length, 7)
+})
+
+test('ordinary examples and existing links never opt in from markup, and skip the hidden Motion tab', async t => {
+  const example = examples.findIndex(item => item.motion)
+  const { template, data, css } = examples[example]
+  const { el, document, window, until, choose } = page(t, encodeShare({ template, data, css }))
+  await until(() => el('frame').srcdoc.includes('data-scroll="fade-up"'))
+  assert.equal(el('tab-motion').hidden, true)
+  assert.doesNotMatch(el('frame').srcdoc, /@keyframes/)
+  el('tab-html').click()
+  el('tab-html').dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight' }))
+  assert.equal(document.activeElement, el('tab-ast'))
+  choose(example)
+  await until(() => el('frame').srcdoc.includes('kiem-scroll-fade-up'))
+  el('tab-motion').click()
+  choose(0)
+  await until(() => el('frame').srcdoc.includes('Grow a little basil.'))
+  assert.equal(el('tab-motion').hidden, true)
+  assert.equal(el('motion').checked, false)
+  assert.equal(el('output').getAttribute('aria-labelledby'), 'play-tab-preview')
+  assert.doesNotMatch(el('status').textContent, /Motion/)
+})
+
+test('experimental Motion repairs a typo and outputs the same CSS as a static project', async t => {
+  const { template, data } = examples.find(item => item.motion)
+  const root = mkdtempSync(join(tmpdir(), 'kiem-play-motion-'))
+  t.after(() => rmSync(root, { force: true, recursive: true }))
+  mkdirSync(join(root, 'src/pages'), { recursive: true })
+  writeFileSync(join(root, 'kiem.config.json'), '{"experimental":{"motion":true}}')
+  writeFileSync(join(root, 'src/pages/index.kiem'), template)
+  writeFileSync(join(root, 'src/pages/index.page.ts'), 'export function load() { return ' + data + ' }')
+  const [route] = await buildSite(root)
+  const css = readFileSync(join(root, 'dist/client', route.motion.source), 'utf8')
+  const { el, document, until, change } = page(t, '#motion')
+  await until(() => el('frame').srcdoc.includes('kiem-scroll-fade-up'))
+  change(template.replace('fade-up', 'fdae-up'))
+  await until(() => el('status').textContent.includes('INVALID_MOTION'))
+  document.querySelector('.play-fix').click()
+  await until(() => el('frame').srcdoc.includes('kiem-scroll-fade-up'))
+  assert.equal(el('input').value, template)
+  el('tab-motion').click()
+  assert.equal(el('result').textContent, css)
+  el('tab-data').click()
+  change('{"leaves":[]}')
+  await until(() => el('status').textContent.includes('0 B Motion CSS'))
+  assert.doesNotMatch(el('frame').srcdoc, /@keyframes/)
 })

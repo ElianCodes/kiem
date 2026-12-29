@@ -1,0 +1,12 @@
+<ol data-scroll="stack" class="study-stack" aria-label="Print collection">
+  <li data-each="print of props.prints">
+    <figure>
+      <figcaption>
+        <span>Plate {{ print.no }}</span>
+        <strong>{{ print.title }}</strong>
+        <span aria-hidden="true">4 × 3</span>
+      </figcaption>
+      <img data-bind-src="print.src" data-bind-alt="print.alt" width="960" height="720">
+    </figure>
+  </li>
+</ol>

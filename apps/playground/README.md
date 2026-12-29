@@ -13,6 +13,22 @@ Open the URL printed by the dev server (port 5174 by default). In **Water a seed
 
 Edit a template, its JSON data and CSS. Select **Fix a binding** and use the suggested edit to see a compiler error clear. The AST tab shows the Kiem render plan.
 
+### Try experimental Motion
+
+Select **Motion · Scroll prints** or append `#motion` to the local playground URL or offline HTML file. Scroll inside the preview and reverse direction as a leaf enters. Reduced motion and older browsers leave the prints still.
+
+1. Open **Motion CSS** to see the one rule set shared by all the prints. **Copy output** copies the generated sheet. The editable **CSS** tab still holds your own styles.
+2. Change `data-scroll="fade-up"` to `data-scroll="zoom-in"` and check the new CSS and its byte count. The preview needs 0 B of JavaScript for either effect.
+3. Delete the attribute. The Motion CSS count drops to 0 B. Reset restores the initial draft.
+
+Select **Motion · Stacking cards** or open `#stack` and scroll the Ghent itinerary. In **Data**, add `"Portus Ganda"` as a seventh stop. The list grows while the generated CSS stays the same. Remove `data-scroll="stack"` from the `ol` to compare with the plain list.
+
+Open **Settings** beside the source tabs and check **Motion** to try the experimental compiler on any draft. Your template, data and CSS stay editable. Turning it off hides the **Motion CSS** tab and removes generated styles from the preview. The compiler leaves authored CSS alone. **Reset** restores the starting files and setting.
+
+Ordinary examples and existing links default to Motion off, even when they contain `data-scroll`. The two Motion examples start with it on. **Copy link** saves the current setting with the three source files. Offline, **Copy fragment** does the same. Only an explicit `motion: true` in a `#code=1.` project enables the feature on import. The setting belongs to the project and never carries over to another example.
+
+### Build and test
+
 Run `npm run play:test` to build and test the app. Open `apps/playground/dist/playground.html` for the self-contained version. The production assets live in `apps/playground/dist/client/` and the generated Cloudflare configuration lives in `apps/playground/dist/wrangler.jsonc`. Building leaves the live host and DNS untouched.
 
 ## How it works

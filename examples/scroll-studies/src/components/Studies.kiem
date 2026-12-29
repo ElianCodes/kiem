@@ -1,0 +1,47 @@
+<section class="study" data-each="study of props.page.chapters" data-bind-id="study.slug" aria-labelledby="heading-{{ study.slug }}">
+  <div class="legend">
+    <div>
+      <p class="eyebrow">Study {{ study.no }} <span> / </span> {{ study.cost }}</p>
+      <h2 id="heading-{{ study.slug }}">{{ study.title }}</h2>
+    </div>
+    <div class="instructions">
+      <p>{{ study.instruction }}</p>
+      <a data-if="study.next" data-bind-href="study.next">Skip ahead ↓</a>
+    </div>
+  </div>
+  <details class="source">
+    <summary>View source</summary>
+    <div class="source-body">
+      <p>{{ study.note }}</p>
+      <div class="references">
+        <span>Bramus</span>
+        <a data-each="link of study.links" data-bind-href="link.url">{{ link.label }} ↗</a>
+      </div>
+      <div class="source-grid">
+        <div>
+          <h3>{{ study.name }}.kiem</h3>
+          <pre tabindex="0" aria-label="Kiem template"><code data-syntax="kiem" data-text="study.markup"></code></pre>
+        </div>
+        <div>
+          <h3>{{ study.slug }}.css · {{ study.authored }} authored CSS</h3>
+          <pre tabindex="0" aria-label="Authored CSS"><code data-syntax="css" data-text="study.css"></code></pre>
+        </div>
+      </div>
+      <details class="generated" data-if="study.generated">
+        <summary>How Kiem does it · {{ study.cost }}</summary>
+        <pre tabindex="0" aria-label="Generated Motion CSS"><code data-syntax="css" data-text="study.generated"></code></pre>
+      </details>
+    </div>
+  </details>
+  <div class="stage">
+    <Reveal data-if="study.reveal" />
+    <Directory data-if="study.directory" data-bind-team="props.page.team" />
+    <Carousel data-if="study.carousel" data-bind-prints="props.page.prints" />
+    <Flow data-if="study.flow" data-bind-prints="props.page.prints" />
+    <Objects data-if="study.objects" data-bind-prints="props.page.prints" />
+  </div>
+  <Stack data-if="study.stack" data-bind-prints="props.page.prints" />
+  <Strip data-if="study.strip" data-bind-prints="props.page.prints" />
+  <Columns data-if="study.columns" data-bind-prints="props.page.prints" />
+  <Timeline data-if="study.timeline" data-bind-prints="props.page.prints" />
+</section>

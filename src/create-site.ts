@@ -4,13 +4,20 @@ import { createInterface } from 'node:readline'
 import { DiagnosticError, issue } from './diagnostic.js'
 import { create, featuresList, templateOptions, templatesList, validateProjectName } from './scaffold.js'
 
+export const motionIntro = [
+  '  experimental.motion · Native CSS, no added browser JavaScript',
+  '  Try this on an element below the fold, then scroll down and back up.',
+  '  <figure data-scroll="fade-up">…</figure>',
+  '  Inspect the generated CSS with kiem why / --motion --source.',
+]
+
 export const createHelp = `kiem create [name] [options]
 
 Choose a template, integrations, Git and dependency installation in the terminal.
 With npm create, put generator options after --.
 
   --template minimal|demo   Start with one static page or a working counter
-  --add <features>          Enable tailwind, markdown, node or cloudflare
+  --add <features>          Enable tailwind, markdown, node, cloudflare or motion (experimental)
                             Separate with commas, repeat --add, or use --add none
   --git, --no-git           Initialize a local Git repository or skip it
   --install, --no-install   Install dependencies now or skip installation
@@ -96,6 +103,7 @@ const integrations = options(featuresList, {
   markdown: ['Markdown', 'Pages from .md files'],
   node: ['Node.js', 'Node server'],
   cloudflare: ['Cloudflare', 'Workers adapter'],
+  motion: ['Motion (experimental)', 'Native CSS for motion and placement'],
 })
 
 function presets(root: string, name: string | undefined, flags: Options): Partial<Project> {
@@ -245,5 +253,6 @@ export async function createSite(root: string, name: string | undefined, flags: 
   ]
   if (nextSteps) lines.push('', ...nextSteps.map(step => '  ' + step), '',
     '  Guide  https://kiem.build/guide/', '  CLI    https://kiem.build/docs/cli/')
+  if (nextSteps && plan.features.includes('motion')) lines.push('', ...motionIntro)
   return { fields: { root, ...plan, git, install, nextSteps }, text: lines.join('\n') }
 }

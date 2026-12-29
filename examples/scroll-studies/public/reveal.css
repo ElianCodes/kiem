@@ -1,0 +1,10 @@
+.aperture { width: min(100%, 58rem); margin-inline: auto }
+.aperture img { display: block; width: 100%; height: auto }
+.aperture figcaption {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding-block: 1rem;
+  font: .78rem var(--mono);
+}
+.aperture i { font: italic 1.35rem Georgia, serif }

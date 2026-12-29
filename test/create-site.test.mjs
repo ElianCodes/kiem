@@ -91,18 +91,19 @@ test('the generator accepts all visible defaults with Enter', async () => {
 test('the wizard retries invalid answers and existing names before touching the directory', async t => {
   const root = scratch(t)
   mkdirSync(join(root, 'my-site'))
-  const answers = ['', '../site', 'garden', '3', '2', 'unknown', 'yes', 'yes', '', 'n', 'maybe', 'yes', 'n']
+  const answers = ['', '../site', 'garden', '3', '2', 'unknown', 'yes', 'yes', '', 'n', 'yes', 'maybe', 'yes', 'n']
   const prompts = []
   const result = await chooseProject(root, undefined, {}, async prompt => {
     prompts.push(prompt)
     assert.ok(answers.length, 'Unexpected question ' + prompt)
     return answers.shift()
   })
-  assert.deepEqual(result, { name: 'garden', template: 'demo', features: ['tailwind', 'markdown'], git: true, install: false })
+  assert.deepEqual(result, { name: 'garden', template: 'demo', features: ['tailwind', 'markdown', 'motion'], git: true, install: false })
   assert.match(prompts[1], /already exists/)
   assert.match(prompts[4], /Unknown template/)
   assert.match(prompts[6], /yes or no.*\nAdd Tailwind CSS/)
-  assert.match(prompts[11], /yes or no/)
+  assert.match(prompts[10], /Add Motion \(experimental\).*\(y\/N\)/)
+  assert.match(prompts[12], /yes or no/)
   assert.equal(answers.length, 0)
   assert.deepEqual(readdirSync(root), ['my-site'])
 })
@@ -144,11 +145,15 @@ test('create-kiem handles flags, help and unattended creation through the real e
   const minimal = join(root, project.name)
   for (const path of ['.git', 'node_modules', 'kiem.config.json', 'src/components', 'src/pages/guide.kiem'])
     assert.equal(existsSync(join(minimal, path)), false)
-  const demo = invoke(root, ['example', '--template', 'demo', '--add', 'tailwind', '--no-install', '--no-git'])
+  const demo = invoke(root, ['example', '--template', 'demo', '--add', 'tailwind,motion', '--no-install', '--no-git'])
   assert.equal(demo.status, 0, demo.stderr + demo.stdout)
   assert.match(demo.stdout, /https:\/\/kiem\.build\/guide\//)
   assert.match(demo.stdout, /https:\/\/kiem\.build\/docs\/cli\//)
-  assert.deepEqual(JSON.parse(readFileSync(join(root, 'example', 'kiem.config.json'), 'utf8')), { tailwind: true })
+  assert.match(demo.stdout, /experimental\.motion/)
+  assert.match(demo.stdout, /<figure data-scroll="fade-up">/)
+  assert.deepEqual(JSON.parse(readFileSync(join(root, 'example', 'kiem.config.json'), 'utf8')), {
+    tailwind: true, experimental: { motion: true },
+  })
 })
 
 test('conflicting setup options and invalid integrations fail without scaffolding', t => {

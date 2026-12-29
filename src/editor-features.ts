@@ -1,4 +1,5 @@
 import { assertModel, parseState, type State } from './client.js'
+import { acceptsMotionPreset, motionDescriptions } from './motion-descriptions.js'
 
 type Components = ReadonlyMap<string, string>
 type Item = { label: string; kind: number; detail: string; insertText?: string; insertTextFormat?: number }
@@ -109,7 +110,28 @@ function description(name: string) {
   return directives.get(name.startsWith('data-bind-') ? 'data-bind-' : name)
 }
 
-function attributeItems({ name, attrs }: Tag): Item[] {
+const motionPresets = Object.entries(motionDescriptions).map(([key, detail]) => {
+  const [kind, value] = key.split(':')
+  return { kind, name: 'data-' + kind, value, detail }
+})
+const motionNames = new Set(motionPresets.map(preset => preset.name))
+
+function motionOptions({ name, attrs }: Tag, editing?: string) {
+  if (/^[A-Z]/.test(name) || ['slot', 'template', 'head', 'title', 'meta', 'link', 'script', 'style', 'source'].includes(name))
+    return []
+  const popover = attrs.has('popover') && !attrs.has('data-bind-popover') && !attrs.get('popover')?.includes('{{')
+  // Placement and an animation can share an element. While completing a
+  // preset value, ignore its own attribute when checking for another effect.
+  const animated = [...motionNames].some(key => key !== 'data-place' &&
+    ((key !== editing && attrs.has(key)) || attrs.has('data-bind-' + key)))
+  return motionPresets.filter(preset => {
+    if (preset.kind === 'place' ? attrs.has('data-bind-data-place') : animated) return false
+    return acceptsMotionPreset(preset.kind, preset.value, name, popover)
+  })
+}
+
+function attributeItems(tag: Tag, motion: boolean): Item[] {
+  const { name, attrs } = tag
   const component = /^[A-Z]/.test(name)
   const html = ('id class title hidden role aria-label ' + (attributes.get(name) ?? '')).trim().split(' ')
   const keys = ['data-each', 'data-if', 'data-bind-']
@@ -124,9 +146,18 @@ function attributeItems({ name, attrs }: Tag): Item[] {
     if (name === 'code') keys.push('data-syntax')
     keys.push('data-state', 'data-show', 'data-on-click', ...html.map(k => 'data-bind-' + k))
   }
-  return [...keys, ...html].filter(key => !attrs.has(key)).map(label => ({
+  const items = [...keys, ...html].filter(key => !attrs.has(key)).map(label => ({
     label, kind: 10, detail: description(label) ?? (component ? 'Component prop' : 'HTML attribute'),
   }))
+  if (motion) {
+    const presets = motionOptions(tag)
+    for (const label of new Set(presets.map(p => p.name))) {
+      if (attrs.has(label)) continue
+      const values = presets.filter(p => p.name === label).map(p => p.value)
+      items.push({ label, kind: 10, detail: 'Experimental Motion · ' + values.join(' or ') })
+    }
+  }
+  return items
 }
 
 const stateAttributes = new Set(['data-value', 'data-model', 'data-show', 'data-on-click'])
@@ -204,12 +235,19 @@ function category(path: string) {
   return path.includes('/layouts/') ? 'Kiem layout' : 'Kiem component'
 }
 
-export function completions(text: string, offset: number, components: Components): Item[] {
+export function completions(text: string, offset: number, components: Components, motion = false): Item[] {
   const cursor = locate(text, offset)
   if (!cursor) return []
   const { kind, stack, prefix } = cursor
+  if (motion && kind === 'value') {
+    if (cursor.name.startsWith('data-bind-') && motionNames.has(cursor.name.slice(10))) return []
+    if (motionNames.has(cursor.name))
+      return motionOptions(stack.at(-1)!, cursor.name)
+        .filter(p => p.name === cursor.name && p.value.startsWith(prefix))
+        .map(p => ({ label: p.value, kind: 12, detail: p.detail }))
+  }
   if (kind === 'value' || kind === 'text') return bindingItems(cursor)
-  if (kind === 'attr') return attributeItems(stack.at(-1)!).filter(item => item.label.startsWith(prefix.toLowerCase()))
+  if (kind === 'attr') return attributeItems(stack.at(-1)!, motion).filter(item => item.label.startsWith(prefix.toLowerCase()))
   const names = kind === 'close' && stack.length ? [stack.at(-1)!.name] : [...components.keys(), ...tags]
   return names.filter(name => name.startsWith(prefix)).map(label => {
     const path = components.get(label)
@@ -262,10 +300,16 @@ export function stateReference(text: string, offset: number) {
   return { key, start, end, title, declaration: declaration(local, key) }
 }
 
-export function hover(text: string, offset: number, components: Components): string | undefined {
+export function hover(text: string, offset: number, components: Components, motion = false): string | undefined {
   const cursor = locate(text, offset)
   if (!cursor) return
   const { kind, name } = cursor
+  if (motion && (kind === 'attr' || kind === 'value') && motionNames.has(name)) {
+    const tag = cursor.stack.at(-1)!
+    const presets = motionOptions(tag, name).filter(p => p.name === name && (kind === 'attr' || p.value === tag.attrs.get(name)))
+    if (!presets.length) return
+    return presets.map(p => '`' + name + '="' + p.value + '"` ' + p.detail).join('\n\n')
+  }
   if (kind === 'open' || kind === 'close') {
     const path = components.get(name)
     if (path) return '**' + category(path) + ' `<' + name + '>`**\n\n`' + path + '`'

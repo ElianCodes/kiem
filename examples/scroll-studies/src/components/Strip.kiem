@@ -1,0 +1,6 @@
+<div class="study-strip" data-scroll="horizontal">
+  <figure data-each="print of props.prints">
+    <img data-bind-src="print.src" data-bind-alt="print.alt" width="960" height="720">
+    <figcaption><span>Plate {{ print.no }}</span>{{ print.title }}</figcaption>
+  </figure>
+</div>

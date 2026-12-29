@@ -1,0 +1,13 @@
+<ol class="field-notes">
+  <li data-each="print of props.prints">
+    <span class="milestone" data-scroll="milestone" aria-hidden="true"></span>
+    <div data-scroll="fade-up">
+      <span>{{ print.time }}</span>
+      <h3>{{ print.title }}</h3>
+      <p>{{ print.note }}</p>
+    </div>
+  </li>
+</ol>
+<figure class="final-print" data-scroll="zoom-in">
+  <img src="/prints/dusk.svg" alt="The moonlit bay at the last stop of the day" width="960" height="720">
+</figure>

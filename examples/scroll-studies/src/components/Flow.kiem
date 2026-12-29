@@ -1,0 +1,18 @@
+<div class="print-flow">
+  <div class="print-flow__track" data-scroll="cover-flow" role="region" aria-label="Print rack. Use the left and right arrow keys to center a print." tabindex="0">
+    <div class="print-flow__slot" data-each="print of props.prints" id="flow-{{ print.slug }}">
+      <figure class="print-flow__mount">
+        <img data-bind-src="print.src" data-bind-alt="print.alt" width="960" height="720" loading="lazy">
+        <figcaption>
+          <span>{{ print.title }}</span>
+          <span>{{ print.no }}</span>
+        </figcaption>
+      </figure>
+    </div>
+  </div>
+  <nav class="print-flow__index" aria-label="Choose a print to center">
+    <a data-each="print of props.prints" href="#flow-{{ print.slug }}" aria-label="Center print {{ print.no }}, {{ print.title }}">
+      {{ print.no }}
+    </a>
+  </nav>
+</div>

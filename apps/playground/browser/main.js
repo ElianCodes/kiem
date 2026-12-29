@@ -9,6 +9,9 @@ const overlay = byId('highlight')
 const frame = byId('frame')
 const result = byId('result')
 const menu = byId('example')
+const settings = byId('settings')
+const motionToggle = byId('motion')
+const defaultHelp = byId('help').textContent
 const languages = { template: 'kiem', data: 'json', css: 'css' }
 const pretty = value => JSON.stringify(value, null, 2)
 const size = text => new TextEncoder().encode(text).length
@@ -82,6 +85,7 @@ function outputText() {
     ...(response.diagnostics.length ? { error: { code: response.diagnostics[0].code, message: response.diagnostics[0].message } } : {}),
   })
   if (output === 'ast' && response.ast) return pretty(response.ast)
+  if (output === 'motion') return response.motion?.css ?? pretty(response.diagnostics)
   return response.html ?? pretty(response.diagnostics)
 }
 
@@ -89,8 +93,12 @@ function paintOutput() {
   const preview = output === 'preview'
   frame.hidden = !preview
   result.parentElement.hidden = preview
-  byId('copy').disabled = !response
-  if (!preview) paint(result, outputText(), output === 'html' && response?.html !== undefined ? 'html' : 'json')
+  const motion = output === 'motion'
+  byId('copy').disabled = !response || (motion && !response.motion?.css)
+  if (preview) return
+  if (motion && response?.motion) {
+    paint(result, response.motion.css || '/* No Motion CSS generated. */', 'css')
+  } else paint(result, outputText(), output === 'html' && response?.html !== undefined ? 'html' : 'json')
 }
 
 function escape(text) {
@@ -136,6 +144,10 @@ function display(value) {
   root.dataset.error = String(!!d)
   byId('status').textContent = d ? [d.code, location].filter(Boolean).join(' · ') :
     'Compiled · ' + size(response.html).toLocaleString('en') + ' B HTML'
+  if (response.motion) {
+    const { bytes, presets } = response.motion
+    byId('status').textContent += ` · ${bytes.toLocaleString('en')} B Motion CSS · ${presets.included}/${presets.available} presets`
+  }
   byId('js').textContent = d ? '' : (response.interactive ? size(__CLIENT__).toLocaleString('en') : '0') + ' B JS'
   fix.hidden = !(d?.origin === 'source' && d.edit)
   if (!fix.hidden) fix.textContent = 'Use ' + d.edit.after
@@ -143,9 +155,10 @@ function display(value) {
   const nonce = Array.from(crypto.getRandomValues(new Uint8Array(16)), x => x.toString(16).padStart(2, '0')).join('')
   const policy = `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'`
   const style = d ? '' : draft.css.replaceAll('<', '\\3c ')
+  const motion = response.motion?.css ? `<style data-generated="motion">${response.motion.css.replaceAll('<', '\\3c ')}</style>` : ''
   const runtime = response.interactive ? `<script nonce="${nonce}">${__CLIENT__}<\/script>` : ''
   frame.srcdoc = `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}">
-    <style>body{margin:0;font:16px/1.5 system-ui;color:#143d30}${style}</style>${runtime}${d ? errorView(d) : response.html}`
+    <style>body{margin:0;font:16px/1.5 system-ui;color:#143d30}${style}</style>${motion}${runtime}${d ? errorView(d) : response.html}`
   paintOutput()
 }
 
@@ -179,15 +192,40 @@ function compile() {
     clearTimeout(watchdog)
     display(data)
   }
-  active.postMessage({ template: draft.template, data: draft.data, revision: id })
+  active.postMessage({ template: draft.template, data: draft.data, motion: draft.motion, revision: id })
+}
+
+function refreshOutput(view) {
+  response = undefined
+  fix.hidden = true
+  motionToggle.checked = draft.motion
+  byId('tab-motion').hidden = !draft.motion
+  byId('help').textContent = draft.motion ? 'Experimental Motion · Inspect the generated styles in Motion CSS.' : defaultHelp
+  select('output', view)
+  compile()
 }
 
 function load(value) {
-  initial = { template: value.template, data: value.data, css: value.css }
+  initial = { template: value.template, data: value.data, css: value.css, motion: value.motion === true }
   draft = { ...initial }
+  settings.open = false
   select('input', 'template')
-  select('output', 'preview')
-  compile()
+  refreshOutput('preview')
+}
+
+motionToggle.onchange = () => {
+  draft.motion = motionToggle.checked
+  refreshOutput(output === 'motion' && !draft.motion ? 'preview' : output)
+}
+settings.onkeydown = event => {
+  if (event.key !== 'Escape' || !settings.open) return
+  settings.open = false
+  settings.querySelector('summary').focus()
+}
+for (const type of ['click', 'focusin']) {
+  document.addEventListener(type, event => {
+    if (settings.open && !settings.contains(event.target)) settings.open = false
+  })
 }
 
 if (location.protocol === 'file:') byId('share').lastChild.textContent = ' Copy fragment'
@@ -204,8 +242,10 @@ function openHash() {
   } catch {
     message('This share link is invalid. The first example is open instead.')
   }
-  menu.value = '0'
-  load(examples[0])
+  const id = location.hash ? location.hash.slice(1) : root.dataset.initialExample
+  const index = id ? Math.max(0, examples.findIndex(example => example.id === id)) : 0
+  menu.value = String(index)
+  load(examples[index])
 }
 
 async function copy(text, success = 'Copied to clipboard') {
@@ -235,13 +275,15 @@ menu.onchange = () => {
 }
 for (const group of ['input', 'output']) {
   const tabs = [...root.querySelectorAll('[data-' + group + ']')]
-  for (const [index, tab] of tabs.entries()) {
+  for (const tab of tabs) {
     tab.onclick = () => select(group, tab.dataset[group])
     tab.onkeydown = event => {
-      const direction = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: tabs.length - 1 }[event.key]
+      const visible = tabs.filter(button => !button.hidden)
+      const index = visible.indexOf(tab)
+      const direction = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: visible.length - 1 }[event.key]
       if (direction === undefined) return
       event.preventDefault()
-      const next = tabs[(direction + tabs.length) % tabs.length]
+      const next = visible[(direction + visible.length) % visible.length]
       next.click()
       next.focus()
     }
@@ -260,6 +302,7 @@ root.querySelector('a[href="#play-input"]').onclick = event => {
   input.focus()
 }
 window.addEventListener('hashchange', () => {
-  if (!location.hash || location.hash.startsWith('#code=')) openHash()
+  const sample = examples.some(example => example.id && location.hash === '#' + example.id)
+  if (!location.hash || sample || location.hash.startsWith('#code=')) openHash()
 })
 openHash()

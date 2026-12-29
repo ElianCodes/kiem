@@ -67,6 +67,19 @@
               <div role="tablist" aria-label="Source files">
                 <button data-each="tab of inputs" type="button" role="tab" id="play-tab-{{ tab.id }}" data-input="{{ tab.id }}" aria-controls="play-source" data-bind-aria-selected="tab.selected" data-bind-tabindex="tab.tabIndex">{{ tab.label }}</button>
               </div>
+              <details id="play-settings">
+                <summary title="Settings">
+                  <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h3m5 0h10M3 17h10m5 0h3"></path><circle cx="8.5" cy="7" r="2.5"></circle><circle cx="15.5" cy="17" r="2.5"></circle></svg>
+                  <span>Settings</span>
+                </summary>
+                <div>
+                  <label for="play-motion">
+                    <input type="checkbox" id="play-motion" aria-describedby="play-motion-help" autocomplete="off">
+                    Motion
+                  </label>
+                  <p id="play-motion-help">Generate experimental CSS for <code>data-scroll</code> and related attributes. Shared links include this setting.</p>
+                </div>
+              </details>
             </div>
             <div id="play-source" role="tabpanel" aria-labelledby="play-tab-template">
               <pre aria-hidden="true" tabindex="-1"><span id="play-lines"></span><code id="play-highlight"></code></pre>
@@ -77,7 +90,7 @@
           <section class="play-viewer" aria-label="Compiler output">
             <div class="play-toolbar">
               <div role="tablist" aria-label="Output views">
-                <button data-each="tab of outputs" type="button" role="tab" id="play-tab-{{ tab.id }}" data-output="{{ tab.id }}" aria-controls="play-output" data-bind-aria-selected="tab.selected" data-bind-tabindex="tab.tabIndex">{{ tab.label }}</button>
+                <button data-each="tab of outputs" type="button" role="tab" id="play-tab-{{ tab.id }}" data-output="{{ tab.id }}" aria-controls="play-output" data-bind-hidden="tab.hidden" data-bind-aria-selected="tab.selected" data-bind-tabindex="tab.tabIndex">{{ tab.label }}</button>
               </div>
               <button type="button" id="play-copy" aria-label="Copy output" title="Copy output">
                 <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"></rect><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v10a1 1 0 0 0 1 1h1"></path></svg>

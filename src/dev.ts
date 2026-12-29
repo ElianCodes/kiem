@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { createServer, type ViteDevServer } from './vite.js'
-import { readConfig, readSite } from './scaffold.js'
+import { readConfig } from './scaffold.js'
 import { discover } from './project.js'
 import { isRead, methodNotAllowed, runEndpoint, supported } from './endpoint.js'
 import { nodeRequest, sendResponse } from './http.js'
@@ -130,7 +130,7 @@ export async function createDevServer(
                 const params = match(route.pattern, notFound ? '/404' : path)
                 if (!params) continue
                 if (!('template' in route) || !isRead(method)) {
-                  const response = await runEndpoint(route, route.mod, params, nodeRequest(req, origin), readSite(root))
+                  const response = await runEndpoint(route, route.mod, params, nodeRequest(req, origin))
                   return await sendResponse(response, res, method === 'HEAD')
                 }
                 const request = route.mode === 'request' ? nodeRequest(req, origin) : undefined

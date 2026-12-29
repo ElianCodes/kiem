@@ -229,8 +229,8 @@ export async function discover(root: string, loadModule: (file: string) => Promi
         ...where, hint: 'Export a function such as export function load() { return {} }.',
       })
     if ((mode === 'request' || methods) && !config.node && !config.cloudflare)
-      throw issue('MISSING_ADAPTER', 'config', 'Request rendering requires "kiem add node" or "kiem add cloudflare".', {
-        ...where, hint: 'Enable an adapter for your host or use static rendering.',
+      throw issue('MISSING_ADAPTER', 'config', (methods ? 'A POST action' : 'Request rendering') + ' requires "kiem add node" or "kiem add cloudflare".', {
+        ...where, hint: methods ? 'Enable an adapter to serve POST even when GET is static.' : 'Enable an adapter for your host or use static rendering.',
       })
     let paths = [pattern]
     if (mode === 'static' && pattern.includes('[')) {

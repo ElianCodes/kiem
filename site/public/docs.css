@@ -54,6 +54,10 @@
 .doc-nav [aria-current] { color: var(--ink); font-weight: 600; background: linear-gradient(transparent 62%, #b8ef80a8 62% 86%, transparent 86%); width: fit-content }
 .doc-toc { padding-left: 1.2rem; border-left: 1px solid var(--line) }
 .doc-body { min-width: 0 }
+.doc-body table { width: 100%; margin-top: 1.4rem; border-collapse: collapse; table-layout: fixed; font-size: .94rem; line-height: 1.5 }
+.doc-body :is(th,td) { text-align: left; vertical-align: top; overflow-wrap: anywhere; padding: .65rem .6rem .65rem 0; border-bottom: 1px solid var(--line) }
+.doc-body th { color: #325f46 }
+.doc-body td code { white-space: normal }
 .doc-body section { border-top: 1px solid var(--line); margin-top: 2rem; padding-top: 2rem; scroll-margin-top: 1.4rem }
 .doc-body h2 a { text-decoration: none }
 .doc-body section p { margin-top: 1rem; color: #365747; overflow-wrap: anywhere }

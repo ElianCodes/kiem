@@ -5,8 +5,16 @@ import type { Report } from './build.js'
 export interface LocalLink {
   target: string
   line: number
-  kind: 'page' | 'file' | 'request' | 'broken'
+  kind: 'page' | 'file' | 'request' | 'host' | 'broken'
+  method?: 'POST'
   problem?: string
+}
+
+interface Reference { value: string; line: number; method?: 'POST' }
+
+export function describeLink(link: LocalLink) {
+  const target = link.method ? link.method + ' ' + link.target : link.target
+  return target + ' · ' + (link.kind === 'host' ? 'host-managed (unverified)' : link.problem ?? link.kind)
 }
 
 // A srcset URL runs to ASCII whitespace. Interior commas belong to the
@@ -33,17 +41,20 @@ function* candidates(input: string) {
 
 // Parse generated documents only when requested. A link may point to a later
 // route, so collect every anchor before resolving any destination.
-export function traceLinks(routes: Report[], assets: Map<string, Buffer>, site = 'https://kiem.invalid') {
+export function traceLinks(routes: Report[], assets: Map<string, Buffer>, site = 'https://kiem.invalid', hostActions?: string[]) {
   const anchors = new Map<string, Set<string>>()
   const dynamic = routes.filter((r) => r.mode === 'request')
-  const sources: { route: Report; base: URL; refs: { value: string; line: number }[] }[] = []
+  const pages = new Map<string, Report>()
+  const delegated = new Set(hostActions)
+  const sources: { route: Report; base: URL; refs: Reference[] }[] = []
   for (const route of routes) {
     if (route.mode !== 'static') continue
+    pages.set(route.path, route)
     const path = route.path === '/' ? '/' : route.path + '/'
     const file = route.errorStatus ? route.path + '.html' : path + 'index.html'
     const doc = parse(assets.get(file)!.toString(), { sourceCodeLocationInfo: true })
     const ids = new Set<string>()
-    const refs: { value: string; line: number }[] = []
+    const refs: Reference[] = []
     const page = new URL(route.errorStatus ? file : path, site)
     let base: URL | null = null
     function visit(parent: DOM.ParentNode) {
@@ -57,8 +68,12 @@ export function traceLinks(routes: Report[], assets: Map<string, Buffer>, site =
         const resource = tag === 'link' && /\b(stylesheet|icon|preload|modulepreload|manifest)\b/i.test(attr('rel') ?? '')
         const value = tag === 'a' || tag === 'area' || resource ? attr('href')
           : tag === 'form' ? attr('action') : attr('src')
-        if (value !== undefined) refs.push({ value, line: el.sourceCodeLocation?.startLine ?? 1 })
         const line = (name: string) => el.sourceCodeLocation?.attrs?.[name]?.startLine ?? el.sourceCodeLocation?.startLine ?? 1
+        if (value !== undefined) {
+          if (tag === 'form' && attr('method')?.toLowerCase() === 'post')
+            refs.push({ value, line: line('action'), method: 'POST' })
+          else refs.push({ value, line: el.sourceCodeLocation?.startLine ?? 1 })
+        }
         if (tag === 'img' || (tag === 'source' && 'tagName' in parent && parent.tagName === 'picture')) {
           for (const candidate of candidates(attr('srcset') ?? ''))
             refs.push({ value: candidate, line: line('srcset') })
@@ -75,20 +90,30 @@ export function traceLinks(routes: Report[], assets: Map<string, Buffer>, site =
   for (const { route, base, refs } of sources) {
     const seen = new Set<string>()
     const links: LocalLink[] = []
-    for (const { value, line } of refs) {
+    for (const { value, line, method } of refs) {
       const url = URL.parse(value, base)
       // No network access. Never put credentials or query values into reports.
       if (url && (url.origin !== site || !['https:', 'http:'].includes(url.protocol))) continue
-      const target = url ? url.pathname + url.hash : '(invalid URL)'
-      if (seen.has(target)) continue
-      seen.add(target)
+      const target = url ? url.pathname + (method ? '' : url.hash) : '(invalid URL)'
+      const key = method ? method + ' ' + target : target
+      if (seen.has(key)) continue
+      seen.add(key)
       let path, hash
       try {
         if (!url) throw new Error()
         path = decodeURIComponent(url.pathname)
-        hash = decodeURIComponent(url.hash.slice(1))
+        hash = method ? '' : decodeURIComponent(url.hash.slice(1))
       } catch {
-        links.push({ line, target, kind: 'broken', problem: 'invalid URL' })
+        links.push({ line, target, method, kind: 'broken', problem: 'invalid URL' })
+        continue
+      }
+      if (method) {
+        // A prerendered page shadows dynamic patterns. Its GET asset alone
+        // cannot handle a write. Prefer a real Kiem handler over a declaration.
+        const receiver = pages.get(path.replace(/\/$/, '') || '/') ?? dynamic.find(r => match(r.path, path))
+        if (receiver?.methods?.includes(method)) links.push({ line, target, method, kind: 'request' })
+        else if (delegated.has(url.pathname)) links.push({ line, target, method, kind: 'host' })
+        else links.push({ line, target, method, kind: 'broken', problem: 'missing POST handler' })
         continue
       }
       const file = assets.has(path) ? path : path.replace(/\/$/, '') + '/index.html'

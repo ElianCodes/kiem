@@ -95,6 +95,28 @@ test('a Form component does not mask native forms beside it or in its slot', t =
     <!-- ${form} -->`, drafts), [])
 })
 
+test('only an untyped click button inside a native form gets a warning', t => {
+  const root = workspace(t)
+  const drafts = new Map([['src/components/Form.kiem', '<div><slot /></div>']])
+  const button = '<button data-on-click="n++">+</button>'
+  const source = `<div data-state='{"n":1}'>
+    <Form>${button}</Form>
+    <form>
+      <Form></Form>
+      <fieldset>${button}</fieldset>
+      <button type="button" data-on-click="n++">+</button>
+      <button type="submit" data-on-click="n++">Submit</button>
+      <button type="reset" data-on-click="n++">Reset</button>
+      <button data-bind-type="kind" data-on-click="n++">Dynamic</button>
+      <button>Submit</button>
+      <textarea>${button}</textarea>
+    </form>
+    <!-- <form> -->${button}
+  </div>`
+  const diagnostics = analyzeDocument(root, page, source, drafts)
+  assert.deepEqual(diagnostics.map(d => [d.code, d.line]), [['IMPLICIT_FORM_SUBMIT', 5]])
+})
+
 test('component index ignores symlinks and path traversal even in open buffers', t => {
   const root = workspace(t)
   const outside = workspace(t)

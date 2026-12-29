@@ -157,7 +157,7 @@ Validate the project without replacing dist/. Kiem runs static loaders across
 the site. Supply a route to limit the rules below to one path.
 
   --static   Reject request rendering, API endpoints and form actions
-  --links    Check local links, anchors and assets in generated HTML
+  --links    Check local links, anchors, assets and form actions in generated HTML
   --seo      Warn about titles, descriptions, canonicals, Open Graph and JSON-LD
   --deny-warnings  Exit with 1 on SEO warnings (requires --seo)
   --max-js   Limit direct, uncompressed JavaScript bytes per route
@@ -176,15 +176,16 @@ SEO checks skip request routes, error pages and pages marked noindex.
 Even for one route, Kiem compares titles and canonicals across the site.
 Site-wide link checks skip request bodies. A request route selected with
 --links fails because it has no static HTML. External URLs are never fetched.
+Exact POST paths in hostActions are reported separately. Verify those rewrites on your host.
 Checks exit with 1 on failure. Use kiem why / --js to trace a budget failure.`,
 
   doctor: `kiem doctor [--root <dir>] [--json]
 
-Check the runtime, build tools, configuration and source file names without
+Check the runtime, build tools, configuration and page exports without
 running page loaders. See which adapters and integrations are enabled.
 
   --root   Choose a project directory
-  --json   Return versions, configuration, pages and API endpoints
+  --json   Return versions, configuration, routes and server requirements
 
   kiem doctor
   kiem doctor --root ./my-site --json

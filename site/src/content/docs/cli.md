@@ -101,7 +101,7 @@ kiem fmt --check --json
 
 ## [Review template warnings](#lint)
 
-`kiem lint` catches template errors and warns about missing image alternatives, duplicate IDs, redundant roles and [`data-on-submit` on a form](/docs/forms/#form). Use `--fix` to remove redundant roles. Kiem leaves component spelling suggestions for you to review in the editor.
+`kiem lint` catches template errors and warns about missing image alternatives, duplicate IDs and redundant roles. Inside a form, look for [unsupported submit handlers](/docs/forms/#form) and [click buttons that can submit the form](/docs/state/#actions). Use `--fix` to remove redundant roles. Review button types and component spelling suggestions in the editor.
 
 ```shell Terminal
 kiem lint
@@ -189,7 +189,13 @@ kiem inspect / --links --json
 
 Kiem checks the fallback `img[src]`, width and density candidates in `img[srcset]` and `picture > source[srcset]`, and `meta[property="og:image"]` content. Relative URLs resolve from the rendered page or its base URL. A passing check confirms local references, not image dimensions, descriptor syntax or browser selection.
 
-> External URLs are never fetched. Links to request routes are matched by path. The whole-project check skips request bodies and cannot validate anchors in them.
+For a form with an explicit `action` and `method="post"`, the checker looks for a Kiem POST handler first. A static page or GET-only endpoint alone fails with `BROKEN_LINK`. An absolute URL on another origin stays outside the check. If your [host forwards the POST](/docs/deployment/#host-actions), declare its exact path in `hostActions` in `kiem.config.json`.
+
+Use literal paths such as `"/api/contact/"`. The resolved pathname must match, including case and the final slash. Use letters A–Z or a–z, digits, dots, underscores, hyphens and tildes within each segment. Omit patterns, encoded characters, query strings and fragments. The declaration applies only to POST. A link, image or GET form pointing to that path still needs its own destination.
+
+In `check --links --json`, look under `routes[].links` for `kind: "host"`, `method: "POST"`, `target` and the generated HTML `line`. Kiem handlers have `kind: "request"`. The checker reads rendered form actions, so a call to `fetch()` alone creates no entry.
+
+> External URLs are never fetched. The whole-project check skips request bodies and cannot validate anchors in them.
 
 ## [Check SEO and sharing metadata](#seo)
 
@@ -245,7 +251,9 @@ kiem check / --max-js 0 --json
 
 Run `npm run --silent kiem -- version --json` to identify the installed framework. The `version`, `--version` and `-v` forms all return `command` set to `"version"` and the same package version. These commands work without a project. A source checkout may include changes since the last release, so include its Git commit when reporting an issue.
 
-`kiem doctor` reads configuration and file names without importing your loaders or API handlers. It checks the `site` origin, `cloudflareDomain` when Cloudflare is enabled, Markdown support for `.md` pages and the server adapter for API endpoints. A project with only API endpoints can pass with either adapter enabled.
+`kiem doctor` checks the site origin, Cloudflare domain, Markdown setup and adapters. It reads page exports and API filenames without importing handlers. A named POST action or a literal request render mode requires an adapter, even if the page ships zero JavaScript.
+
+In JSON, `serverRequirements` gives each route, source file, reason and follow-up command. An `unknown` reason means a computed mode or indirect export needs a closer look. Use `kiem why /signup --server` on a trusted project to resolve it. Run [`kiem check --static`](/docs/deployment/#requirements) before publishing only the client folder.
 
 The JSON report lists `pages` and `endpoints` relative to `src/pages/`. Check `runtime.name` and `runtime.version` before comparing builds. For scripts, suppress npm’s banner with `--silent`. Use `kiem check` when you are ready to run project code.
 

@@ -6,6 +6,7 @@ import { extname, isAbsolute, join, relative } from 'node:path'
 import { Readable } from 'node:stream'
 import { isRead, methodNotAllowed, supported } from './endpoint.js'
 import { pipeline } from 'node:stream/promises'
+import { logServerError } from './server-error.js'
 
 export type Handler = ((req: Request) => Promise<Response | undefined>) & { acceptsWrites?: boolean }
 
@@ -101,7 +102,8 @@ export function createApp(directory: string, handler: Handler): (req: Request) =
       if (request.method !== 'HEAD') return response
       await response.body?.cancel()
       return new Response(null, response)
-    } catch {
+    } catch (error) {
+      logServerError(error, request.method)
       return new Response(request.method === 'HEAD' ? null : 'Internal Server Error', { status: 500 })
     }
   }
@@ -131,13 +133,13 @@ export async function sendResponse(response: Response, res: ServerResponse, head
   else res.end()
 }
 
-// Build the origin from the socket. Allow only the literal localhost alias
-// on the same loopback listener so a native form can post back to its own URL.
-export function nodeRequest(req: IncomingMessage, origin: string): Request {
-  const url = new URL(origin)
+// Pin the public origin when configured. Only a direct loopback listener
+// accepts the literal localhost alias on its own port.
+export function nodeRequest(req: IncomingMessage, origin: string, publicOrigin?: string): Request {
+  const url = new URL(publicOrigin ?? origin)
   const { localAddress, localPort } = req.socket
   const host = req.headers.host?.toLowerCase()
-  if ((localAddress === '127.0.0.1' || localAddress === '::1') &&
+  if (!publicOrigin && (localAddress === '127.0.0.1' || localAddress === '::1') &&
       url.protocol === 'http:' && localPort === Number(url.port || 80) &&
       (host === 'localhost:' + localPort || (localPort === 80 && host === 'localhost'))) {
     url.hostname = 'localhost'
@@ -155,7 +157,13 @@ export function nodeRequest(req: IncomingMessage, origin: string): Request {
   return new Request(url.origin + (req.url ?? '/'), init)
 }
 
-export function createNodeServer(directory: string, handler: Handler): Server {
+export function createNodeServer(directory: string, handler: Handler, publicOrigin?: string): Server {
+  if (publicOrigin !== undefined) {
+    // Reject paths (even ones normalized away by URL), credentials and empty settings at startup.
+    const url = /^https?:\/\/[^\s\\/?#@]+\/?$/i.test(publicOrigin) && URL.parse(publicOrigin)
+    if (!url) throw new Error('KIEM_ORIGIN must be an HTTP(S) origin, for example https://example.com')
+    publicOrigin = url.origin
+  }
   const app = createApp(directory, handler)
   return createServer(async (req, res) => {
     try {
@@ -164,16 +172,17 @@ export function createNodeServer(directory: string, handler: Handler): Server {
         return
       }
       const target = req.url ?? '/'
-      // Use the listening socket as the authority, never a network-path reference.
+      // Keep the request target relative to the configured origin or socket.
       const ip = req.socket.localAddress ?? '127.0.0.1'
       const authority = (ip.includes(':') ? '[' + ip + ']' : ip) + ':' + req.socket.localPort
       if (safePath(target.split('?', 1)[0]) === undefined) {
         res.writeHead(400).end('Bad Request')
         return
       }
-      const response = await app(nodeRequest(req, 'http://' + authority))
+      const response = await app(nodeRequest(req, 'http://' + authority, publicOrigin))
       await sendResponse(response, res)
-    } catch {
+    } catch (error) {
+      logServerError(error, req.method ?? 'GET')
       if (res.headersSent) res.destroy()
       else res.writeHead(500).end('Internal Server Error')
     }
@@ -185,8 +194,9 @@ export async function serve(
   handler: Handler,
   port: number,
   host = '127.0.0.1',
+  publicOrigin?: string,
 ): Promise<Server> {
-  const server = createNodeServer(directory, handler)
+  const server = createNodeServer(directory, handler, publicOrigin)
   return new Promise((resolve, reject) => {
     server.once('error', reject)
     server.listen(port, host, () => {

@@ -27,6 +27,10 @@ const tasks: Record<string, string> = {
   'forms#form': 'data-on-submit unsupported_event_directive native form submission keyboard',
   'forms#action': 'handle form submission action redirect submit',
   'forms#api': 'return json response api endpoint',
+  'forms#mock': 'local contact mock offline retry',
+  'deployment#requirements': 'deployment server requirements request_route',
+  'rendering#bindings': 'executioncontext waituntil',
+  'deployment#resources': 'cloudflarebindings kv d1 r2',
   'forms#json': 'send submit post json request body existing endpoint contact fetch',
   'cli#help': 'kiem help --help -h',
   'cli#create': '--template --add --yes -y --dry-run --install --git',
@@ -43,6 +47,7 @@ const tasks: Record<string, string> = {
   'diagnostics#scope': 'unknown_property',
   'diagnostics#json': '--json diagnostics',
   'deployment#site': 'sitemap site map robots exclude omit remove hide page url',
+  'deployment#host-actions': 'hostactions rewrite host-managed',
   'routing#collection': 'content collection collections markdown tag archive archives blog posts frontmatter static local notes draft social cards generate og:image',
   'routing#rss': 'rss feed blog.xml syndication guid pubdate',
   'styling#images': 'image images optimization srcset sizes responsive picture variants lazy loading webp',
@@ -77,7 +82,7 @@ const filler = new Set(('the and with are for from use run src this your can its
 // Freeze the term budget alongside tasks and scope in release vocabularies.
 // The original snapshots used 30 terms before this was configurable.
 export function searchIndex(tutorial: ReturnType<typeof guide>['tutorial'], topics: ReturnType<typeof reference>['topics'],
-  vocabulary: { tasks: typeof tasks; scope: typeof scope; termLimit?: number } = { tasks, scope, termLimit: 25 }) {
+  vocabulary: { tasks: typeof tasks; scope: typeof scope; termLimit?: number } = { tasks, scope, termLimit: 21 }) {
   const pages = [...topics, {
     slug: 'guide', title: 'Meetup guide', href: '/guide/', description: '',
     sections: [...tutorial.steps, ...tutorial.further],

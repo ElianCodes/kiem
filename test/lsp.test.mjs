@@ -274,6 +274,17 @@ export function load() {
     assert.equal(await follow(preset, 'hover'), null)
     assert.ok((await follow(2, 'completion')).some(item => item.label === 'figure'))
   }
+  const form = `<form data-state='{"n":1}'><button data-on-click="n++">+</button></form>`
+  change(15, form)
+  const [implicit] = await diagnostics()
+  assert.equal(implicit.code, 'IMPLICIT_FORM_SUBMIT')
+  assert.equal(implicit.severity, 2)
+  const [buttonFix] = await call('textDocument/codeAction', {
+    textDocument, range: implicit.range, context: { diagnostics: [implicit] },
+  })
+  assert.deepEqual(buttonFix.edit.changes[uri], [{ range: implicit.range, newText: 'type="button" data-on-click' }])
+  change(16, form.replace('data-on-click', 'type="submit" data-on-click'))
+  assert.deepEqual(await diagnostics(), [])
   notify('textDocument/didClose', { textDocument })
   assert.deepEqual(await diagnostics(), [])
   assert.equal(existsSync(sentinel), false)

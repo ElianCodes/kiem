@@ -1,6 +1,10 @@
 // Shared by the directory and future retrieval checks. IDs are independent
 // of the site's URL format. A null result means no documented match.
 export const queries = [
+  ['UNSAFE_URL', 'rendering#records'],
+  ['KIEM_ORIGIN', 'deployment#proxy'],
+  ['KIEM_SHUTDOWN_TIMEOUT_MS', 'deployment#shutdown'],
+  ['HANDLER_FAILED', 'error-pages#logs'],
   ['image optimization', 'styling#images', /optional project script/],
   ['srcset', 'styling#images'],
   ['responsive images', 'styling#images'],
@@ -38,6 +42,12 @@ export const queries = [
   ['data-show', 'state#visibility'],
   ['data-on-submit', 'forms#form'],
   ['UNSUPPORTED_EVENT_DIRECTIVE', 'forms#form'],
+  ['IMPLICIT_FORM_SUBMIT', 'state#actions'],
+  ['waitUntil', 'rendering#bindings'],
+  ['cloudflareBindings', 'deployment#resources'],
+  ['REQUEST_ROUTE', 'deployment#requirements'],
+  ['contact mock', 'forms#mock'],
+  ['hostActions', 'deployment#host-actions'],
   ['INVALID_SHOW', 'troubleshooting#property'],
   ['UNKNOWN_PROPERTY', 'diagnostics#scope'],
   ['conditional visibility', 'state#visibility'],

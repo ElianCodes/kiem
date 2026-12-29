@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { JSDOM } from 'jsdom'
+import { mount } from '../lib/client.js'
 
 const bin = fileURLToPath(new URL('../bin/kiem.mjs', import.meta.url))
 function project(t) {
@@ -79,6 +81,53 @@ test('lint warns about data-on-submit without rewriting the form or adding a han
   assert.equal(read(), form)
   assert.equal(cli(0, 'build').routes[0].jsBytes, 0)
   assert.ok(readFileSync(join(root, 'dist/client/index.html'), 'utf8').includes(form))
+})
+
+test('form click warning offers an explicit edit that preserves the action and prevents submission', t => {
+  const { cli, write, read } = project(t)
+  const source = `<form data-state='{"n":1}'>\r\n🌱 <button data-on-click="n++">+</button><output data-value="n">1</output></form>`
+  write(source)
+  const { diagnostics, changed } = cli(0, 'lint', '--fix')
+  assert.deepEqual(changed, [])
+  assert.equal(read(), source)
+  assert.equal(diagnostics.length, 1)
+  const [d] = diagnostics
+  assert.deepEqual([d.code, d.severity, d.origin, d.line], ['IMPLICIT_FORM_SUBMIT', 'warning', 'source', 2])
+  assert.deepEqual(d.edit, { before: 'data-on-click', after: 'type="button" data-on-click' })
+  assert.equal(source.split('\r\n')[1].slice(d.column - 1, d.endColumn - 1), d.edit.before)
+  assert.equal(cli(1, 'lint', '--deny-warnings').error.code, 'LINT_WARNINGS')
+  const fixed = source.replace(d.edit.before, d.edit.after)
+  for (const [markup, expected] of [[source, 1], [fixed, 0]]) {
+    const { document } = new JSDOM(markup).window
+    let submits = 0
+    document.addEventListener('submit', event => { event.preventDefault(); submits++ })
+    mount(document)
+    document.querySelector('button').click()
+    assert.equal(document.querySelector('output').textContent, '2')
+    assert.equal(submits, expected)
+  }
+  write(fixed)
+  assert.deepEqual(cli(0, 'lint').diagnostics, [])
+})
+
+test('check sees a button composed into a static form and reports its generated location only', t => {
+  const { root, cli, file, write } = project(t)
+  mkdirSync(join(root, 'src/components'))
+  const component = 'src/components/Increment.kiem'
+  const button = '<button data-on-click="n++">+</button>'
+  write(button, component)
+  write(`<form data-state='{"n":1}'>\n  <Increment />\n</form>`)
+  write(`<div data-state='{"n":1}'><Increment /></div>`, 'src/pages/other.kiem')
+  assert.deepEqual(cli(0, 'lint').diagnostics, [])
+  const { diagnostics } = cli(0, 'check')
+  assert.equal(diagnostics.length, 1)
+  const [d] = diagnostics
+  assert.deepEqual([d.code, d.origin, d.route, d.file, d.line], ['IMPLICIT_FORM_SUBMIT', 'generated', '/', file, 2])
+  assert.equal(d.edit, undefined)
+  assert.match(d.hint, /type="button"/)
+  assert.deepEqual(cli(0, 'check', '/other').diagnostics, [])
+  write(button.replace('<button', '<button type="submit"'), component)
+  assert.deepEqual(cli(0, 'check').diagnostics, [])
 })
 
 test('source tools reject traversal and symlinks', t => {

@@ -1,5 +1,5 @@
 import { motionCatalog } from './docs/motion.mjs'
-import { formFiles } from './docs/snippets.mjs'
+import { formSnippets } from './docs/snippets.mjs'
 // The starter owns the tutorial. Share only the listed files, never a
 // developer's extra pages, assets or local configuration. Kiem builds the site.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -37,11 +37,8 @@ for (const file of files) {
 
 // Keep the docs identical to the form code exercised on Node and Workers.
 // Copy it as text so the docs build never imports a server handler.
-const signup = {}
-for (const file of formFiles) {
-  const from = new URL('../examples/forms/src/' + file, import.meta.url)
-  signup[file] = readFileSync(from, 'utf8').trimEnd()
-}
+const read = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8')
+const signup = formSnippets(read, read('site/src/content/docs/forms.md'))
 sync('src/shared/signup.ts', 'export const signup = ' + JSON.stringify(signup, null, 2) + '\n')
 
 // The prints already ship with the scroll studies. Keep the public site's

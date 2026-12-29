@@ -1,7 +1,8 @@
 import { describeMotion } from './motion.js'
+import { quote, serverOutput } from './server-requirements.js'
 import { describeClient } from './describe-client.js'
 import type { Report } from './build.js'
-import type { LocalLink } from './links.js'
+import { describeLink, type LocalLink } from './links.js'
 
 type Options = { motion?: boolean; js?: boolean; css?: boolean; server?: boolean; links?: boolean; root?: string }
 type Resource = Report['scripts'][number]
@@ -51,7 +52,6 @@ function traceCommand(routes: Report[], { js, css, server, links, root }: Option
     || (server && (r.mode === 'request' || action(r))))
   const target = problem ?? example ?? routes.find(r => r.path === '/') ?? routes[0]
   const flags = [js && '--js', css && '--css', server && '--server', links && '--links'].filter(Boolean)
-  const quote = (arg: string) => /^[\w./-]+$/.test(arg) ? arg : "'" + arg.replaceAll("'", "'\\''") + "'"
   if (root) flags.push('--root', quote(root))
   return ['kiem why', quote(target.path), ...flags].join(' ')
 }
@@ -104,7 +104,7 @@ export function formatWhy(routes: Report[], options: Options, width = process.st
   }
 
   function linkRow(link: LocalLink) {
-    row('Line ' + link.line, link.target + ' · ' + (link.problem ?? link.kind), false, !!link.problem)
+    row('Line ' + link.line, describeLink(link), false, !!link.problem)
   }
 
   if (routes.length > 1) {
@@ -133,11 +133,11 @@ export function formatWhy(routes: Report[], options: Options, width = process.st
         const parts = cells.slice(1).map((cell, j) => !j || !cell ? cell : headers[j + 1] + ' ' + cell).filter(Boolean)
         lines.push('  ' + wrap(parts.join(' · '), width - 2, 2))
       }
-      if (links) broken(routes[i]).forEach(linkRow)
+      if (links) routes[i].links?.filter(link => link.problem || link.kind === 'host').forEach(linkRow)
     })
     if (routes.some(r => r.mode === 'request' && !endpoint(r)) && (js || css || links || all))
       lines.push('', wrap('No request was made. Request pages show possible output only.', width))
-    if (links && routes.some(r => broken(r).length))
+    if (links && routes.some(r => r.links?.some(link => link.problem || link.kind === 'host')))
       lines.push('', wrap('Line numbers refer to generated HTML.', width))
     if (js || all)
       lines.push('', wrap('JS counts direct, uncompressed bytes. Imports and scripts added at runtime are excluded.', width))
@@ -149,7 +149,10 @@ export function formatWhy(routes: Report[], options: Options, width = process.st
   const [r] = routes
   lines.push(path(wrap(clean(r.path) + '  ·  ' + mode(r), width)))
   if (endpoint(r)) {
-    if (server || all) row('Handler', r.file)
+    if (server || all) {
+      row('Handler', r.file)
+      row('Deploy', serverOutput(options.root))
+    }
     if (js || css || links || all) lines.push(wrap('The endpoint controls the response. No page was rendered.', width))
     return lines.join('\n')
   }
@@ -160,6 +163,7 @@ export function formatWhy(routes: Report[], options: Options, width = process.st
     row('Render', request ? 'On each request · render = "request"' : r.loader ? 'At build time' : 'At build time without a loader')
     if (r.errorStatus) row('Fallback', 'HTTP ' + r.errorStatus + ' · ' + r.errorStatus + '.html')
     if (action(r)) row('Action', 'The loader handles POST on the server')
+    if (request || action(r)) row('Deploy', serverOutput(options.root))
   }
   if (request && (js || css || links || all))
     lines.push('', wrap('Possible output only. No request was made.', width))

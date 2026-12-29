@@ -24,6 +24,7 @@ The Explorer and editor tabs use the Kiem sprout for `.kiem` files in light and 
 - Cmd-click a component on macOS, Ctrl-click on Windows or Linux, or use F12. The hover also contains a clickable file link.
 - In `data-each="post of posts"`, follow `post` in `{{ post.title }}` to its local declaration. Follow `posts` to the adjacent page loader. Literal fields can go straight to their key in the first array item. For computed data Kiem falls back to the closest source it can identify. Save loader changes before navigating.
 - In `data-show="!open"` or `data-show="count >= 2"`, hover over the key to see its type and available comparisons. Press **F12** on the key to find its declaration in the nearest literal `data-state` object. After the key, type a space for valid operators. Quick Fix can correct a misspelled key while keeping the comparison intact.
+- Inside a form, a button with `data-on-click` can also submit the form. Use **Quick Fix** to add `type="button"` for a local action. For an intentional submit, write `type="submit"`.
 - Use Format Document to format a template. Set `editor.formatOnSave` for `[kiem]` to format on save.
 - Try a misspelling such as `<Coutner />`. Use Quick Fix to review a suggested correction.
 - Type `kiem-page`, `kiem-each`, `kiem-if`, `kiem-bind`, `kiem-state`, `kiem-tag` or `kiem-slot` to insert a snippet.

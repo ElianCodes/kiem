@@ -5,9 +5,10 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { pathToFileURL } from 'node:url'
 import { JSDOM } from 'jsdom'
-import { buildSite } from '../lib/build.js'
+import { mock } from '../examples/contact/mock.mjs'
+import { analyze, buildSite } from '../lib/build.js'
 import { createApp } from '../lib/http.js'
-import { add, create } from '../lib/scaffold.js'
+import { add, create, make } from '../lib/scaffold.js'
 import { decodeShare } from '../apps/playground/browser/share.js'
 import { motionExamples } from '../scripts/docs/motion-examples.mjs'
 import { motionCatalog } from '../scripts/docs/motion.mjs'
@@ -191,6 +192,7 @@ test('kiem.build uses the local Kiem compiler, route budgets and Cloudflare adap
     assert.equal(section.querySelector('figcaption').textContent, 'src/' + file)
     assert.equal(code.textContent, readFileSync(new URL('../examples/forms/src/' + file, import.meta.url), 'utf8').trimEnd())
   }
+  await checkSignupStarter(t, signup)
   const source = pages.get('/').querySelector('#counter pre code').textContent
   assert.equal(source, pages.get('/guide/').querySelector('#state pre code').textContent)
   assert.equal(pages.get('/guide/').scripts.length, 0)
@@ -334,6 +336,44 @@ function checkSearch(t, html, script, pages) {
   assert.equal(status.textContent, '')
 }
 
+async function checkSignupStarter(t, article) {
+  const parent = mkdtempSync(join(tmpdir(), 'kiem-signup-'))
+  t.after(() => rmSync(parent, { recursive: true, force: true }))
+  create(parent, 'site')
+  const root = join(parent, 'site')
+  add(root, ['node', 'markdown'])
+  make(root, 'page', 'signup')
+  make(root, 'action', 'signup')
+  make(root, 'page', 'thanks')
+  mkdirSync(join(root, 'src/shared'), { recursive: true })
+  make(root, 'api', 'signup')
+  for (const id of ['form', 'validate', 'action', 'thanks', 'api']) {
+    const section = article.getElementById(id)
+    writeFileSync(join(root, section.querySelector('figcaption').textContent), section.querySelector('pre code').textContent)
+  }
+  await buildSite(root)
+  const { handler } = await import(pathToFileURL(join(root, 'dist/server/entry.mjs')).href)
+  const app = createApp(join(root, 'dist/client'), handler)
+  const origin = 'https://example.test'
+  const post = (path, email) => app(new Request(origin + path, {
+    method: 'POST', headers: { origin }, body: new URLSearchParams({ email }),
+  }))
+  const signup = await app(new Request(origin + '/signup/'))
+  assert.match(await signup.text(), /name="email"/)
+  const bad = await post('/signup/', 'sam@example')
+  assert.equal(bad.status, 422)
+  assert.equal(JSDOM.fragment(await bad.text()).querySelector('input').value, 'sam@example')
+  const redirect = await post('/signup/', 'sam@example.org')
+  assert.equal(redirect.status, 303)
+  assert.equal(redirect.headers.get('location'), '/thanks/')
+  const thanks = await app(new Request(origin + redirect.headers.get('location')))
+  assert.equal(thanks.status, 200)
+  assert.match(await thanks.text(), /Address accepted/)
+  const json = await post('/api/signup/', 'sam@example.org')
+  assert.equal(json.status, 200)
+  assert.deepEqual(await json.json(), { ok: true })
+}
+
 // Build the actual snippets readers copy, including the highlighted HTML and TypeScript.
 async function checkErrorExamples(t, article) {
   const parent = mkdtempSync(join(tmpdir(), 'kiem-error-pages-'))
@@ -395,23 +435,52 @@ test('edits to Markdown update article content, metadata, anchors, navigation an
 async function checkJsonContact(t, article) {
   const root = mkdtempSync(join(tmpdir(), 'kiem-contact-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
-  mkdirSync(join(root, 'src/pages'), { recursive: true })
-  const code = article.querySelector('#json pre code').textContent
-  writeFileSync(join(root, 'src/pages/contact.kiem'), code)
+  assert.equal(article.querySelectorAll('.doc-intro tbody tr').length, 3)
+  for (const dir of ['src/pages', 'src/layouts', 'public']) mkdirSync(join(root, dir), { recursive: true })
+  for (const file of ['kiem.config.json', 'src/layouts/Shell.kiem', 'src/pages/contact.kiem', 'public/shared.js', 'public/contact.js']) {
+    const code = article.querySelector('#json pre[aria-label="' + file + '"] code').textContent
+    assert.equal(code, readFileSync(new URL('../examples/contact/' + file, import.meta.url), 'utf8').trimEnd())
+    writeFileSync(join(root, file), code)
+  }
+  cpSync(new URL('../examples/contact/src/pages/index.kiem', import.meta.url), join(root, 'src/pages/index.kiem'))
+  const routes = await analyze(root, { links: true })
+  assert.ok(routes.every(r => r.mode === 'static' && !r.methods && r.links.every(link => !link.problem)))
+  const page = routes.find(r => r.path === '/contact')
+  assert.deepEqual(page.scripts.map(s => s.source), ['/shared.js', '/contact.js'])
+  assert.deepEqual(routes.find(r => r.path === '/').scripts.map(s => s.source), ['/shared.js'])
+  assert.ok(page.links.some(link => link.method === 'POST' && link.kind === 'host' && link.target === '/api/contact/'))
   await buildSite(root)
-  const html = readFileSync(join(root, 'dist/client/contact/index.html'), 'utf8')
-  const { window } = new JSDOM(html, { runScripts: 'outside-only' })
+  const client = join(root, 'dist/client')
+  const preview = createApp(client, async () => undefined)
+  const host = createApp(client, mock)
+  const origin = 'https://contact.example'
+  const endpoint = origin + '/api/contact/'
+  const post = () => new Request(endpoint, { method: 'POST', body: 'test' })
+  assert.equal((await preview(post())).status, 405)
+  assert.equal((await host(post())).status, 415)
+  assert.equal((await host(new Request(endpoint))).status, 404)
+  const url = origin + '/contact/'
+  const html = await (await host(new Request(url))).text()
+  const { window } = new JSDOM(html, { url, runScripts: 'outside-only' })
   t.after(() => window.close())
   const doc = window.document
   const form = doc.querySelector('form')
   assert.ok(form.hidden && doc.querySelector('a[href^="mailto:"]'))
   const requests = []
-  let respond
+  let respond, offline = false
   window.fetch = (url, init) => {
     requests.push([url, init.method, init.headers['Content-Type'], JSON.parse(init.body)])
-    return new Promise(resolve => { respond = resolve })
+    return new Promise((resolve, reject) => {
+      respond = async () => {
+        if (offline) return reject(new Error('Offline'))
+        const result = await host(new Request(url, init))
+        resolve(result)
+        return result.status
+      }
+    })
   }
-  window.eval(doc.querySelector('script[type="module"]').textContent)
+  window.eval(readFileSync(join(client, 'contact.js'), 'utf8'))
+  assert.ok(!form.checkValidity())
   assert.equal(form.hidden, false)
   const fields = [...form.querySelectorAll('input, textarea')]
   assert.ok(fields.every(field => field.labels.length))
@@ -426,7 +495,7 @@ async function checkJsonContact(t, article) {
   assert.equal(doc.activeElement, button)
   send()
   assert.equal(requests.length, 1)
-  respond({ ok: false, status: 422 })
+  assert.equal(await respond(), 422)
   await new Promise(resolve => setTimeout(resolve, 0))
   assert.equal(button.getAttribute('aria-disabled'), 'false')
   assert.ok(fields.every(field => !field.readOnly))
@@ -434,15 +503,33 @@ async function checkJsonContact(t, article) {
   assert.deepEqual(fields.map(field => field.value), values)
   assert.match(form.querySelector('[role=status]').textContent, /Could not confirm/)
   send()
+  offline = true
+  await respond()
+  await new Promise(resolve => setTimeout(resolve, 0))
+  assert.deepEqual(fields.map(field => field.value), values)
+  assert.ok(fields.every(field => !field.readOnly))
+  assert.equal(doc.activeElement, button)
+  assert.match(form.querySelector('[role=status]').textContent, /Could not confirm/)
+  offline = false
+  fields[2].value = 'reader@example.test'
+  assert.ok(form.checkValidity())
+  send()
   const alternative = doc.querySelector('a[href^="mailto:"]')
   alternative.focus()
-  respond({ ok: true, status: 204 })
+  assert.equal(await respond(), 204)
   await new Promise(resolve => setTimeout(resolve, 0))
-  const request = ['/api/contact/', 'POST', 'application/json', {
+  const request = [endpoint, 'POST', 'application/json', {
     firstName: 'Sam', lastName: 'Test', email: 'sam@example.org', phone: '', subject: 'A & B', message: 'Café',
   }]
   assert.equal(doc.activeElement, alternative)
-  assert.deepEqual(requests, [request, request])
+  const retry = [...request.slice(0, 3), { ...request[3], email: 'reader@example.test' }]
+  assert.deepEqual(requests, [request, request, retry])
   assert.ok(fields.every(field => !field.value))
   assert.match(form.querySelector('[role=status]').textContent, /Message sent/)
+  if (process.env.GITHUB_ACTIONS && process.platform === 'linux' && process.versions.node.startsWith('24.')
+    && !globalThis.Bun && !globalThis.Deno) {
+    const { checkContactKeyboard } = await import('./fixtures/signup-chrome.mjs')
+    await checkContactKeyboard(root, client, mock)
+    t.diagnostic('Chrome verified keyboard submission, focus after 422 and successful JSON retry')
+  }
 }

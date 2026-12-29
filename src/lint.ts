@@ -1,10 +1,39 @@
-import { html, Tokenizer, TokenizerMode } from 'parse5'
+import { html, Tokenizer, TokenizerMode, type DefaultTreeAdapterTypes as DOM } from 'parse5'
 import type { Diagnostic, Location } from './diagnostic.js'
+
+const implicitSubmit = {
+  code: 'IMPLICIT_FORM_SUBMIT',
+  message: 'This button can submit the form after running data-on-click.',
+  hint: 'Use type="button" for a local action or type="submit" to submit the form.',
+}
+
+// Only the rendered tree knows when a caller wraps a component in a form.
+// Point to the generated attribute without suggesting an edit to the caller.
+export function checkFormButtons(doc: DOM.Document, file: string, route: string): Diagnostic[] {
+  const warnings: Diagnostic[] = []
+  function visit(parent: DOM.ParentNode, inForm: boolean) {
+    for (const el of parent.childNodes) {
+      if (!('tagName' in el)) continue
+      const native = el.namespaceURI === html.NS.HTML
+      if (inForm && native && el.tagName === 'button' && !el.attrs.some(a => a.name === 'type')) {
+        const click = el.sourceCodeLocation?.attrs?.['data-on-click']
+        if (click) warnings.push({
+          ...implicitSubmit, file, route, line: click.startLine, column: click.startCol,
+          phase: 'check', severity: 'warning', origin: 'generated',
+        })
+      }
+      visit(el, inForm || (native && el.tagName === 'form'))
+    }
+  }
+  visit(doc, false)
+  return warnings
+}
 
 // Inspect source tokens before HTML tree repair. A browser treats <Form />
 // as an unclosed native form and silently drops a following <form> tag.
 export function lintTemplate(text: string, file: string, condition?: (tag: string, prop: string) => Location | undefined): Diagnostic[] {
   const diagnostics: Diagnostic[] = []
+  let inForm = false
   const ids = new Map<string, { line: number; column: number }>()
   const starts = [0]
   for (const match of text.matchAll(/\r\n?|\n/g)) starts.push(match.index + match[0].length)
@@ -21,7 +50,9 @@ export function lintTemplate(text: string, file: string, condition?: (tag: strin
     onWhitespaceCharacter() {},
     onComment() {},
     onDoctype() {},
-    onEndTag() {},
+    onEndTag(token) {
+      if (token.tagName === 'form' && text[token.location!.startOffset + 2] === 'f') inForm = false
+    },
     onEof() {},
     onStartTag(token) {
       const { tagName: tag, attrs, selfClosing } = token
@@ -46,6 +77,7 @@ export function lintTemplate(text: string, file: string, condition?: (tag: strin
         return
       }
       if (!selfClosing) {
+        if (tag === 'form') inForm = true
         if (tag === 'script') tokenizer.state = TokenizerMode.SCRIPT_DATA
         else if (tag === 'title' || tag === 'textarea') tokenizer.state = TokenizerMode.RCDATA
         else if (tag === 'plaintext') tokenizer.state = TokenizerMode.PLAINTEXT
@@ -54,6 +86,13 @@ export function lintTemplate(text: string, file: string, condition?: (tag: strin
       if (attrs.length || tag === 'img') {
         const attr = (name: string) => attrs.find(a => a.name === name)
         const has = (name: string) => attr(name) || attr('data-bind-' + name)
+        const click = loc.attrs?.['data-on-click']
+        if (inForm && tag === 'button' && click && !has('type')) {
+          const before = text.slice(click.startOffset, click.startOffset + 'data-on-click'.length)
+          const { code, message, hint } = implicitSubmit
+          const d = warn(click.startLine, click.startOffset, before.length, code, message, hint)
+          d.edit = { before, after: 'type="button" ' + before }
+        }
         if (tag === 'img' && !has('alt'))
           warn(loc.startLine, loc.startOffset + 1, 3, 'MISSING_ALT', 'This image has no alt text.',
             'Describe the image with alt or data-bind-alt. For a decorative image use alt="".')

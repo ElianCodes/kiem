@@ -385,3 +385,65 @@ test('link checks resolve responsive and social images against the rendered page
   for (const file of missing) writeFileSync(join(pub, file), 'asset')
   cli(0, ...args)
 })
+
+test('doctor reads server exports without evaluating loaders and points to the exact mixed route', t => {
+  const root = join(emptyRoot(t), 'my site')
+  const pages = join(root, 'src/pages')
+  mkdirSync(join(pages, 'blog'), { recursive: true })
+  const local = (status, ...args) => cli(status, ...args, '--root', root)
+  const write = (file, source) => writeFileSync(join(pages, file), source)
+  write('index.kiem', '<p>Static</p>')
+  write('index.page.ts', `throw Error('must never be imported')
+    // export function POST() {}
+    export type { POST } from './types'
+    export declare const POST: string
+    export const render = 'static' as const`)
+  write('orphan.page.js', 'export function POST() {}')
+  assert.deepEqual(local(0, 'doctor').serverRequirements, [])
+  write('signup.kiem', '<form method="post"></form>')
+  write('signup.page.ts', `throw Error('do not execute'); export async function POST() {}`)
+  const missing = local(1, 'doctor').diagnostics[0]
+  assert.equal(missing.code, 'MISSING_ADAPTER')
+  assert.equal(missing.file, 'src/pages/signup.page.ts')
+  assert.equal(missing.route, '/signup')
+  const trace = `kiem why /signup --server --root '${root}'`
+  assert.ok(missing.hint.includes(`kiem add node --root '${root}'`))
+  assert.ok(missing.hint.endsWith(trace + '.'))
+  writeFileSync(join(root, 'kiem.config.json'), '{"cloudflare":true}')
+  write('blog/index.html', '<p>Blog</p>')
+  write('blog/index.page.mjs', "export const render = 'request'")
+  write('index.page.ts', "export { save as POST } from './missing'; export const render = getMode()")
+  const evidence = local(0, 'doctor').serverRequirements
+  assert.deepEqual(evidence.map(x => [x.route, x.reason]), [['/blog', 'request'], ['/', 'POST'], ['/', 'unknown'], ['/signup', 'POST']])
+  assert.equal(evidence.at(-1).command, trace)
+  assert.ok(run('doctor', '--root', root).stdout.includes(trace))
+  write('index.page.ts', "export * from './unknown'")
+  assert.equal(local(0, 'doctor').serverRequirements[1].reason, 'unknown')
+  mkdirSync(join(pages, 'posts'))
+  write('posts/[slug].kiem', '<p>Post</p>')
+  write('posts/[slug].page.ts', 'export const POST = () => new Response()')
+  const dynamic = local(0, 'doctor').serverRequirements.find(item => item.route === '/posts/[slug]')
+  assert.equal(dynamic.command, `kiem why --server --root '${root}'`)
+})
+
+test('static GET with POST shows the server deployment requirement in check and why', t => {
+  const root = emptyRoot(t)
+  const pages = join(root, 'src/pages')
+  mkdirSync(pages, { recursive: true })
+  const local = (status, ...args) => cli(status, ...args, '--root', root)
+  writeFileSync(join(pages, 'signup.kiem'), '<form method="post" action="/signup/"></form>')
+  writeFileSync(join(pages, 'signup.page.js'), 'export const POST = () => new Response("OK")')
+  const missing = local(1, 'build').diagnostics[0]
+  assert.equal(missing.route, '/signup')
+  assert.match(missing.message, /POST/)
+  writeFileSync(join(root, 'kiem.config.json'), '{"node":true}')
+  const report = local(1, 'check', '--static')
+  const d = report.diagnostics[0]
+  assert.equal(d.code, 'REQUEST_ROUTE')
+  assert.equal(d.route, '/signup')
+  assert.equal(d.file, 'src/pages/signup.page.js')
+  assert.ok(d.hint.includes('kiem why /signup --server --root ' + root))
+  const reason = local(0, 'why', '/signup', '--server').reasons['/signup'].join(' ')
+  assert.match(reason, /Static HTML.*POST.*signup.page.js.*kiem build.*dist\/client/)
+  assert.match(run('why', '/signup', '--server', '--root', root).stdout, /static \+ POST[\s\S]*Deploy.*kiem build/)
+})

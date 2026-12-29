@@ -31,6 +31,13 @@ function literal(path: string) {
   }
 }
 
+// The CDN compares the serialized path. Keep a literal + distinct from %2B.
+// Validate the whole path with literal() first, including any escaped separators.
+function netlifySource(path: string) {
+  return path.split('/').map(part => part.split('+').map(piece =>
+    encodeURIComponent(decodeURIComponent(piece))).join('+')).join('/')
+}
+
 export function redirectConfig(value: Record<string, unknown>): RedirectConfig {
   if (value.redirectsInWorker !== undefined && typeof value.redirectsInWorker !== 'boolean')
     fail('INVALID_POLICY', 'Invalid redirectsInWorker.', 'Use a boolean to opt in to Worker-first routing.')
@@ -47,7 +54,7 @@ export function redirectConfig(value: Record<string, unknown>): RedirectConfig {
     const from = typeof rule.from === 'string' && literal(rule.from)
     const to = typeof rule.to === 'string' && literal(rule.to)
     if (!from || !to) fail('INVALID_PATH', 'Invalid path in ' + owner + '.', 'Use local literal paths without query, fragment, pattern or encoded separators.')
-    return { from, to, status: rule.status }
+    return { from: value.netlify ? netlifySource(rule.from) : from, to, status: rule.status }
   })
   return {
     ...(value.redirectsInWorker && { redirectsInWorker: true }),
@@ -57,7 +64,11 @@ export function redirectConfig(value: Record<string, unknown>): RedirectConfig {
 }
 
 const base = (path: string) => path.replace(/\/$/, '') || '/'
-export const pageURL = (path: string, slash?: Slash) => path === '/' || slash === 'never' ? path : path + '/'
+export function pageURL(path: string, slash?: Slash, plan?: RedirectPlan) {
+  if (path === '/' || slash === 'never') return path
+  if (plan?.executor === 'netlify' && plan.canonical[literal(path) + '/']) return path
+  return path + '/'
+}
 
 export function planRedirects(
   config: RedirectConfig & { node: boolean; cloudflare: boolean; netlify?: boolean; vercel?: boolean; hostActions?: string[] },
@@ -115,12 +126,18 @@ export function planRedirects(
       if (alias.endsWith('/index')) pretty.set(alias.slice(0, -6) || '/', file)
     }
   }
+  const directories = new Set<string>()
+  if (host === 'netlify') {
+    for (const path of [...assets, ...pages.keys()]) {
+      for (let i = path.lastIndexOf('/'); i > 0; i = path.lastIndexOf('/', i - 1))
+        directories.add(path.slice(0, i))
+    }
+  }
+  // Compare ownership with the same encoding used for pages and public files.
+  const ownerKey = (path: string) => base(path.replaceAll('+', '%2B'))
   const sources = new Map<string, number>()
   for (const [i, rule] of redirects.entries()) {
-    const key = base(rule.from)
-    if (host === 'netlify' && /\s/u.test(decodeURIComponent(key)))
-      fail('UNSUPPORTED', 'redirects[' + i + '] has whitespace in its Netlify source.',
-        'Move this rule to netlify.toml with a quoted, decoded source. The _redirects format splits on whitespace.')
+    const key = ownerKey(rule.from)
     const previous = sources.get(key)
     const owner = previous !== undefined ? 'redirects[' + previous + ']' : pages.get(key) ?? requestOwner(key)?.loader ??
       (assets.has(key) ? 'public' + key : pretty.has(key) ? 'public' + pretty.get(key) : undefined)
@@ -130,9 +147,10 @@ export function planRedirects(
   }
 
   const rules: Move[] = []
+  const destinations = new Map<string, string>()
   for (const [i, rule] of redirects.entries()) {
     const key = base(rule.to)
-    const source = base(rule.from)
+    const source = ownerKey(rule.from)
     const owner = 'redirects[' + i + ']'
     if (sources.has(key)) {
       const seen = new Set([source])
@@ -149,20 +167,38 @@ export function planRedirects(
     const page = pages.has(key) || !!request
     if (page && pretty.has(key))
       fail('CONFLICT', owner + ' targets both a page and public' + pretty.get(key), 'Rename the public HTML file or choose an unambiguous page.')
-    if (cloudflare && /\.html$/i.test(key))
+    if (host === 'netlify' && page && key !== '/') {
+      // Netlify redirects directory indexes to /page/ and flat HTML to /page.
+      // Choose one physical file per target so an alias needs just one hop.
+      const prior = destinations.get(key)
+      if (prior && prior !== rule.to)
+        fail('INVALID_POLICY', owner + ' disagrees with another destination at ' + key,
+          'Use ' + prior + ' for every move to this page.')
+      destinations.set(key, rule.to)
+      if (rule.to === key) {
+        const html = key + '.html'
+        if (sources.has(html) || pages.has(html) || assets.has(key) || reserved.has(html) ||
+            directories.has(html))
+          fail('CONFLICT', owner + ' needs a free output at ' + html, 'Use ' + key + '/ or rename the conflicting file.')
+        canonical[key + '/'] = key
+      } else canonical[key] = rule.to
+    }
+    if ((cloudflare || (host === 'netlify' && !page)) && /\.html$/i.test(key))
       fail('UNSUPPORTED', owner + ' points to a raw HTML file.', 'Use a published page URL to avoid an extra asset redirect.')
     if (reserved.has(key) || (!page && !assets.has(rule.to)))
       fail('MISSING_TARGET', owner + ' has no published target at ' + rule.to, 'Choose a published page or a public file.')
     if (page && slash && slash !== 'ignore' && pageURL(key, slash) !== rule.to)
       fail('INVALID_POLICY', owner + ' contradicts trailingSlash.', 'Use ' + pageURL(key, slash))
     rules.push(rule)
-    if (page && source !== '/') rules.push({ ...rule, from: rule.from === source ? source + '/' : source })
+    if (page && source !== '/') rules.push({ ...rule, from: rule.from.endsWith('/') ? base(rule.from) : rule.from + '/' })
   }
   // A move rejects POST, including on the expanded slash spelling. A host
   // rewrite for the identical URL would make the result depend on dispatch order.
   const delegated = new Set(config.hostActions)
   for (const { from } of rules) {
-    const normalized = host === 'netlify' && (delegated.has(base(from)) || delegated.has(base(from) + '/'))
+    const key = ownerKey(from)
+    const normalized = host === 'netlify' && (delegated.has(key) || delegated.has(key + '/') ||
+      delegated.has(base(from)) || delegated.has(base(from) + '/'))
     if (delegated.has(from) || normalized)
       fail('CONFLICT', 'A redirect shadows the host POST at ' + from,
         'Use separate URLs for a page move and a host-managed form submission.')
@@ -179,12 +215,12 @@ export function redirectHandler(plan: RedirectPlan) {
   // Netlify normalizes sources even for public-file destinations.
   const source = plan.executor === 'netlify' ? base : (key: string) => key
   const moves = new Map(plan.rules.map(rule => [source(rule.from), rule]))
-  return async (request: Request): Promise<Response | undefined> => {
+  const handle = async (request: Request): Promise<Response | undefined> => {
     const url = new URL(request.url)
     const key = literal(url.pathname)
     if (!key) return
     if ((plan.executor === 'cloudflare-assets' || plan.executor === 'netlify') && key === '/_redirects') return new Response(null, { status: 404 })
-    const move = moves.get(source(key))
+    const move = moves.get(source(plan.executor === 'netlify' ? netlifySource(url.pathname) : key))
     // Never consume an action body while normalizing a page URL.
     if (!isRead(request.method)) return move ? methodNotAllowed() : undefined
     let to = move?.to ?? plan.canonical[key]
@@ -199,6 +235,9 @@ export function redirectHandler(plan: RedirectPlan) {
     if (!to) return
     return new Response(null, { status: move?.status ?? 301, headers: { Location: to + url.search } })
   }
+  if (plan.executor !== 'netlify') return handle
+  const pages = Object.values(plan.canonical).filter(to => !to.endsWith('/'))
+  return Object.assign(handle, { flatPages: new Set(pages.map(decodeURIComponent)) })
 }
 
 export function withRedirects(plan: RedirectPlan, next: ReturnType<typeof requestHandler>) {

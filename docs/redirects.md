@@ -91,34 +91,36 @@ node --test test/redirects.test.mjs test/static-adapters.test.mjs test/redirect-
 TOOLS=$(mktemp -d)
 npm install --prefix "$TOOLS" --ignore-scripts --no-audit --no-fund \
   @netlify/redirects@4.1.7 @netlify/static@4.0.1 @netlify/redirect-parser@16.1.1 \
-  @vercel/routing-utils@6.6.6 ajv@6.15.1 smol-toml@1.9.1
+  @vercel/routing-utils@6.6.6 ajv@6.15.1
 node scripts/static-host-probe.mjs "$TOOLS"
 ```
 
 Local observations on 29 December 2026 with Node 24.24.0 and the versions above. These checks cover different layers.
 
-| Target | What passed | What still needs a host |
+| Target | Local result |
+| --- | --- |
+| Node | 104/104 HTTP checks on the generated server via loopback. Test the production proxy separately. |
+| Netlify | 40/104 through the local redirect and static handlers. The redirect handler decodes the path before matching, so all 64 encoded tag requests returned 404. |
+| Vercel | The generated v3 output passed the route schema, normalization and 104 local pathname checks. |
+
+The [static host probe](../scripts/static-host-probe.mjs) also checks generated rules and destination files. Vercel limits each source expression to 4,096 characters after escaping.
+
+### Hosted results · 29 December 2026
+
+| Test deployment | GET and HEAD migration checks | POST to `/rss.xml` |
 | --- | --- | --- |
-| Node | 104/104 HTTP checks on the generated server via loopback | Reverse proxy and production behavior |
-| Netlify | 104/104 in-process checks through Netlify redirect and static handlers. The fixture uses a reviewed TOML file for eight sources with spaces. The harness suppresses static HEAD bodies. | CDN path decoding, Pretty URLs, edge handler precedence, HEAD transport and custom 404 status |
-| Vercel | Official route schema and normalization, then 104 local pathname checks over the generated v3 output | Query forwarding, upstream normalization, method handling and actual HTTP responses |
+| Vercel CDN | 104/104 | 404 |
+| Netlify CDN | 104/104 | 301 |
 
-The [static host probe](../scripts/static-host-probe.mjs) also checks 302 responses or rules, escaped punctuation, nested pages, a binary asset and custom 404 output. Vercel rules run before the filesystem and fallback in the artifact. The probe tests the ordering and regular expressions locally. It cannot infer what the CDN appends to a Location header. Vercel limits each source expression to 4,096 characters after escaping.
+Separate checks covered the custom 404 response, a binary asset and encoded 302 aliases. Reserve redirect aliases for reads and keep form endpoints separate.
 
-Netlify's local handler decodes the path before matching. Kiem emits literal Unicode and plus signs in source tokens. A source containing whitespace cannot fit in a single token. Move that rule to a reviewed native file and remove it from Kiem's configuration. For example, a request to `/old%20guide` needs a decoded space in the TOML source.
+The first Netlify preview passed 8/104 checks with decoded TOML rules and directory indexes. The CDN matches the encoded spelling. Kiem writes `%20`, `%2B` and `%C3%A9` directly into `_redirects`. A raw `+` identifies a different URL from `%2B`. Keep the generated rules intact even when the local handler misses them.
 
-```toml
-[[redirects]]
-from = "/old guide"
-to = "/guide/"
-status = 301
-```
-
-The local Netlify handler also sent a POST on the feed alias to the new URL with status 301. Reserve all alias spellings for reads. Review edge functions, existing rules and Pretty URLs in the host project. Kiem checks conflicts with declared host actions and public HTML aliases. It cannot detect rules stored in an account.
+Enable Netlify Pretty URLs. To avoid a second redirect, Kiem emits `docs.html` for a page destination of `/docs` and `docs/index.html` for `/docs/`. The build rejects rules that target both spellings of the same page. Review any existing edge functions and account rules before moving traffic.
 
 ### Check an owned preview
 
-Choose `node`, `netlify`, `vercel` or `cloudflare`. The following command creates a new fixture directory and builds it locally. It refuses to modify an existing directory. For Netlify the disposable fixture includes the reviewed TOML above alongside generated rules. The adapter itself never edits a project's native configuration.
+Choose `node`, `netlify`, `vercel` or `cloudflare`. The following command creates a new fixture directory and builds it locally. It refuses to modify an existing directory. The fixture’s `netlify.toml` sets only `[build]` with `publish = "dist/client"`. All redirects come from the generated `dist/client/_redirects`.
 
 ```sh
 node scripts/redirect-probe.mjs --target netlify --fixture /tmp/kiem-netlify-fixture

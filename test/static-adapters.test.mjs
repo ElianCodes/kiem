@@ -4,7 +4,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { add, create } from '../lib/scaffold.js'
-import { buildSite } from '../lib/build.js'
+import { analyze, buildSite } from '../lib/build.js'
+import { createApp } from '../lib/http.js'
+import { redirectHandler } from '../lib/redirects.js'
 
 const redirects = [
   { from: '/old.v1', to: '/docs/', status: 301 },
@@ -29,7 +31,7 @@ function project(t, adapter) {
   write('public/feed.xml', '<feed/>')
   const output = path => join(root, 'dist', path)
   return {
-    write,
+    root, write,
     read: path => readFileSync(output(path), 'utf8'),
     exists: path => existsSync(output(path)),
     build(options = {}) {
@@ -138,20 +140,49 @@ test('Netlify protects host actions behind its slash normalization', async t => 
   await build({ redirects: [{ ...redirects[0], to: '/docs' }], trailingSlash: 'ignore' })
 })
 
-test('Netlify emits decoded sources and refuses whitespace before disturbing the previous build', async t => {
+test('Netlify preserves encoded tokens, literal plus and escaped plus in the CDN rules', async t => {
   const { build, read } = project(t, 'netlify')
-  const rules = ['/caf%C3%A9', '/old+version', '/legacy/value%3D42'].map(from => ({ ...redirects[0], from }))
-  await build({ redirects: rules })
-  const before = read('client/_redirects')
-  assert.equal(before, '/café /docs/ 301\n/old+version /docs/ 301\n/legacy/value=42 /docs/ 301\n')
-  for (const from of ['/old version', '/old%20version', '/old%C2%A0version']) {
-    await assert.rejects(build({ redirects: [{ ...redirects[0], from }] }), error => {
-      assert.equal(error.diagnostic.code, 'REDIRECT_UNSUPPORTED')
-      assert.match(error.diagnostic.hint, /netlify\.toml/)
-      return true
-    })
+  const sources = ['/caf%C3%A9', '/old+version', '/a%2Bb', '/old version', '/older%20version', '/a%C2%A0b']
+  await build({ redirects: sources.map(from => ({ ...redirects[0], from })) })
+  assert.equal(read('client/_redirects'), sources.map(from => from.replace(' ', '%20') + ' /docs/ 301\n').join(''))
+  const handler = redirectHandler(JSON.parse(read('kiem-manifest.json')).redirects)
+  for (const from of sources)
+    assert.equal((await handler(new Request('https://example.test' + from))).status, 301)
+  for (const path of ['/old%2Bversion', '/a+b'])
+    assert.equal(await handler(new Request('https://example.test' + path)), undefined)
+})
+
+test('Netlify uses flat HTML for slashless targets, including in preview, sitemaps and relative links', async t => {
+  const { root, build, read, write, exists } = project(t, 'netlify')
+  write('src/pages/docs.kiem', '<h1>Documentation</h1><a href="feed.xml">Feed</a>')
+  write('src/pages/docs/start.kiem', '<h1>Start</h1>')
+  const site = 'https://example.test'
+  const flat = { from: '/old docs', to: '/docs', status: 301 }
+  await build({ site, redirects: [flat, { ...flat, from: '/another' }, { ...flat, from: '/start', to: '/docs/start/' }] })
+  assert.ok(!exists('client/docs/index.html'))
+  assert.match(read('client/docs.html'), /Documentation/)
+  assert.match(read('client/docs/start/index.html'), /Start/)
+  assert.match(read('client/sitemap.xml'), /<loc>https:\/\/example.test\/docs<\/loc>/)
+  const reports = await analyze(root, { links: true })
+  assert.equal(reports.find(r => r.path === '/docs').links.find(l => l.target === '/feed.xml').kind, 'file')
+  const handler = redirectHandler(JSON.parse(read('kiem-manifest.json')).redirects)
+  const app = createApp(join(root, 'dist/client'), handler)
+  const get = path => app(new Request(site + path))
+  for (const path of ['/old%20docs', '/old%20docs/', '/docs/']) {
+    const move = await get(path + '?k=1&k=2')
+    assert.equal(move.status, 301)
+    assert.equal(move.headers.get('location'), '/docs?k=1&k=2')
   }
-  assert.equal(read('client/_redirects'), before)
+  const destination = await get('/docs')
+  assert.equal(destination.status, 200)
+  assert.match(await destination.text(), /Documentation/)
+  assert.equal((await get('/docs/start')).headers.get('location'), '/docs/start/')
+  assert.equal((await get('/docs/start/')).status, 200)
+  await assert.rejects(build({ redirects: [flat, redirects[0]] }), diagnostic('REDIRECT_INVALID_POLICY'))
+  await assert.rejects(build({ redirects: [flat, { ...flat, from: '/docs.html' }] }), diagnostic('REDIRECT_CONFLICT'))
+  write('public/docs.html/file.txt', 'existing')
+  await assert.rejects(build({ redirects: [flat] }), diagnostic('REDIRECT_CONFLICT'))
+  assert.match(read('client/docs.html'), /Documentation/)
 })
 
 test('Netlify rejects sources and page targets already owned by pretty public HTML paths', async t => {

@@ -1,6 +1,6 @@
 import { parse, type DefaultTreeAdapterTypes as DOM } from 'parse5'
 import { match, type ProjectConfig } from './route.js'
-import { pageURL } from './redirects.js'
+import { pageURL, type RedirectPlan } from './redirects.js'
 import type { Report } from './build.js'
 
 export interface LocalLink {
@@ -55,6 +55,7 @@ function* candidates(input: string) {
 export function traceLinks(
   routes: Report[], assets: Map<string, Buffer>, site = 'https://kiem.invalid',
   { hostActions, trailingSlash }: Pick<ProjectConfig, 'hostActions' | 'trailingSlash'> = {},
+  redirects?: RedirectPlan,
 ) {
   const anchors = new Map<string, Set<string>>()
   const dynamic = routes.filter((r) => r.mode === 'request')
@@ -73,8 +74,8 @@ export function traceLinks(
     const submitters = new Map<DOM.Element, DOM.Element[]>()
     const controls: { button: DOM.Element; owner: DOM.Element | string }[] = []
     // The browser resolves relative references against the published URL.
-    // A slashless page still lives in a directory index on disk.
-    const page = new URL(route.errorStatus ? file : pageURL(route.path, trailingSlash), site)
+    // Resolve links before an adapter projects the in-memory directory indexes onto disk.
+    const page = new URL(route.errorStatus ? file : pageURL(route.path, trailingSlash, redirects), site)
     let base: URL | null = null
     function visit(parent: DOM.ParentNode, form?: DOM.Element, disabled = false) {
       // The first legend of a disabled fieldset remains interactive.

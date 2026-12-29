@@ -57,13 +57,22 @@ async function bundleEntry(root: string, spec: Bundle) {
 export async function emitAdapters(
   plan: OutputPlan,
   config: { node: boolean; cloudflare: boolean; netlify?: boolean; vercel?: boolean },
-  assets: ReadonlyMap<string, Buffer>,
+  assets: Map<string, Buffer>,
 ) {
   const { root, requests } = plan
   const bundle = (options: Bundle) => bundleEntry(root, options)
   if (config.netlify) {
     const netlify: typeof import('../packages/netlify/index.mjs') = await import(resolveAdapter(root, 'netlify'))
-    return netlify.emit(plan)
+    return netlify.emit(plan, {
+      move(from, to) {
+        const bytes = assets.get(from)
+        if (!bytes || assets.has(to)) throw issue('ASSET_CONFLICT', 'build', 'Cannot move ' + from + ' to ' + to, {
+          hint: 'Check the destination file and the page URL.',
+        })
+        assets.set(to, bytes)
+        assets.delete(from)
+      },
+    })
   }
   if (config.vercel) {
     const vercel: typeof import('../packages/vercel/index.mjs') = await import(resolveAdapter(root, 'vercel'))

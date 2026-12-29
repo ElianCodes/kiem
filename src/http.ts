@@ -8,7 +8,7 @@ import { isRead, methodNotAllowed, supported } from './endpoint.js'
 import { pipeline } from 'node:stream/promises'
 import { logServerError } from './server-error.js'
 
-export type Handler = ((req: Request) => Promise<Response | undefined>) & { acceptsWrites?: boolean }
+export type Handler = ((req: Request) => Promise<Response | undefined>) & { acceptsWrites?: boolean; flatPages?: ReadonlySet<string> }
 
 const types: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -93,7 +93,8 @@ export function createApp(directory: string, handler: Handler): (req: Request) =
       let response = pathname === undefined ? missing() : await handler(request)
       if (!response) {
         if (!isRead(request.method)) return methodNotAllowed()
-        response = await staticFile(directory, pathname!)
+        const file = handler.flatPages?.has(pathname!) ? pathname + '.html' : pathname!
+        response = await staticFile(directory, file)
         if (response.status === 404) {
           const fallback = await staticFile(directory, '/404.html')
           if (fallback.ok) response = new Response(fallback.body, { status: 404, headers: fallback.headers })

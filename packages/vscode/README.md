@@ -27,6 +27,8 @@ The Explorer and editor tabs use the Kiem sprout for `.kiem` files in light and 
 - Inside a form, a button with `data-on-click` can also submit the form. Use **Quick Fix** to add `type="button"` for a local action. For an intentional submit, write `type="submit"`.
 - Use Format Document to format a template. Set `editor.formatOnSave` for `[kiem]` to format on save.
 - Try a misspelling such as `<Coutner />`. Use Quick Fix to review a suggested correction.
+- Insert `kiem-toggle` for a labelled checkbox that controls a panel with local state. Rename `open` once to update the state, checkbox and panel together. Press Tab to edit the checkbox label, then Tab again to add the panel content.
+- Use `kiem-details` for a native disclosure with a summary and no JavaScript.
 - Type `kiem-page`, `kiem-each`, `kiem-if`, `kiem-bind`, `kiem-state`, `kiem-tag` or `kiem-slot` to insert a snippet.
 
 The bundled language server checks open documents without running your loaders. Use **Kiem: Show Output** to inspect startup and **Kiem: Restart Language Server** to reconnect. **Kiem: Check Project** and **Kiem: Why This Route** run the locally installed CLI on saved files in a trusted workspace. These commands may execute project code, including static loaders.

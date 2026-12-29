@@ -65,5 +65,25 @@
       "\t$0",
       "</$1>"
     ]
+  },
+  "Toggle a panel": {
+    "prefix": "kiem-toggle",
+    "description": "Show or hide a panel with local boolean state.",
+    "body": [
+      "<div data-state='{\"${1:open}\":false}'>",
+      "\t<label><input type=\"checkbox\" data-model=\"$1\"> ${2:Show details}</label>",
+      "\t<div data-show=\"$1\">$0</div>",
+      "</div>"
+    ]
+  },
+  "Native disclosure": {
+    "prefix": "kiem-details",
+    "description": "Expand a section without JavaScript.",
+    "body": [
+      "<details>",
+      "\t<summary>${1:Details}</summary>",
+      "\t$0",
+      "</details>"
+    ]
   }
 }

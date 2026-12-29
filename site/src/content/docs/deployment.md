@@ -127,12 +127,12 @@ Use one origin per server. Redirect aliases at the proxy before visitors fill in
 
 Choose one static target with `kiem add netlify` or `kiem add vercel`. Run `kiem check --static` and `kiem build`. The generated files stay inside `dist/`. Kiem leaves your host account and root configuration untouched.
 
-- For Netlify, set the publish directory to `dist/client`. Exact 301 and 302 moves become one rule per source in `_redirects`. Netlify normalizes trailing slashes before matching. Keep your own `public/_redirects` only if you omit Kiem redirect rules.
-- For Vercel, use `dist` as the staging directory for a prebuilt deployment. The adapter writes `.vercel/output/config.json` there and copies the public files into `.vercel/output/static/`. Generated redirects match GET and HEAD. Never expose the entire staging directory as a static site.
+- For Netlify, set the publish directory to `dist/client`. Exact 301 and 302 moves become one rule per source in `_redirects`. Netlify normalizes trailing slashes before matching. This applies to file aliases too. Keep your own `public/_redirects` only if you omit Kiem redirect rules. For a source with spaces, move that rule to `netlify.toml` using a quoted, decoded path such as `from = "/old guide"`. The local matcher cannot match `/old%20guide` in `_redirects`.
+- For Vercel, use `dist` as the staging directory for a prebuilt deployment. The adapter writes `.vercel/output/config.json` there and copies the public files into `.vercel/output/static/`. Generated redirects match GET and HEAD. The escaped source pattern must fit within 4,096 characters. Never expose the entire staging directory as a static site.
 
 These alpha adapters support prebuilt pages and files. Leave `trailingSlash` unset. Use Node or Cloudflare for enforced slash policies, request rendering, API endpoints or Kiem form actions. To switch, disable the previous adapter in `kiem.config.json` before running `kiem add`.
 
-Local preview exercises the Kiem redirect plan. Check query strings, POST behavior, slash normalization, custom 404 pages and host rules on a deploy preview before going live.
+Local preview exercises the Kiem redirect plan. On Netlify, keep redirects away from form submissions. The local Netlify matcher can redirect POST as well as GET. Check query forwarding, slash normalization, custom 404 pages and existing host rules on a deploy preview before going live. See the [migration fixture and verification steps](https://github.com/Kiemlabs/kiem/blob/main/docs/redirects.md#verify-the-migration-fixture).
 
 ## [Cloudflare](#cloudflare)
 

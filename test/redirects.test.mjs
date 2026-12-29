@@ -186,3 +186,16 @@ for (const adapter of ['node', 'cloudflare']) {
     assert.equal((await get('/missing')).status, 404)
   })
 }
+
+test('Netlify preview normalizes file aliases while Vercel keeps them exact', async () => {
+  const request = new Request('https://example.test/rss.xml/?key=a&key=b')
+  for (const adapter of ['netlify', 'vercel']) {
+    const redirects = planRedirects({ node: false, cloudflare: false, [adapter]: true, redirects: [rules[1]] }, [], ['blog.xml'])
+    const response = await redirectHandler(redirects)(request)
+    if (adapter === 'vercel') assert.equal(response, undefined)
+    else {
+      assert.equal(response.status, 302)
+      assert.equal(response.headers.get('Location'), '/blog.xml?key=a&key=b')
+    }
+  }
+})

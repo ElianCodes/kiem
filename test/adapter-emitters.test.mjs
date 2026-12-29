@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { emit as vercel } from '../packages/vercel/index.mjs'
 import { emit as node } from '../packages/node/index.mjs'
 import { emit as cloudflare } from '../packages/cloudflare/index.mjs'
 import { planOutput } from '../lib/output-plan.js'
@@ -42,4 +43,11 @@ test('the Node package preserves extra chunks and binary assets in a redirect-on
   assert.equal(files.get('server/part.mjs').toString(), 'part')
   assert.deepEqual(files.get('server/fixture.bin'), Buffer.from(bytes))
   assert.match(files.get('server.mjs').toString(), /\.\/server\/entry\.mjs/)
+})
+
+test('Vercel validates encoded page routes against the published schema limit', () => {
+  const page = '/' + 'é'.repeat(700) + '/index.html'
+  const assets = new Map([[page, Buffer.from('<h1>Page</h1>')]])
+  assert.throws(() => vercel(plan(), { assets, issue }), error =>
+    error.diagnostic.code === 'VERCEL_ROUTE_LIMIT' && error.diagnostic.file === page)
 })

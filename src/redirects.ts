@@ -104,15 +104,26 @@ export function planRedirects(
         canonical[slash === 'never' ? key + '/' : key] = pageURL(key, slash)
     }
   }
+  const pretty = new Map<string, string>()
   for (const file of assets) {
     if (file.endsWith('/index.html')) reserved.add(file.slice(0, -11) || '/')
+    // Unforced Netlify moves lose to existing assets. Its local static handler
+    // also probes .html and .htm before the generated page's index.html.
+    if (host === 'netlify' && /\.html?$/.test(file)) {
+      const alias = file.replace(/\.html?$/, '')
+      pretty.set(alias, file)
+      if (alias.endsWith('/index')) pretty.set(alias.slice(0, -6) || '/', file)
+    }
   }
   const sources = new Map<string, number>()
   for (const [i, rule] of redirects.entries()) {
     const key = base(rule.from)
+    if (host === 'netlify' && /\s/u.test(decodeURIComponent(key)))
+      fail('UNSUPPORTED', 'redirects[' + i + '] has whitespace in its Netlify source.',
+        'Move this rule to netlify.toml with a quoted, decoded source. The _redirects format splits on whitespace.')
     const previous = sources.get(key)
     const owner = previous !== undefined ? 'redirects[' + previous + ']' : pages.get(key) ?? requestOwner(key)?.loader ??
-      (assets.has(key) ? 'public' + key : undefined)
+      (assets.has(key) ? 'public' + key : pretty.has(key) ? 'public' + pretty.get(key) : undefined)
     if (owner || reserved.has(key) || /^\/(?:_kiem|node_modules|%40[^/]*)(?:\/|$)/.test(key))
       fail('CONFLICT', 'redirects[' + i + '] shadows ' + (owner || 'a reserved URL') + ' at ' + key, 'Choose an unowned source.')
     sources.set(key, i)
@@ -136,6 +147,8 @@ export function planRedirects(
     if (actions.has(key) || (request && (!('template' in request) || request.methods)))
       fail('UNSUPPORTED', owner + ' targets an API or form action at ' + key, 'Choose a read-only page or public file.')
     const page = pages.has(key) || !!request
+    if (page && pretty.has(key))
+      fail('CONFLICT', owner + ' targets both a page and public' + pretty.get(key), 'Rename the public HTML file or choose an unambiguous page.')
     if (cloudflare && /\.html$/i.test(key))
       fail('UNSUPPORTED', owner + ' points to a raw HTML file.', 'Use a published page URL to avoid an extra asset redirect.')
     if (reserved.has(key) || (!page && !assets.has(rule.to)))
@@ -163,13 +176,15 @@ export function planRedirects(
 }
 
 export function redirectHandler(plan: RedirectPlan) {
-  const moves = new Map(plan.rules.map(rule => [rule.from, rule]))
+  // Netlify normalizes sources even for public-file destinations.
+  const source = plan.executor === 'netlify' ? base : (key: string) => key
+  const moves = new Map(plan.rules.map(rule => [source(rule.from), rule]))
   return async (request: Request): Promise<Response | undefined> => {
     const url = new URL(request.url)
     const key = literal(url.pathname)
     if (!key) return
     if ((plan.executor === 'cloudflare-assets' || plan.executor === 'netlify') && key === '/_redirects') return new Response(null, { status: 404 })
-    const move = moves.get(key)
+    const move = moves.get(source(key))
     // Never consume an action body while normalizing a page URL.
     if (!isRead(request.method)) return move ? methodNotAllowed() : undefined
     let to = move?.to ?? plan.canonical[key]

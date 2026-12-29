@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.0.1-alpha.8
+
+- Fix URL resolution, form validation, decimal input and server diagnostics (#146) ([580e122a](https://github.com/Kiemlabs/kiem/commit/580e122aa6d1aa0e3e63f1a08fa56f2088bfde63))
+- Serve portable redirects alongside SSR, form actions and APIs on Node and Workers (#112) ([4f25e25c](https://github.com/Kiemlabs/kiem/commit/4f25e25c958e1a3aa7e7a6c8314bee85e54cdf7d))
+- Improve request handling, forms and production diagnostics on Node and Workers (#145) ([f0244cf4](https://github.com/Kiemlabs/kiem/commit/f0244cf47bf5cdff6f893b44ae5b1a380aa91f83))
+- Serve Kiem alpha.7 and Motion in the versioned Docs MCP (#143) ([a2a8608b](https://github.com/Kiemlabs/kiem/commit/a2a8608bdc74cd92b27fbfc206ac2d1ac2452030))
+
 ## 0.0.1-alpha.7
 
 - Make scroll fade-up visible on short timeline entries and prints (#142) ([9ced85ec](https://github.com/Kiemlabs/kiem/commit/9ced85ec42586bcc97b87f65e1f2826b30d3412d))

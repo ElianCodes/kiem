@@ -187,9 +187,11 @@ kiem why / --links
 kiem inspect / --links --json
 ```
 
-Kiem checks the fallback `img[src]`, width and density candidates in `img[srcset]` and `picture > source[srcset]`, and `meta[property="og:image"]` content. Relative URLs resolve from the rendered page or its base URL. A passing check confirms local references, not image dimensions, descriptor syntax or browser selection.
+Kiem checks the fallback `img[src]`, width and density candidates in `img[srcset]` and `picture > source[srcset]`, and `meta[property="og:image"]` content. Relative URLs resolve from the public page URL or its base URL. With `trailingSlash: "never"`, `href="info"` on `/shows/next` points to `/shows/info`. Direct script and stylesheet budgets use the same rule. A passing check confirms local references, not image dimensions, descriptor syntax or browser selection.
 
-For a form with an explicit `action` and `method="post"`, the checker looks for a Kiem POST handler first. A static page or GET-only endpoint alone fails with `BROKEN_LINK`. An absolute URL on another origin stays outside the check. If your [host forwards the POST](/docs/deployment/#host-actions), declare its exact path in `hostActions` in `kiem.config.json`.
+Links and GET forms need a readable destination. A link to a POST-only API fails with `BROKEN_LINK`. Submit buttons can override `action` and `method` with `formaction` and `formmethod`, including buttons associated by `form="id"`.
+
+A POST form with an empty or omitted action submits to its own page. The checker looks for a Kiem POST handler first. A static page or GET-only endpoint alone fails with `BROKEN_LINK`. An absolute URL on another origin stays outside the check. If your [host forwards the POST](/docs/deployment/#host-actions), declare its exact path in `hostActions` in `kiem.config.json`.
 
 Use literal paths such as `"/api/contact/"`. The resolved pathname must match, including case and the final slash. Use letters A–Z or a–z, digits, dots, underscores, hyphens and tildes within each segment. Omit patterns, encoded characters, query strings and fragments. The declaration applies only to POST. A link, image or GET form pointing to that path still needs its own destination.
 

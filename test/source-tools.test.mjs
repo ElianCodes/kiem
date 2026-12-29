@@ -130,6 +130,30 @@ test('check sees a button composed into a static form and reports its generated 
   assert.deepEqual(cli(0, 'check').diagnostics, [])
 })
 
+test('form click warnings follow explicit owners and defer bound owners to the rendered page', t => {
+  const { root, cli, write } = project(t)
+  mkdirSync(join(root, 'src/components'))
+  write('<button form="ticket" data-on-click="n++">Component</button>', 'src/components/Increment.kiem')
+  write('export function load() { return { target: "ticket", missing: "other" } }', 'src/pages/index.page.ts')
+  write(`<section data-state='{"n":0}'>
+    <button form="ticket" data-on-click="n++">Before</button>
+    <Increment />
+    <form id="ticket">
+      <button form="other" data-on-click="n++">Detached</button>
+      <button form="" data-on-click="n++">Empty</button>
+      <button data-bind-form="missing" data-on-click="n++">Detached at render</button>
+      <button data-bind-form="target" data-on-click="n++">Owned at render</button>
+    </form>
+    <button form="ticket" type="button" data-on-click="n++">Local</button>
+  </section>`)
+  const lint = cli(0, 'lint').diagnostics
+  assert.deepEqual(lint.map(d => [d.code, d.line]), [['IMPLICIT_FORM_SUBMIT', 2]])
+  assert.equal(lint[0].edit.after, 'type="button" data-on-click')
+  const check = cli(0, 'check').diagnostics
+  assert.deepEqual(check.map(d => [d.code, d.line]), [2, 3, 8].map(line => ['IMPLICIT_FORM_SUBMIT', line]))
+  assert.ok(check.every(d => d.origin === 'generated' && !d.edit))
+})
+
 test('source tools reject traversal and symlinks', t => {
   const { root, cli, file, write } = project(t)
   write('<div><p>ref</p></div>')

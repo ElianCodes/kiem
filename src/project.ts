@@ -5,7 +5,7 @@ import { markdown, markdownPage } from './markdown.js'
 import { compile, componentLocation, unknownComponent, type Template } from './template.js'
 import { contextualize, DiagnosticError, DiagnosticGroup, issue } from './diagnostic.js'
 import { isMotionAttribute, planMotion } from './motion.js'
-import { readConfig } from './scaffold.js'
+import { readCloudflareBindings, readConfig } from './scaffold.js'
 import { allowedMethods } from './endpoint.js'
 import { pathnameFor, type ApiRoute, type Loader, type Page } from './route.js'
 import { files, isEndpointFile, isPageFile, requireEndpointAdapter, requireMarkdown, routeIdentity, routePattern } from './route-files.js'
@@ -185,6 +185,16 @@ export async function discover(root: string, loadModule: (file: string) => Promi
   // Only execute application code once structural checks pass.
   const routes: Route[] = []
   const outputs = new Map<string, string>()
+  function claimOutput(output: string, file: string) {
+    const key = output.toLowerCase()
+    const previous = outputs.get(key)
+    if (previous) throw issue('DUPLICATE_OUTPUT', 'project', `Duplicate output ${output}.`, {
+      file, route: output,
+      related: [{ file: previous, message: 'First output for this URL.' }],
+      hint: 'Check whether paths() returns the same URL twice or overlaps another page or API endpoint.',
+    })
+    outputs.set(key, file)
+  }
   for (const page of [...pending, ...endpoints]) {
     const { pattern, loader } = page
     const where = { file: 'template' in page ? loader ?? page.template.file : page.loader, route: pattern }
@@ -201,6 +211,7 @@ export async function discover(root: string, loadModule: (file: string) => Promi
     }
     const methods = allowedMethods(mod, where.file, pattern, !('template' in page))
     if (!('template' in page)) {
+      claimOutput(pattern, where.file)
       routes.push({ ...page, mod, mode: 'request', methods: methods!, paths: [pattern] })
       continue
     }
@@ -262,20 +273,13 @@ export async function discover(root: string, loadModule: (file: string) => Promi
         }
       })
     }
-    for (const output of paths) {
-      const key = output.toLowerCase()
-      const previous = outputs.get(key)
-      if (previous) throw issue('DUPLICATE_OUTPUT', 'project', `Duplicate output ${output}.`, {
-        file: where.file, route: output,
-        related: [{ file: previous, message: 'First output for this URL.' }],
-        hint: 'Check for overlapping paths() results or a static page at the same URL.',
-      })
-      outputs.set(key, where.file)
-    }
+    for (const output of paths) claimOutput(output, where.file)
     routes.push({ ...page, methods, tailwind: config.tailwind, mod, mode, paths,
       generator: config.generator === true ? `Kiem v${version}` : config.generator === 'name' ? 'Kiem' : undefined,
       ...(mode === 'static' && config.markdown ? { markdown } : {}) })
   }
+  if (config.cloudflare && !routes.some(route => route.mode === 'request' || route.methods))
+    readCloudflareBindings(root, false)
   return routes.sort((a, b) => a.pattern.split('[').length - b.pattern.split('[').length)
 }
 

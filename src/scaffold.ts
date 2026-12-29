@@ -185,8 +185,13 @@ function cloudflareBindings(current: Config): CloudflareBindings | undefined {
   return input as CloudflareBindings
 }
 
-export function readCloudflareBindings(root: string) {
-  return cloudflareBindings(config(root))
+export function readCloudflareBindings(root: string, hasWorker?: boolean) {
+  const bindings = cloudflareBindings(config(root))
+  if (hasWorker === false && bindings && Object.values(bindings).some(list => list.length))
+    throw issue('INVALID_CLOUDFLARE_BINDINGS', 'config', 'A static site has no Worker to receive cloudflareBindings.', {
+      file: configFile, hint: 'Remove the bindings or add a request page, form action or API route.',
+    })
+  return bindings
 }
 
 export function readCloudflareDomain(root: string) {

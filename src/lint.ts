@@ -7,32 +7,54 @@ const implicitSubmit = {
   hint: 'Use type="button" for a local action or type="submit" to submit the form.',
 }
 
+// A form attribute overrides ancestry even when empty. Resolve explicit IDs
+// after the walk so later forms count without reordering diagnostics.
+function formOwners() {
+  const ids = new Set<string>()
+  const explicit = new Map<Diagnostic, string>()
+  function owned(d: Diagnostic) {
+    const id = explicit.get(d)
+    return id === undefined || ids.has(id)
+  }
+  return { ids, explicit, owned }
+}
+
 // Only the rendered tree knows when a caller wraps a component in a form.
 // Point to the generated attribute without suggesting an edit to the caller.
 export function checkFormButtons(doc: DOM.Document, file: string, route: string): Diagnostic[] {
   const warnings: Diagnostic[] = []
+  const forms = formOwners()
   function visit(parent: DOM.ParentNode, inForm: boolean) {
     for (const el of parent.childNodes) {
       if (!('tagName' in el)) continue
       const native = el.namespaceURI === html.NS.HTML
-      if (inForm && native && el.tagName === 'button' && !el.attrs.some(a => a.name === 'type')) {
+      if (native && el.tagName === 'form') {
+        const id = el.attrs.find(a => a.name === 'id')?.value
+        if (id) forms.ids.add(id)
+      } else if (native && el.tagName === 'button' && !el.attrs.some(a => a.name === 'type')) {
         const click = el.sourceCodeLocation?.attrs?.['data-on-click']
-        if (click) warnings.push({
-          ...implicitSubmit, file, route, line: click.startLine, column: click.startCol,
-          phase: 'check', severity: 'warning', origin: 'generated',
-        })
+        const owner = el.attrs.find(a => a.name === 'form')?.value ?? inForm
+        if (click && owner) {
+          const d: Diagnostic = {
+            ...implicitSubmit, file, route, line: click.startLine, column: click.startCol,
+            phase: 'check', severity: 'warning', origin: 'generated',
+          }
+          warnings.push(d)
+          if (typeof owner === 'string') forms.explicit.set(d, owner)
+        }
       }
       visit(el, inForm || (native && el.tagName === 'form'))
     }
   }
   visit(doc, false)
-  return warnings
+  return warnings.filter(forms.owned)
 }
 
 // Inspect source tokens before HTML tree repair. A browser treats <Form />
 // as an unclosed native form and silently drops a following <form> tag.
 export function lintTemplate(text: string, file: string, condition?: (tag: string, prop: string) => Location | undefined): Diagnostic[] {
   const diagnostics: Diagnostic[] = []
+  const forms = formOwners()
   let inForm = false
   const ids = new Map<string, { line: number; column: number }>()
   const starts = [0]
@@ -87,11 +109,13 @@ export function lintTemplate(text: string, file: string, condition?: (tag: strin
         const attr = (name: string) => attrs.find(a => a.name === name)
         const has = (name: string) => attr(name) || attr('data-bind-' + name)
         const click = loc.attrs?.['data-on-click']
-        if (inForm && tag === 'button' && click && !has('type')) {
+        const owner = tag === 'button' && !attr('data-bind-form') && (attr('form')?.value ?? inForm)
+        if (owner && click && !has('type')) {
           const before = text.slice(click.startOffset, click.startOffset + 'data-on-click'.length)
           const { code, message, hint } = implicitSubmit
           const d = warn(click.startLine, click.startOffset, before.length, code, message, hint)
           d.edit = { before, after: 'type="button" ' + before }
+          if (typeof owner === 'string') forms.explicit.set(d, owner)
         }
         if (tag === 'img' && !has('alt'))
           warn(loc.startLine, loc.startOffset + 1, 3, 'MISSING_ALT', 'This image has no alt text.',
@@ -106,6 +130,7 @@ export function lintTemplate(text: string, file: string, condition?: (tag: strin
         const point = loc.attrs?.id
         if (id && !id.includes('{{') && point) {
           const first = ids.get(id)
+          if (!first && tag === 'form' && !attr('data-bind-id')) forms.ids.add(id)
           if (first) {
             const d = warn(point.startLine, point.startOffset, 2, 'DUPLICATE_ID', 'This id already appears in the template.',
               'Choose a unique id or bind it to a unique value for each item.')
@@ -126,5 +151,5 @@ export function lintTemplate(text: string, file: string, condition?: (tag: strin
     },
   })
   tokenizer.write(text, true)
-  return diagnostics
+  return diagnostics.filter(forms.owned)
 }

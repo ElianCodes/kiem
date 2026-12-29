@@ -240,12 +240,15 @@ function bind(scope: Element): void {
       // Read all edits in document order before updating any bound control.
       const changed = edited(node)
       if (changed) read()
-      let draft = hasNumber && changed && kind === 'number'
+      let draft = changed
       effects.push(() => {
-        // Leave the visitor's spelling (e.g. 2.0) or an unfinished number alone on mount.
-        if (hasNumber && draft) {
+        // Writing "12" over "12.0" while typing changes where the next digit goes.
+        // Keep an unfinished edit on mount and preserve equivalent numbers on every update.
+        if (hasNumber && kind === 'number') {
+          const value = input.valueAsNumber
+          const unfinished = draft && !Number.isFinite(value)
           draft = false
-          if (!Number.isFinite(input.valueAsNumber) || input.valueAsNumber === state[model]) return
+          if (unfinished || value === state[model]) return
         }
         if (hasCheckbox && kind === 'checkbox') input.checked = Boolean(state[model])
         else if (hasRadio && kind === 'radio') input.checked = input.value === state[model]

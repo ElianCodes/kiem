@@ -11,7 +11,16 @@ export const serverOutput = (root?: string) => 'Build the server bundle with kie
 // Doctor can inspect declarations but must never resolve imports or run a loader.
 // Keep indeterminate exports visible without requiring an adapter on speculation.
 function pageExports(tsc: typeof ts, file: string, text: string) {
-  const source = tsc.createSourceFile(file, text, tsc.ScriptTarget.Latest)
+  const parse = (input: string) => tsc.createSourceFile(file, input, tsc.ScriptTarget.Latest)
+  let source = parse(text)
+  // A local export list can name a type, a value, or both. TypeScript's
+  // single-file emit drops type-only names without following imports.
+  if (file.endsWith('.ts') && source.statements.some(stmt =>
+    tsc.isExportDeclaration(stmt) && !stmt.moduleSpecifier && !stmt.isTypeOnly)) {
+    source = parse(tsc.transpileModule(text, {
+      compilerOptions: { target: tsc.ScriptTarget.Latest, module: tsc.ModuleKind.ESNext },
+    }).outputText)
+  }
   const reasons = new Set<'POST' | 'request' | 'unknown'>()
   function check(name: string, value?: ts.Expression) {
     if (name === 'POST') reasons.add('POST')

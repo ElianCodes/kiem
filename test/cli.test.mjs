@@ -426,6 +426,50 @@ test('doctor reads server exports without evaluating loaders and points to the e
   assert.equal(dynamic.command, `kiem why --server --root '${root}'`)
 })
 
+test('doctor distinguishes local type exports from same-name server handlers', t => {
+  const root = emptyRoot(t)
+  const pages = join(root, 'src/pages')
+  mkdirSync(pages, { recursive: true })
+  writeFileSync(join(pages, 'index.kiem'), '<p>Static</p>')
+  const loader = join(pages, 'index.page.ts')
+  const types = `type POST = { name: string }
+    interface Mode {}
+    export { POST, Mode as render }
+    export function load() { return {} }`
+  writeFileSync(loader, types)
+  assert.deepEqual(cli(0, 'doctor', '--root', root).serverRequirements, [])
+  writeFileSync(loader, types + '\nconst POST = () => new Response()')
+  assert.equal(cli(1, 'doctor', '--root', root).diagnostics[0].code, 'MISSING_ADAPTER')
+})
+
+test('Cloudflare resources require a Worker in doctor, check and build', t => {
+  const root = emptyRoot(t)
+  const pages = join(root, 'src/pages')
+  mkdirSync(pages, { recursive: true })
+  const local = (status, ...args) => cli(status, ...args, '--root', root)
+  const set = kv_namespaces => writeFileSync(join(root, 'kiem.config.json'),
+    JSON.stringify({ cloudflare: true, cloudflareBindings: { kv_namespaces } }))
+  const loader = join(pages, 'index.page.ts')
+  writeFileSync(join(pages, 'index.kiem'), '<h1>Static</h1>')
+  set([])
+  local(0, 'doctor')
+  local(0, 'check', '--static')
+  const kv = { binding: 'SIGNUPS', id: '00000000000000000000000000000000' }
+  set([kv])
+  for (const args of [['check', '--static', '--links'], ['why', '--server'], ['build'], ['doctor']]) {
+    if (args[0] === 'doctor') writeFileSync(loader, "throw Error('must never be imported'); export const render = 'static'")
+    const report = local(1, ...args)
+    assert.equal(report.diagnostics[0].code, 'INVALID_CLOUDFLARE_BINDINGS')
+    assert.equal(report.diagnostics[0].file, 'kiem.config.json')
+    assert.doesNotMatch(JSON.stringify(report), /SIGNUPS|00000000000000000000000000000000/)
+  }
+  writeFileSync(loader, 'export const render = resolveMode()')
+  assert.equal(local(0, 'doctor').serverRequirements[0].reason, 'unknown')
+  writeFileSync(loader, 'export function POST() { return new Response() }')
+  local(0, 'doctor')
+  local(0, 'check')
+})
+
 test('static GET with POST shows the server deployment requirement in check and why', t => {
   const root = emptyRoot(t)
   const pages = join(root, 'src/pages')

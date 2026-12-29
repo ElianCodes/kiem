@@ -284,6 +284,32 @@ test('the production module adopts edits before its first render and resets to J
   }
 })
 
+test('the shipped module preserves a decimal while typing and still syncs peers and reset', async t => {
+  const root = project(t, { 'pages/index.kiem': `<form data-state='{"price":4.5,"gift":false}'>
+    <input type="number" step="0.01" name="price" value="4.5" data-model="price">
+    <input type="number" step="0.01" data-model="price">
+    <input type="checkbox" data-model="gift">
+    <output data-value="price"></output>
+  </form>` })
+  const [route] = await buildSite(root)
+  const { doc } = open(t, root, route, undefined, doc => { doc.querySelector('input').value = '2.0' })
+  const [price, peer, gift] = doc.querySelectorAll('input')
+  const values = () => [price.value, peer.value, doc.querySelector('output').textContent]
+  gift.click()
+  assert.deepEqual(values(), ['2.0', '2', '2'])
+  const input = () => price.dispatchEvent(new doc.defaultView.Event('input'))
+  price.value = '12.0'
+  input()
+  assert.deepEqual(values(), ['12.0', '12', '12'])
+  price.value += '5'
+  input()
+  assert.deepEqual(values(), ['12.05', '12.05', '12.05'])
+  assert.equal(new doc.defaultView.FormData(price.form).get('price'), '12.05')
+  price.form.reset()
+  await Promise.resolve()
+  assert.deepEqual(values(), ['4.5', '4.5', '4.5'])
+})
+
 test('a model associated by form id keeps native reset even outside the form', async t => {
   const root = project(t, {
     'pages/index.kiem': `<form id="settings"></form><section data-state='{"on":true}'>

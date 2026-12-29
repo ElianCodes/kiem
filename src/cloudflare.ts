@@ -66,11 +66,7 @@ export async function cloudflare(
   const files = new Map<string, Buffer>()
   const writes = requests.some(route => route.methods)
   const domain = readCloudflareDomain(root)
-  const bindings = readCloudflareBindings(root)
-  if (!requests.length && bindings && Object.values(bindings).some(list => list.length))
-    throw issue('INVALID_CLOUDFLARE_BINDINGS', 'config', 'A static site has no Worker to receive cloudflareBindings.', {
-      file: 'kiem.config.json', hint: 'Remove the bindings or add a request page, form action or API route.',
-    })
+  const bindings = readCloudflareBindings(root, requests.length > 0)
   const config = {
     ...bindings,
     name: workerName(root),

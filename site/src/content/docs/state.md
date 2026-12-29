@@ -90,7 +90,9 @@ Use a string for `text`, `search`, `email`, `tel`, `url`, `<textarea>`, a single
 </form>
 ```
 
-> Controls bound to one key stay in sync. Reset restores the initial `data-state` values of this form’s bound controls. Clearing a number field keeps its last valid value until a new number is entered.
+Keep values assigned by actions within the choices available to the field. For example, a slider with `max="8"` submits 8 even if `seats++` takes the estimate to 9. Use `data-show="seats < 8"` on the increment button. Assigning a room that has no matching option leaves the dropdown with no selection. Validate the submitted values on the server.
+
+> Controls bound to one key stay in sync when each control can represent the value. Reset restores the initial `data-state` values of this form’s bound controls. Clearing a number field keeps its last valid value until a new number is entered.
 
 **Typing before the module loads.** On first mount Kiem compares each field with its HTML default. An untouched field starts from `data-state`. If a visitor has already picked Garden, the dropdown, room name and jacket reminder all reflect that choice. If several fields for the same key have changed, the last edited field in document order wins. Keep HTML defaults aligned with the JSON so the first paint and reset agree.
 

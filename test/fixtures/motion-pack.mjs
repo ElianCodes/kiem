@@ -1,0 +1,46 @@
+// Test host only. Run in a fresh process so these additions cannot leak into
+// another site. The fixed recipe is trusted and independent of project input.
+import { presets } from '../../lib/motion-presets.js'
+import { motionDescriptions } from '../../lib/motion-descriptions.js'
+
+const key = 'scroll:drift'
+const description = 'Slide gently into place as the element enters the viewport.'
+const css = `@media screen and (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) and (animation-range: entry 0% entry 80%) {
+    @keyframes kiem-scroll-drift {
+      from { translate: 0 .75rem; }
+    }
+    [data-scroll="drift"]:not(:focus-within, :target, :has(:target)) {
+      animation: kiem-scroll-drift auto linear backwards;
+      animation-timeline: view();
+      animation-range: entry 0% entry 80%;
+    }
+  }
+}`
+
+// The compiler counts presets and the editor indexes descriptions at import.
+// Load both after composing the catalog. No pack loader ships with Kiem.
+if (Object.hasOwn(presets, key) || Object.hasOwn(motionDescriptions, key))
+  throw new Error('Duplicate preset ' + key)
+presets[key] = css
+motionDescriptions[key] = description
+
+if (process.argv[2] === 'tools') {
+  const { completions, hover } = await import('../../lib/editor-features.js')
+  const template = '<p data-scroll="drift">Read this</p>'
+  const offset = template.indexOf('drift') + 2
+  const suggestions = completions(template, offset, new Map(), true).map(item => item.label)
+  const tip = hover(template, offset, new Map(), true)
+  // Run the playground worker source with only the browser messaging API shimmed.
+  let preview
+  // Bun's global onmessage keeps a process listening. Use a detached worker object.
+  Object.defineProperty(globalThis, 'self', {
+    configurable: true, value: { postMessage(message) { preview = message } },
+  })
+  await import('../../apps/playground/browser/worker.js')
+  self.onmessage({ data: { template, data: '{}', motion: true, revision: 1 } })
+  console.log(JSON.stringify({ suggestions, tip, description, preview }))
+} else {
+  const { main } = await import('../../lib/cli.js')
+  await main(process.argv.slice(2))
+}

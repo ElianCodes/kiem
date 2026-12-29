@@ -21,6 +21,7 @@ export async function createDevServer(
   middlewareMode = false,
 ): Promise<ViteDevServer> {
   const client = readFileSync(new URL('./client.js', import.meta.url), 'utf8')
+  const motionSheets = new Map<string, string>()
   return createServer({
     root,
     appType: 'custom',
@@ -77,6 +78,11 @@ export async function createDevServer(
             // A loader is server code even during development. Do not serve its source as a JS asset.
             if (apiModule.test(path) || /\.page\.[cm]?[jt]s$/i.test(path) || path === '/kiem.config.json') {
               res.writeHead(404).end('Not Found')
+              return
+            }
+            if (motionSheets.has(path) && (req.method === 'GET' || req.method === 'HEAD')) {
+              res.writeHead(200, { 'Content-Type': 'text/css; charset=utf-8', 'Cache-Control': 'no-store' })
+              res.end(req.method === 'HEAD' ? undefined : motionSheets.get(path))
               return
             }
             if (path === '/_kiem/tailwind.css' && (req.method === 'GET' || req.method === 'HEAD')) {
@@ -146,12 +152,17 @@ export async function createDevServer(
                 const params = match(route.pattern, notFound ? '/404' : path)
                 if (!params) continue
                 if (!('template' in route) || !isRead(method)) {
-                  const response = await runEndpoint(route, route.mod, params, nodeRequest(req, origin), readSite(root))
+                  const response = await runEndpoint(route, route.mod, params, nodeRequest(req, origin))
                   return await sendResponse(response, res, method === 'HEAD')
                 }
                 const request = route.mode === 'request' ? nodeRequest(req, origin) : undefined
                 const headers = new Headers({ 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' })
-                const html = await renderPage(route, route.mod, params, clientPath, request, undefined, request ? headers : undefined)
+                const motionTrace = route.motionPlan?.(route.mode)
+                const page = !motionTrace ? route : motionTrace.visit ? { ...route, motionTrace }
+                  : { ...route, motionHref: motionTrace.finish()?.report.source }
+                const html = await renderPage(page, route.mod, params, clientPath, request, undefined, request ? headers : undefined)
+                const sheet = motionTrace?.finish()
+                if (sheet) motionSheets.set(sheet.report.source, sheet.css)
                 const response = html instanceof Response ? html : new Response(
                   await vite.transformIndexHtml(path, html, target), { status: notFound ? 404 : 200, headers },
                 )

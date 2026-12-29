@@ -1,5 +1,6 @@
 export function load() {
   return {
+    motion: null,
     home: 'page',
     guide: null,
     docs: null,

@@ -1,0 +1,5 @@
+<main>
+  <h1>Test record saved</h1>
+  <p>No email was sent. Check the <a href="/api/signup/">local record</a>.</p>
+  <a href="/signup/">Try the same address again</a>
+</main>

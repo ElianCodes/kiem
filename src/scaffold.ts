@@ -1,5 +1,5 @@
 import { redirectConfig } from './redirects.js'
-import type { ProjectConfig } from './route.js'
+import type { CloudflareBindings, ProjectConfig } from './route.js'
 import { randomUUID } from 'node:crypto'
 import {
   existsSync,
@@ -17,7 +17,7 @@ import { issue, suggest } from './diagnostic.js'
 import { files as projectFiles, isEndpointFile, isPageFile, routeIdentity, routePattern } from './route-files.js'
 
 const framework = fileURLToPath(new URL('../', import.meta.url))
-export const featuresList = ['tailwind', 'markdown', 'node', 'cloudflare']
+export const featuresList = ['tailwind', 'markdown', 'node', 'cloudflare', 'motion']
 const templates: Record<string, string[]> = {
   minimal: ['src/pages/index.kiem'],
   demo: ['src/pages/index.kiem', 'src/components/Counter.kiem', 'public/style.css'],
@@ -26,6 +26,7 @@ export const templatesList = Object.keys(templates)
 const configFile = 'kiem.config.json'
 const json = (object: unknown) => JSON.stringify(object, null, 2) + '\n'
 type Files = Record<string, string | Buffer>
+type Config = Record<string, unknown> & { experimental?: Record<string, unknown>; hostActions?: string[] }
 
 // Inspect the whole path, including dangling links, before creating any directories.
 function destination(root: string, file: string): string {
@@ -67,7 +68,14 @@ function configLocation(text: string, offset: number) {
   return { line: lines.length, column: lines.at(-1)!.length + 1 }
 }
 
-function config(root: string): Record<string, unknown> {
+// Keep the spelling used by the host, including a final slash. Never accept
+// a pattern or a path whose segments need decoding or normalization.
+function hostActionPath(path: unknown) {
+  return typeof path === 'string' && path.startsWith('/') && !path.includes('//') &&
+    path.split('/').every(segment => segment !== '.' && segment !== '..' && /^[\w.~-]*$/.test(segment))
+}
+
+function config(root: string): Config {
   const path = destination(root, configFile)
   if (!existsSync(path)) return {}
   const text = readFileSync(path, 'utf8')
@@ -92,8 +100,18 @@ function config(root: string): Record<string, unknown> {
       file: configFile, ...configLocation(text, text.search(/\S/)), hint: 'Start with {} for the default settings.',
     })
   }
+  const { experimental, hostActions } = value
+  if (hostActions !== undefined && (!Array.isArray(hostActions) || !hostActions.every(hostActionPath)))
+    throw issue('INVALID_HOST_ACTIONS', 'config', '"hostActions" must be an array of exact local POST paths.', {
+      file: configFile, hint: 'Use "hostActions": ["/api/contact/"]. Remove origins, patterns, encoded characters, queries and fragments.',
+    })
+  if (experimental !== undefined && (!experimental || typeof experimental !== 'object' || Array.isArray(experimental)))
+    throw issue('INVALID_CONFIG', 'config', '"experimental" must be a JSON object.', {
+      file: configFile, hint: 'Use "experimental": { "motion": true } to enable Motion.',
+    })
   for (const name of [...featuresList, 'generator']) {
-    if (!Object.hasOwn(value, name) || typeof value[name] === 'boolean') continue
+    const flags = name === 'motion' ? experimental ?? {} : value
+    if (!Object.hasOwn(flags, name) || typeof flags[name] === 'boolean') continue
     if (name === 'generator' && value[name] === 'name') continue
     // Avoid pointing at a nested key if a plugin uses the same name.
     const keys = [...text.matchAll(new RegExp(`"${name}"\\s*:`, 'g'))]
@@ -102,6 +120,10 @@ function config(root: string): Record<string, unknown> {
     if (name === 'generator')
       throw issue('INVALID_GENERATOR', 'config', 'Invalid "generator" setting.', {
         ...where, hint: 'Use true for Kiem and its version, "name" for Kiem alone, or false to skip automatic metadata.',
+      })
+    if (name === 'motion')
+      throw issue('INVALID_FEATURE_FLAG', 'config', '"experimental.motion" must be a boolean.', {
+        ...where, hint: 'Set "motion" to true or false inside "experimental".',
       })
     throw issue('INVALID_FEATURE_FLAG', 'config', `"${name}" must be a boolean.`, {
       ...where, hint: `Use "${name}": true or "${name}": false.`,
@@ -112,6 +134,8 @@ function config(root: string): Record<string, unknown> {
 
 export function readConfig(root: string) {
   const current = config(root)
+  // Validate for doctor and check, but keep resource IDs out of their reports.
+  cloudflareBindings(current)
   const generator: NonNullable<ProjectConfig['generator']> = current.generator === 'name' ? 'name' : current.generator !== false
   return {
     ...redirectConfig(current),
@@ -120,7 +144,49 @@ export function readConfig(root: string) {
     markdown: current.markdown === true,
     cloudflare: current.cloudflare === true,
     tailwind: current.tailwind === true,
+    ...(current.hostActions && { hostActions: current.hostActions }),
+    ...(current.experimental?.motion === true && { experimental: { motion: true } }),
   }
+}
+
+// Only copy resource declarations. Never merge arbitrary Wrangler options such as
+// build commands, remote access, routes or the generated ASSETS configuration.
+const bindingFields = {
+  kv_namespaces: ['binding', 'id'],
+  d1_databases: ['binding', 'database_name', 'database_id'],
+  r2_buckets: ['binding', 'bucket_name'],
+} satisfies Record<keyof CloudflareBindings, string[]>
+
+function cloudflareBindings(current: Config): CloudflareBindings | undefined {
+  const input = current.cloudflareBindings
+  if (input === undefined) return
+  function invalid(message: string, hint: string): never {
+    throw issue('INVALID_CLOUDFLARE_BINDINGS', 'config', message, { file: configFile, hint })
+  }
+  if (current.cloudflare !== true)
+    invalid('cloudflareBindings requires the Cloudflare adapter.', 'Run "kiem add cloudflare".')
+  if (!input || typeof input !== 'object' || Array.isArray(input))
+    invalid('cloudflareBindings must be an object.', 'Declare Worker resources in kv_namespaces, d1_databases or r2_buckets.')
+  const names = new Set(['ASSETS'])
+  for (const [kind, entries] of Object.entries(input)) {
+    if (!Object.hasOwn(bindingFields, kind) || !Array.isArray(entries))
+      invalid('Unsupported cloudflareBindings setting.', 'Use only kv_namespaces, d1_databases or r2_buckets arrays. Kiem owns the Worker entry, routes and assets.')
+    const keys = bindingFields[kind as keyof CloudflareBindings]
+    for (const [i, entry] of entries.entries()) {
+      const path = `cloudflareBindings.${kind}[${i}]`
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry) || Object.keys(entry).length !== keys.length ||
+          keys.some(key => typeof entry[key] !== 'string' || !entry[key].trim()))
+        invalid(`Invalid resource at ${path}.`, 'Provide exactly these nonempty string fields: ' + keys.join(', ') + '.')
+      if (!/^[A-Za-z_$][\w$]*$/.test(entry.binding) || names.has(entry.binding))
+        invalid(`Invalid or duplicate binding at ${path}.`, 'Use a distinct identifier for each resource. Kiem reserves ASSETS.')
+      names.add(entry.binding)
+    }
+  }
+  return input as CloudflareBindings
+}
+
+export function readCloudflareBindings(root: string) {
+  return cloudflareBindings(config(root))
 }
 
 export function readCloudflareDomain(root: string) {
@@ -146,19 +212,31 @@ function uniqueFeatures(features: string[], command: string) {
       const suggestion = suggest(name, featuresList)
       throw issue('UNKNOWN_FEATURE', 'scaffold', `Unknown feature "${name}".`, {
         suggestion,
-        hint: suggestion ? `Did you mean "${command} ${suggestion}"?` : 'Choose node, markdown, cloudflare or tailwind.',
+        hint: suggestion ? `Did you mean "${command} ${suggestion}"?` : 'Choose node, markdown, cloudflare, tailwind or motion.',
       })
     }
   }
   return [...new Set(features)]
 }
 
+function enable(current: Config, features: string[]) {
+  const added: string[] = []
+  for (const name of features) {
+    const flags = name === 'motion' ? (current.experimental ??= {}) : current
+    // Migrate the prototype's boolean only on explicit opt-in. Preserve unrelated plugin data.
+    if (name === 'motion' && typeof current.motion === 'boolean') delete current.motion
+    else if (flags[name] === true) continue
+    flags[name] = true
+    added.push(name)
+  }
+  return added
+}
+
 export function add(root: string, features: string[], dryRun = false) {
-  if (!features.length) throw issue('USAGE', 'scaffold', 'Usage: kiem add node | markdown | cloudflare | tailwind')
+  if (!features.length) throw issue('USAGE', 'scaffold', 'Usage: kiem add node | markdown | cloudflare | tailwind | motion')
   const current = config(root)
-  const added = uniqueFeatures(features, 'kiem add').filter((name) => current[name] !== true)
+  const added = enable(current, uniqueFeatures(features, 'kiem add'))
   if (!added.length) return { files: [], added, dryRun }
-  for (const name of added) current[name] = true
   if (!dryRun) {
     // Replace the config atomically. Keep settings unrelated to this invocation.
     const path = destination(root, configFile)
@@ -381,7 +459,9 @@ export function create(root: string, name: string, dryRun = false, options: Temp
     })
   }
   if (features.length) {
-    files[name + '/' + configFile] = json(Object.fromEntries(features.map((feature) => [feature, true])))
+    const settings: Config = {}
+    enable(settings, features)
+    files[name + '/' + configFile] = json(settings)
   }
   for (const file of templates[template]) {
     files[name + '/' + file] = readFileSync(join(framework, 'templates', template, file))

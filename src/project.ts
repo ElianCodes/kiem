@@ -1,8 +1,10 @@
+import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { markdown, markdownPage } from './markdown.js'
 import { compile, componentLocation, unknownComponent, type Template } from './template.js'
 import { contextualize, DiagnosticError, DiagnosticGroup, issue } from './diagnostic.js'
+import { isMotionAttribute, planMotion } from './motion.js'
 import { readConfig } from './scaffold.js'
 import { allowedMethods } from './endpoint.js'
 import { pathnameFor, type ApiRoute, type Loader, type Page } from './route.js'
@@ -16,6 +18,7 @@ export type Route = (Page | ApiRoute) & {
   mod: Loader
   mode: 'static' | 'request'
   paths: string[]
+  motionPlan?: ReturnType<typeof planMotion>
 }
 
 function graph(template: Template, all: Map<string, Template>, route: string, errors: Map<string, DiagnosticError>) {
@@ -78,8 +81,14 @@ function failIfAny(errors: DiagnosticError[]) {
   if (errors.length > 1) throw new DiagnosticGroup(errors)
 }
 
+function motionPath(css: string) {
+  const hash = createHash('sha256').update(css).digest('hex').slice(0, 12)
+  return `/_kiem/motion-${hash}.css`
+}
+
 export async function discover(root: string, loadModule: (file: string) => Promise<Loader>) {
   const config = readConfig(root)
+  const preserve = config.experimental?.motion ? isMotionAttribute : undefined
   const source = (file: string) => readFileSync(join(root, file), 'utf8')
   const all = new Map<string, Template>()
   const layouts = new Set<string>()
@@ -114,7 +123,7 @@ export async function discover(root: string, loadModule: (file: string) => Promi
   for (const [name, path] of sources) {
     const kind = layouts.has(name) ? 'layout' : 'component'
     try {
-      all.set(name, compile(source(path), path, { kind, layouts }))
+      all.set(name, compile(source(path), path, { kind, layouts, preserve }))
     } catch (error) {
       errors.push(contextualize(error, 'TEMPLATE_ERROR', 'compile', { file: path }))
     }
@@ -146,7 +155,7 @@ export async function discover(root: string, loadModule: (file: string) => Promi
         requireMarkdown(config, path)
         input = markdownPage(input)
       }
-      const template = compile(input, path, { kind: 'page', layouts })
+      const template = compile(input, path, { kind: 'page', layouts, preserve })
       const modules = ['ts', 'js', 'mjs']
         .map((ext) => `src/pages/${stem}.page.${ext}`)
         .filter((f) => existsSync(join(root, f)))
@@ -166,7 +175,11 @@ export async function discover(root: string, loadModule: (file: string) => Promi
     hint: 'Add a .kiem or .html page under src/pages.',
   })
   const references = new Map<string, DiagnosticError>()
-  const pending = pages.map((page) => ({ ...page, ...graph(page.template, all, page.pattern, references) }))
+  const pending = pages.map(page => {
+    const resolved = graph(page.template, all, page.pattern, references)
+    const motionPlan = preserve ? planMotion([page.template, ...Object.values(resolved.components)], motionPath) : undefined
+    return { ...page, ...resolved, motionPlan }
+  })
   failIfAny([...references.values()])
 
   // Only execute application code once structural checks pass.
@@ -216,8 +229,8 @@ export async function discover(root: string, loadModule: (file: string) => Promi
         ...where, hint: 'Export a function such as export function load() { return {} }.',
       })
     if ((mode === 'request' || methods) && !config.node && !config.cloudflare)
-      throw issue('MISSING_ADAPTER', 'config', 'Request rendering requires "kiem add node" or "kiem add cloudflare".', {
-        ...where, hint: 'Enable an adapter for your host or use static rendering.',
+      throw issue('MISSING_ADAPTER', 'config', (methods ? 'A POST action' : 'Request rendering') + ' requires "kiem add node" or "kiem add cloudflare".', {
+        ...where, hint: methods ? 'Enable an adapter to serve POST even when GET is static.' : 'Enable an adapter for your host or use static rendering.',
       })
     let paths = [pattern]
     if (mode === 'static' && pattern.includes('[')) {
@@ -278,7 +291,8 @@ export function serverRoutes(root: string, routes: Route[]) {
     const data = action ? { pattern, loader, methods, actionPaths: route.paths } :
       'template' in route ? {
         loader, pattern, methods, template: route.template, components: route.components,
-        clientSources: route.clientSources, clientScript: route.clientScript, tailwind: route.tailwind, generator: route.generator,
+        clientSources: route.clientSources, clientScript: route.clientScript, tailwind: route.tailwind,
+        generator: route.generator, motionHref: route.motionHref,
       } : { pattern, loader, methods }
     return `[${JSON.stringify(data)}, ${action ? '{ POST: m' + i + ' }' : 'm' + i}]`
   })

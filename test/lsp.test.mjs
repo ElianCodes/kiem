@@ -228,6 +228,63 @@ export function load() {
   assert.equal(flag.code, 'AMBIGUOUS_FLAG')
   assert.deepEqual(flag.range, { start: { line: 0, character: 18 }, end: { line: 0, character: 26 } })
   assert.equal(flag.relatedInformation[0].location.uri, url(component))
+  const photo = '<figure data-scroll="fade-up">Photo</figure>'
+  change(12, photo)
+  assert.deepEqual(await diagnostics(), [])
+  const preset = photo.indexOf('fade-up')
+  const config = join(project, 'kiem.config.json')
+  writeFileSync(join(root, 'kiem.config.json'), '{"experimental":{"motion":true}}')
+  assert.deepEqual(await follow(preset, 'completion'), []) // Parent project cannot opt this site in.
+  assert.equal(await follow(preset, 'hover'), null)
+  writeFileSync(config, '{"experimental":{"motion":true}}')
+  const [fade] = await follow(preset + 5, 'completion')
+  assert.deepEqual(fade.textEdit, {
+    range: { start: { line: 0, character: preset }, end: { line: 0, character: preset + 7 } }, newText: 'fade-up',
+  })
+  assert.ok((await follow(preset + 5, 'hover')).contents.value.includes(fade.detail))
+  change(13, photo.replace('fade-up', 'fdae-up'))
+  const [motionTypo] = await diagnostics()
+  assert.equal(motionTypo.code, 'INVALID_MOTION')
+  assert.equal(motionTypo.range.start.character, preset)
+  const [repair] = await call('textDocument/codeAction', {
+    textDocument, range: motionTypo.range, context: { diagnostics: [motionTypo] },
+  })
+  assert.deepEqual(repair.edit.changes[uri], [{ range: motionTypo.range, newText: 'fade-up' }])
+  // The extension watches the config. Revalidate the same unsaved buffer on
+  // edits, deletion and recreation without waiting for a template edit.
+  const refreshConfig = () => notify('workspace/didChangeWatchedFiles', { changes: [] })
+  writeFileSync(config, '{"experimental":{"motion":false}}')
+  refreshConfig()
+  assert.deepEqual(await diagnostics(), [])
+  assert.deepEqual(await call('textDocument/codeAction', { textDocument, range: motionTypo.range }), [])
+  writeFileSync(config, '{"experimental":{"motion":true}}')
+  refreshConfig()
+  assert.deepEqual(await diagnostics(), [motionTypo])
+  rmSync(config)
+  refreshConfig()
+  assert.deepEqual(await diagnostics(), [])
+  writeFileSync(config, '{"experimental":{"motion":true}}')
+  refreshConfig()
+  assert.deepEqual(await diagnostics(), [motionTypo])
+  change(14, photo)
+  assert.deepEqual(await diagnostics(), [])
+  for (const value of ['{"experimental":{"motion":false}}', '{"experimental":']) {
+    writeFileSync(config, value)
+    assert.deepEqual(await follow(preset, 'completion'), [])
+    assert.equal(await follow(preset, 'hover'), null)
+    assert.ok((await follow(2, 'completion')).some(item => item.label === 'figure'))
+  }
+  const form = `<form data-state='{"n":1}'><button data-on-click="n++">+</button></form>`
+  change(15, form)
+  const [implicit] = await diagnostics()
+  assert.equal(implicit.code, 'IMPLICIT_FORM_SUBMIT')
+  assert.equal(implicit.severity, 2)
+  const [buttonFix] = await call('textDocument/codeAction', {
+    textDocument, range: implicit.range, context: { diagnostics: [implicit] },
+  })
+  assert.deepEqual(buttonFix.edit.changes[uri], [{ range: implicit.range, newText: 'type="button" data-on-click' }])
+  change(16, form.replace('data-on-click', 'type="submit" data-on-click'))
+  assert.deepEqual(await diagnostics(), [])
   notify('textDocument/didClose', { textDocument })
   assert.deepEqual(await diagnostics(), [])
   assert.equal(existsSync(sentinel), false)

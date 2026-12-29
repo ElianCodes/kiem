@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { bindingReference, completions, definition, hover, stateReference } from '../lib/editor-features.js'
+import { motionDescriptions } from '../lib/motion-descriptions.js'
 
 const components = new Map([
   ['Card', 'src/components/Card.kiem'],
@@ -13,8 +14,8 @@ function at(markup) {
   return [markup.replace('|', ''), offset, components]
 }
 
-function labels(markup) {
-  const items = completions(...at(markup))
+function labels(markup, motion = false) {
+  const items = completions(...at(markup), motion)
   assert.equal(new Set(items.map(item => item.label)).size, items.length)
   for (const item of items) {
     assert.ok(item.detail)
@@ -48,6 +49,57 @@ test('attribute completions respect targets and already supplied attributes on e
   assert.ok(labels('<code data-s|').includes('data-syntax'))
   assert.deepEqual(labels('<a hr|'), ['href'])
   assert.deepEqual(labels('<p title="data-|">'), [])
+})
+
+test('experimental Motion completes literal presets on compatible elements and explains the native effect', () => {
+  const choices = source => labels(source, true)
+  assert.deepEqual(labels('<figure data-sc|>'), [])
+  assert.deepEqual(labels('<figure data-scroll="|">'), [])
+  assert.equal(hover(...at('<figure data-sc|roll="fade-up">')), undefined)
+  assert.equal(hover(...at('<figure data-scroll="fade-|up">')), undefined)
+  assert.deepEqual(choices('<figure data-sc|>'), ['data-scroll'])
+  assert.deepEqual(choices('<figure data-scroll="|">').sort(), ['fade-up', 'turn', 'zoom-in'])
+  assert.deepEqual(choices('<article data-scroll="zo|'), ['zoom-in'])
+  assert.deepEqual(choices('<img data-scroll="cu|">'), ['curtain'])
+  assert.deepEqual(choices('<div data-scroll="pr|">'), ['progress'])
+  assert.deepEqual(choices('<li data-scroll="fly|">'), ['fly-through'])
+  assert.deepEqual(choices('<header data-scroll="fo|">'), ['fold'])
+  assert.deepEqual(choices('<nav data-scroll="fo|">'), [])
+  assert.deepEqual(choices('<span data-scroll="mi|">'), ['milestone'])
+  assert.deepEqual(choices('<ol data-scroll="st|">'), ['stack'])
+  assert.deepEqual(choices('<li data-scroll="st|">'), [])
+  assert.deepEqual(choices('<section data-scroll="ho|">'), ['horizontal'])
+  assert.deepEqual(choices('<div data-scroll="rev|">'), ['reverse-columns'])
+  assert.deepEqual(choices('<section data-scroll="ca|">'), ['carousel'])
+  assert.deepEqual(choices('<ul data-scroll="co|">'), ['cover-flow'])
+  assert.deepEqual(choices('<img data-scroll="pa|">'), ['parallax'])
+  assert.deepEqual(choices('<nav data-scroll="sh|">'), ['shadows'])
+  assert.deepEqual(choices('<article data-reveal="|">'), ['fade-up'])
+  assert.deepEqual(choices('<details data-motion="|">'), ['expand'])
+  assert.deepEqual(choices('<dialog data-motion="|">'), ['fade-up'])
+  assert.deepEqual(choices('<div data-place="|" popover>'), ['bottom-start'])
+  assert.deepEqual(choices('<div popover="auto" data-motion="f|" data-place="bottom-start">'), ['fade-up'])
+  assert.deepEqual(choices('<div data-motion="fade-up" data-pl| popover>'), ['data-place'])
+  const tips = hover(...at('<figure data-sc|roll="fade-up">'), true)
+  assert.ok(tips.includes(motionDescriptions['scroll:fade-up']))
+  assert.ok(tips.includes(motionDescriptions['scroll:zoom-in']))
+  const preset = hover(...at('<figure data-scroll="fade-|up">'), true)
+  assert.ok(preset.includes(motionDescriptions['scroll:fade-up']))
+  assert.ok(!preset.includes('zoom-in'))
+})
+
+test('Motion excludes conflicts, component calls, dynamic popovers and invalid targets', () => {
+  for (const markup of [
+    '<Card data-sc| />', '<slot data-re| />', '<template data-sc|>', '<script data-sc|>',
+    '<div data-mo|>', '<article data-motion="|">', '<dialog data-place="|">',
+    '<div data-bind-popover="flag" data-pl|>', '<div popover="{{ mode }}" data-mo|>',
+    '<div popover data-pl| data-place="bottom-start">', '<div data-scroll="{{ pr| }}">',
+    '<div data-bind-data-scroll="pr|">',
+    '<p data-sc| data-reveal="fade-up">', '<details data-motion="expand" data-re|>',
+    '<div data-scroll="zoom-in" data-reveal="|">', '<p data-re| data-bind-data-scroll="effect">',
+    '<!-- <details data-mo|> -->', '<script>"<figure data-sc|>"</script>',
+  ]) assert.deepEqual(labels(markup, true), [], markup)
+  assert.equal(hover(...at('<Card data-sc|roll="fade-up" />'), true), undefined)
 })
 
 test('hover and definition use precise tag and attribute boundaries in UTF-16', () => {

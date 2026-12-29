@@ -1,0 +1,33 @@
+.directory {
+  margin: auto;
+  width: min(100%, 38rem);
+  border: 1px solid #112e292e;
+  background: #fffcf4;
+  border-radius: 1.1rem;
+  box-shadow: 0 1rem 2rem #112e290a;
+}
+.directory h3 { font: italic 2rem Georgia, serif; padding: 1.3rem 1.5rem; border-bottom: 1px solid #112e292e }
+.directory ol { max-height: min(60svh, 24rem); overflow-y: auto; list-style: none }
+.directory li {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  margin-inline: clamp(.8rem, 3vw, 1.5rem);
+  padding-block: .9rem;
+  font-weight: 600;
+}
+.directory li + li { border-top: 1px solid #112e2916 }
+.directory li span {
+  display: grid;
+  place-items: center;
+  width: 2.8rem;
+  aspect-ratio: 1;
+  background: #ffaf8a;
+  border-radius: 50%;
+  font: .86rem var(--mono);
+}
+.directory li:nth-child(3n) span { background: #bcbbf2 }
+.directory li:nth-child(3n+1) span { background: var(--lime) }
+.directory small { display: block; font-weight: 400; color: #536457 }
+.directory i { margin-left: auto; font: italic 1rem Georgia, serif }
+@media (width < 29rem) { .directory i { display: none } }

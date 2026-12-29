@@ -16,7 +16,7 @@
     <link rel="stylesheet" href="/style.css">
   </head>
   <body>
-    <SiteHeader data-bind-home="home" data-bind-guide="guide" data-bind-docs="docs" data-bind-examples="examplesPage" />
+    <SiteHeader data-bind-motion="motion" data-bind-home="home" data-bind-guide="guide" data-bind-docs="docs" data-bind-examples="examplesPage" />
 
     <main class="frame guide" id="main">
       <Guide data-bind-tutorial="tutorial">

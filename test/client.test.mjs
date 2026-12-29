@@ -194,3 +194,41 @@ test('a native reset restores bound keys only for that form and respects cancell
   await Promise.resolve()
   assert.deepEqual(values(), ['Sam', true, '2', 'Eli', 'Sam', '2'])
 })
+
+test('untouched controls use state even when their HTML defaults differ or are implicit', () => {
+  const doc = documentFor(`<section data-state='{"name":"Ada","qty":8,"color":"blue","mail":false}'>
+    <input data-model="name" value="Sam">
+    <textarea data-model="name">Guest</textarea>
+    <input type="email" data-model="name" value="  old@example.com  ">
+    <input type="number" data-model="qty" value="2">
+    <input type="range" data-model="qty">
+    <input type="checkbox" data-model="mail" checked>
+    <input type="radio" data-model="color" value="red" checked>
+    <select data-model="color"><option>red</option><option>blue</option></select>
+    <select data-model="color"><option>blue</option><option selected>red</option></select>
+    <select data-model="color"><option disabled>Choose</option><option>red</option><option>blue</option></select>
+    <select size="2" data-model="color"><option>red</option><option>blue</option></select>
+  </section>`)
+  mount(doc)
+  const [name, note, email, qty, range, mail, red, ...selects] = doc.querySelectorAll('[data-model]')
+  assert.deepEqual([name.value, note.value, email.value, qty.value, range.value, mail.checked, red.checked],
+    ['Ada', 'Ada', 'Ada', '8', '8', false, false])
+  assert.deepEqual(selects.map(select => select.value), ['blue', 'blue', 'blue', 'blue'])
+})
+
+test('the last edited peer in document order wins, and an unfinished number stays out of state', () => {
+  const doc = documentFor(`<div data-state='{"q":"","n":4}'>
+    <input data-model="q"><textarea data-model="q"></textarea><input data-model="q">
+    <input type="number" data-model="n" value="4"><output data-value="n"></output>
+  </div>`)
+  const [first, second, third, num] = doc.querySelectorAll('[data-model]')
+  first.value = 'first'
+  second.value = 'second'
+  num.value = ''
+  mount(doc)
+  assert.deepEqual([first.value, second.value, third.value], ['second', 'second', 'second'])
+  assert.equal(num.value, '')
+  assert.equal(doc.querySelector('output').textContent, '4')
+  num.dispatchEvent(new doc.defaultView.Event('change'))
+  assert.equal(num.value, '4')
+})

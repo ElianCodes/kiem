@@ -1,5 +1,6 @@
 import { compile, render, validate } from 'kiem/template'
 import { parseFragment } from 'parse5'
+import { emptyMotion, isMotionAttribute, planMotion } from '../../../lib/motion.js'
 
 function problem(code, message, hint, file = 'index.kiem') {
   throw { diagnostic: { code, phase: 'validate', file, message, hint, severity: 'error' } }
@@ -53,7 +54,7 @@ function previewPolicy(html) {
   check(parseFragment(html))
 }
 
-self.onmessage = ({ data: { template, data, revision } }) => {
+self.onmessage = ({ data: { template, data, revision, motion } }) => {
   let ast
   try {
     let values
@@ -62,14 +63,21 @@ self.onmessage = ({ data: { template, data, revision } }) => {
     }
     if (!values || typeof values !== 'object' || Array.isArray(values))
       problem('INVALID_DATA', 'Data must be a JSON object.', 'Try { "title": "Welcome" }.', 'data.json')
-    ast = compile(template, 'index.kiem', { kind: 'page' })
+    const enabled = motion === true
+    ast = compile(template, 'index.kiem', { kind: 'page', preserve: enabled ? isMotionAttribute : undefined })
     limit(ast, values)
-    let html = render(ast, values)
+    const trace = enabled ? planMotion([ast])?.('static') : undefined
+    let html = render(ast, values, {}, undefined, trace?.visit)
     checkSize(html)
     html = validate(html, 'index.kiem', { template: ast, components: {} })
     checkSize(html)
     previewPolicy(html)
-    self.postMessage({ revision, html, ast, interactive: ast.interactive && /\sdata-state\s*=/i.test(html), diagnostics: [] })
+    const sheet = trace?.finish()
+    const { bytes, presets } = sheet?.report ?? emptyMotion()
+    self.postMessage({
+      revision, html, ast, interactive: ast.interactive && /\sdata-state\s*=/i.test(html), diagnostics: [],
+      ...(enabled && { motion: { css: sheet?.css ?? '', bytes, presets } }),
+    })
   } catch (error) {
     const d = error.diagnostic ?? {
       code: 'PREVIEW_ERROR', message: error.message, phase: 'render', severity: 'error',

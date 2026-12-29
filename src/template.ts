@@ -15,11 +15,12 @@ type Data = Record<string, unknown>
 type Point = { line: number; column: number }
 type Expression = Point & { path: string; decoded?: true }
 type Text = Array<string | Expression>
-type Attribute = { name: string; value: Text; bind: boolean }
+type Attribute = { name: string; value: Text; bind: boolean; location?: Point & { literalAt?: Point } }
 type Fill = Point & { name: string; children: Part[] }
 type Element = Point & {
   tag: string
   component: boolean
+  literalStart?: string
   end: string
   attrs: Attribute[]
   children: Part[]
@@ -30,6 +31,7 @@ type Element = Point & {
   text?: Expression
   markdown?: Expression
 }
+export type TemplateElement = Element
 type Part = string | Expression | Element
 
 /** A tree of data, never executable code. Safe to persist in a server build. */
@@ -132,7 +134,7 @@ const stateBindings = new WeakMap<Template, StateBinding[]>()
 
 // Only the kind of operation matters. Keys, literals and initial values
 // never enter the bundle or its cache key.
-function collectFeature(features: Set<ClientFeature>, key: string, value?: string, inputType?: string) {
+function collectFeature(features: Set<ClientFeature>, tag: string, key: string, value?: string, inputType?: string) {
   if (key === 'data-value') features.add('value')
   if (key === 'data-show') {
     features.add('show')
@@ -151,6 +153,10 @@ function collectFeature(features: Set<ClientFeature>, key: string, value?: strin
     }
   }
   if (key === 'data-model') {
+    if (tag === 'select') {
+      features.add('modelSelect')
+      return
+    }
     const type = inputType?.toLowerCase()
     if (type === undefined || type === 'checkbox') features.add('modelCheckbox')
     if (type === undefined || type === 'radio') features.add('modelRadio')
@@ -164,8 +170,8 @@ function collectFeature(features: Set<ClientFeature>, key: string, value?: strin
 export function possibleFeatures(templates: Template[]) {
   const features = new Set<ClientFeature>()
   for (const template of templates) {
-    for (const { key, value, inputType } of stateBindings.get(template) ?? []) {
-      collectFeature(features, key, value, inputType)
+    for (const { tag, key, value, inputType } of stateBindings.get(template) ?? []) {
+      collectFeature(features, tag, key, value, inputType)
       // A component may sit inside a form provided by its caller.
       if (key === 'data-model') features.add('modelReset')
     }
@@ -197,10 +203,11 @@ function htmlError(file: string, input: string, error: { startOffset: number; co
 type CompileOptions = {
   kind?: 'page' | 'component' | 'layout'
   layouts?: ReadonlySet<string>
+  preserve?: (attribute: string) => boolean
 }
 
 /** Read HTML tokens before browser tree repair so PascalCase and self-closing components survive. */
-export function compile(source: string, file: string, { kind, layouts }: CompileOptions = {}): Template {
+export function compile(source: string, file: string, { kind, layouts, preserve }: CompileOptions = {}): Template {
   const point = positions(source)
   const bindings: StateBinding[] = []
   function expression(raw: string, start: number): Expression {
@@ -245,7 +252,7 @@ export function compile(source: string, file: string, { kind, layouts }: Compile
     return out
   }
   const body: Part[] = []
-  const stack: Array<{ node: Element; start: number; fill?: boolean }> = []
+  const stack: Array<{ node: Element; start: number; openEnd?: number; fill?: boolean }> = []
   const components = new Set<string>()
   const slots = new Set<string>()
   let layoutRoot: Element | undefined
@@ -280,11 +287,19 @@ export function compile(source: string, file: string, { kind, layouts }: Compile
   const children = () => stack.at(-1)?.node.children ?? body
   // Keep contiguous static subtrees as original HTML. The renderer can copy
   // them without traversing each tag or allocating an attributes object.
-  const close = (node: Element, start: number) => {
+  const close = (node: Element, start: number, openEnd = offset, closeStart = offset) => {
     if (node.component || node.tag === 'slot' || node.each || node.when || node.text || node.markdown) return
     if (node.tag === 'code' && node.attrs.some(a => a.name === 'data-syntax')) return
-    if (!node.children.every((c) => typeof c === 'string')) return
-    if (node.attrs.some((a) => a.value.some((v) => typeof v !== 'string'))) return
+    const plain = node.children.every(c => typeof c === 'string')
+    if (!plain && (!preserve || !node.children.every(c => typeof c === 'string' || ('tag' in c && c.literalStart)))) return
+    if (node.attrs.some(a => a.value.some(v => typeof v !== 'string'))) return
+    // A trace needs to see these nodes, but must preserve the original bytes
+    // of otherwise static tags, including whitespace and boolean attributes.
+    if (!plain || (preserve && node.attrs.some(a => a.location))) {
+      node.literalStart = source.slice(start, openEnd)
+      node.end = source.slice(closeStart, offset)
+      return
+    }
     const siblings = children()
     siblings[siblings.length - 1] = source.slice(start, offset)
   }
@@ -453,6 +468,11 @@ export function compile(source: string, file: string, { kind, layouts }: Compile
             }
             element.attrs.push({
               name: target, bind,
+              ...(preserve?.(target.toLowerCase()) && { location: {
+                ...point(start),
+                // Never offer a source replacement for decoded or multiline values.
+                ...(/^[\w-]+$/.test(value) && source.startsWith(value, startOfValue) && { literalAt: point(startOfValue) }),
+              } }),
               value: bind ? [expression(value, startOfValue)] : parts(value, startOfValue, end),
             })
           }
@@ -474,7 +494,7 @@ export function compile(source: string, file: string, { kind, layouts }: Compile
           close(element, startOffset)
           return
         }
-        stack.push({ node: element, start: startOffset })
+        stack.push({ node: element, start: startOffset, openEnd: offset })
         if (component) return
         if (name === 'script') tokenizer.state = TokenizerMode.SCRIPT_DATA
         else if (rawTags.has(name)) tokenizer.state = TokenizerMode.RAWTEXT
@@ -497,7 +517,7 @@ export function compile(source: string, file: string, { kind, layouts }: Compile
             related: [{ file, line: opening.line, column: opening.column, message: `<${opening.tag}> opens here.` }],
           })
         }
-        if (!top.fill) close(top.node, top.start)
+        if (!top.fill) close(top.node, top.start, top.openEnd, token.location!.startOffset)
       },
       onEof(token) {
         before(token)
@@ -601,15 +621,15 @@ export function highlight(text: string, language: string) {
   ).join('')
 }
 
-function safeAttribute(name: string, value: unknown, file: string, expr: Expression) {
+function attributeProblem(name: string, value: unknown, file: string, expr: Expression) {
   if (/^(on|style$|srcdoc$|srcset$|imagesrcset$|ping$)/.test(name))
-    throw issue('UNSAFE_ATTRIBUTE', 'render', `unsafe dynamic attribute "${name}"`, {
+    return issue('UNSAFE_ATTRIBUTE', 'render', `unsafe dynamic attribute "${name}"`, {
       ...span(file, expr, expr.path.length), hint: 'Use a literal attribute or move this behavior into a separate script.',
     })
   if (/^(href|xlink:href|src|action|formaction|poster|cite|data|background)$/.test(name)) {
     const url = String(value).replace(/[\x00-\x20]/g, '')
     if (/^[a-z][a-z\d+.\-]*:/i.test(url) && !/^(?:https?|mailto|tel):/i.test(url))
-      throw issue('UNSAFE_URL', 'render', `unsafe URL in ${name}`, {
+      return issue('UNSAFE_URL', 'render', `unsafe URL in ${name}`, {
         ...span(file, expr, expr.path.length), hint: 'Use a relative URL or an http, https, mailto or tel URL.',
       })
   }
@@ -620,7 +640,12 @@ function attributeValue(value: Text, data: Data, file: string, state?: StateHint
   return resolved.length === 1 ? resolved[0] : resolved.join('')
 }
 
-function attributes(node: Element, data: Data, file: string, inherited?: string) {
+interface Recovery {
+  ids: Set<string>
+  omit: (error: DiagnosticError) => void
+}
+
+function attributes(node: Element, data: Data, file: string, inherited?: string, recovery?: Recovery) {
   const values: Data = Object.create(null)
   const bound = new Set(node.attrs.filter((attr) => attr.bind).map((attr) => attr.name.toLowerCase()))
   let state = inherited
@@ -640,8 +665,26 @@ function attributes(node: Element, data: Data, file: string, inherited?: string)
     const result = attributeValue(value, data, file, local ? inherited : stateForHint)
     if (local) state = scope(result)
     const expr = value.find((part) => typeof part !== 'string')
-    if (!node.component && expr) safeAttribute(key, result, file, expr)
-    values[name] = result
+    if (!node.component && expr) {
+      // Validate and emit the same string, even when a value has a custom toString().
+      const output = result == null || typeof result === 'boolean' ? result : String(result)
+      const problem = attributeProblem(key, output, file, expr)
+      if (problem) {
+        // Dropping a form action or a resource URL could redirect the request.
+        if (!recovery || node.tag !== 'a' || key !== 'href') throw problem
+        recovery.omit(problem)
+        continue
+      }
+      if (recovery && key === 'id' && output != null) {
+        const id = String(output)
+        if (recovery.ids.has(id)) {
+          recovery.omit(issue('DUPLICATE_ID', 'render', 'duplicate bound id', span(file, expr, expr.path.length)))
+          continue
+        }
+        recovery.ids.add(id)
+      }
+      values[name] = output
+    } else values[name] = result
   }
   return { props: values, state }
 }
@@ -664,7 +707,10 @@ export function render(
   data: Data,
   components: Record<string, Template> = {},
   trace?: ClientTrace,
+  onPreservedElement?: (node: TemplateElement) => void,
+  onOmission?: (error: DiagnosticError) => void,
 ): string {
+  const recovery = onOmission && { ids: new Set<string>(), omit: onOmission }
   type Slot = (name?: string, state?: string) => string | undefined
   function expand(t: Template, scope: Data, stack: string[], inherited?: string, slot?: Slot): string {
     // Record one path per source, only for components we actually expand.
@@ -692,7 +738,11 @@ export function render(
     function element(node: Element, locals: Data, parent?: string): string {
       if (node.when && !lookup(locals, node.when, t.file, parent, true)) return ''
       if (node.tag === 'slot' && stack.length) return slot?.(node.outlet, parent) ?? block(node.children, locals, parent)
-      const { props, state } = attributes(node, locals, t.file, parent)
+      if (onPreservedElement && node.attrs.some(a => a.location)) onPreservedElement(node)
+      if (node.literalStart) {
+        return node.literalStart + block(node.children, locals, parent) + node.end
+      }
+      const { props, state } = attributes(node, locals, t.file, parent, recovery)
       if (node.component) {
         if (!Object.hasOwn(components, node.tag)) {
           const suggestion = suggest(node.tag, Object.keys(components))
@@ -765,6 +815,7 @@ export function render(
 export function validate(
   html: string, file: string, page?: { template: Template; components: Record<string, Template>; generator?: string },
   features?: Set<ClientFeature>,
+  motionHref?: string,
 ): string {
   const doc = /^\s*(?:<!--[\s\S]*?-->\s*)*(?:<!doctype\b|<html\b)/i.test(html)
   const root = (doc ? parse : parseFragment)(html, {
@@ -821,7 +872,7 @@ export function validate(
           if (!clientAttrs.has(name) || name === 'data-state') continue
           attribute = name
           if (!local) throw new Error(`${name} requires data-state`)
-          if (features) collectFeature(features, name, value, tag === 'input' ? attrs.get('type') ?? '' : '')
+          if (features) collectFeature(features, tag, name, value, tag === 'input' ? attrs.get('type') ?? '' : '')
           if (name === 'data-on-click') parseAction(local, value)
           else if (name === 'data-show') {
             const visible = parseShow(local, value)()
@@ -889,7 +940,7 @@ export function validate(
     }
   }
   visit(root)
-  if (doc && page?.generator) {
+  if (doc && (page?.generator || motionHref)) {
     // Use the composed document and the same offsets as validation. Look only
     // at direct head children so script text, template contents and body tags
     // cannot suppress the generator. HTML also allows omitted head tags.
@@ -897,15 +948,17 @@ export function validate(
       parent.childNodes.find((n): n is DOM.Element => 'tagName' in n && n.tagName === name)
     const document = element(root, 'html')
     const head = document && element(document, 'head')
-    if (head && !head.childNodes.some(n => 'tagName' in n && n.tagName === 'meta' &&
-        n.attrs.some(a => a.name === 'name' && a.value.toLowerCase() === 'generator'))) {
+    const generator = head && !head.childNodes.some(n => 'tagName' in n && n.tagName === 'meta' &&
+        n.attrs.some(a => a.name === 'name' && a.value.toLowerCase() === 'generator')) ? page?.generator : undefined
+    if (head && (generator || motionHref)) {
       const offset = head.sourceCodeLocation?.endTag?.startOffset
         ?? head.sourceCodeLocation?.startTag?.endOffset
         ?? head.childNodes[0]?.sourceCodeLocation?.startOffset
         ?? document?.sourceCodeLocation?.startTag?.endOffset
         ?? root.childNodes.find(n => n.nodeName === '#documentType')?.sourceCodeLocation?.endOffset
       if (offset !== undefined) edits.push({ start: offset, end: offset,
-        text: `<meta name="generator" content="${escape(page.generator)}">` })
+        text: (generator ? `<meta name="generator" content="${escape(generator)}">` : '') +
+          (motionHref ? `<link rel="stylesheet" href="${escape(motionHref)}">` : '') })
     }
   }
   // Patch only the relevant spans. Serializing the parsed tree would

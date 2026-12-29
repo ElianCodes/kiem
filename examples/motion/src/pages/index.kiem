@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Motion, by nature · Kiem</title>
+    <meta name="description" content="Compare botanical prints with and without scroll animations. See how a single HTML attribute in Kiem turns into native CSS.">
+    <link rel="stylesheet" href="/style.css">
+  </head>
+  <body id="top">
+    <a class="skip" href="#main">Skip to examples</a>
+    <header>
+      <strong class="brand">Kiem</strong>
+      <span class="label">Experimental Motion</span>
+      <nav aria-label="Examples">
+        <a href="#scroll">Scroll</a>
+        <a href="#expand">Expand</a>
+        <a href="#place">Place</a>
+        <a href="#reveal">Reveal</a>
+      </nav>
+    </header>
+
+    <main id="main">
+      <section id="scroll">
+        <div class="intro">
+          <h1>Motion,<br><em>by nature.</em></h1>
+          <p>Give a print a little lift as it enters the page. Kiem turns one attribute into native CSS with no JavaScript.</p>
+          <pre class="sample"><code data-syntax="kiem">&lt;figure data-scroll="fade-up"&gt;…&lt;/figure&gt;</code></pre>
+          <p class="setup">Enable it on this branch with <code>kiem add motion</code>.</p>
+          <h2 class="label">01 / Scroll <span aria-hidden="true">↓</span></h2>
+          <p class="try-scroll">Stop when a print peeks into view. Switch between Before and After, then scroll back up to reverse the effect.</p>
+          <p class="note">The fern and clover share the fade. The marigold uses <code>data-scroll="zoom-in"</code>. All three follow your scroll position with <code>animation-timeline: view()</code>.</p>
+        </div>
+        <div class="gallery">
+          <div class="cover" aria-hidden="true">
+            <div class="fan"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          </div>
+          <fieldset class="compare">
+            <legend>Compare scroll effects on the prints</legend>
+            <label><input id="before" type="radio" name="prints" value="before"> Before</label>
+            <label><input id="after" type="radio" name="prints" value="after" checked> After</label>
+          </fieldset>
+          <p class="fallback">Your browser lacks support for this scroll effect. The prints stay visible.</p>
+          <p class="reduced">Your system requests reduced motion, so the prints stay still.</p>
+          <figure data-scroll="fade-up" id="fern">
+            <div class="frond" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+            <figcaption>Fern <code>fade-up</code></figcaption>
+          </figure>
+          <figure data-scroll="zoom-in" id="marigold">
+            <div class="bloom" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+            <figcaption>Marigold <code>zoom-in</code></figcaption>
+          </figure>
+          <figure data-scroll="fade-up" id="clover">
+            <div class="clover" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+            <figcaption>Clover <code>fade-up</code></figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section id="expand">
+        <div class="intro">
+          <span class="label">02 / Expand</span>
+          <h2>Unfold a <em>note.</em></h2>
+          <p>Open the field note, then close it. The panel adjusts to the text, even when the lines wrap.</p>
+          <pre><code data-syntax="kiem">&lt;details data-motion="expand"&gt;
+  &lt;summary&gt;Field note&lt;/summary&gt;
+  …
+&lt;/details&gt;</code></pre>
+          <p>Where supported, <code>interpolate-size: allow-keywords</code> lets CSS animate to the natural height of <code>::details-content</code>.</p>
+        </div>
+        <div class="study paper">
+          <details data-motion="expand" id="field-note">
+            <summary>Field note</summary>
+            <p>Look at the fern above. Four pairs of leaflets share one stem. Narrow the window and open this note again to see how its height changes.</p>
+          </details>
+        </div>
+      </section>
+
+      <section id="place">
+        <div class="intro">
+          <span class="label">03 / Place</span>
+          <h2>Stay <em>close.</em></h2>
+          <p>Open the palette, then scroll. With CSS anchor positioning it follows the button, flipping above it if space runs out. Press Esc to dismiss it.</p>
+          <pre><code data-syntax="kiem">&lt;button type="button" popovertarget="inks"&gt;
+  Show inks
+&lt;/button&gt;
+&lt;div popover id="inks"
+  data-place="bottom-start"
+  data-motion="fade-up"&gt;…&lt;/div&gt;</code></pre>
+          <p>The button becomes the anchor through <code>popovertarget</code>. CSS tries <code>flip-block</code> first if the palette would overflow.</p>
+        </div>
+        <div class="study palette">
+          <button type="button" popovertarget="inks">Show inks</button>
+          <div popover id="inks" data-place="bottom-start" data-motion="fade-up">
+            <ul>
+              <li>Forest <code>#143D30</code></li>
+              <li>Lime <code>#C5F47E</code></li>
+              <li>Apricot <code>#FFB77C</code></li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section id="reveal">
+        <div class="intro">
+          <span class="label">04 / Reveal · Experimental</span>
+          <h2>One last <em>bloom.</em></h2>
+          <p>Stop scrolling when the daisy appears. Its animation finishes on its own and plays only once.</p>
+          <pre><code data-syntax="kiem">&lt;figure data-reveal="fade-up"&gt;…&lt;/figure&gt;</code></pre>
+          <p>This uses the experimental <code>animation-trigger</code> property with <code>play-once</code>. If your browser lacks support, the flower is already there.</p>
+        </div>
+        <figure data-reveal="fade-up" id="daisy">
+          <div class="bloom" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+          <figcaption>Daisy <code>play-once</code></figcaption>
+        </figure>
+      </section>
+    </main>
+    <footer><span>Kiem · Experimental Motion</span><a href="#top">Back to top ↑</a></footer>
+  </body>
+</html>

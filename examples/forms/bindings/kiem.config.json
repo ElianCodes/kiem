@@ -1,0 +1,10 @@
+{
+  "node": true,
+  "markdown": true,
+  "cloudflare": true,
+  "cloudflareBindings": {
+    "kv_namespaces": [
+      { "binding": "SIGNUPS", "id": "00000000000000000000000000000000" }
+    ]
+  }
+}

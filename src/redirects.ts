@@ -1,6 +1,6 @@
 import { issue } from './diagnostic.js'
 import { isRead, methodNotAllowed } from './endpoint.js'
-import { match } from './route.js'
+import { match, type requestHandler } from './route.js'
 import type { Route } from './project.js'
 
 type Slash = 'always' | 'never' | 'ignore'
@@ -60,7 +60,7 @@ const base = (path: string) => path.replace(/\/$/, '') || '/'
 export const pageURL = (path: string, slash?: Slash) => path === '/' || slash === 'never' ? path : path + '/'
 
 export function planRedirects(
-  config: RedirectConfig & { node: boolean; cloudflare: boolean },
+  config: RedirectConfig & { node: boolean; cloudflare: boolean; hostActions?: string[] },
   routes: Route[], files: string[], site?: string,
 ): RedirectPlan | undefined {
   const { redirects = [], trailingSlash: slash, node, cloudflare } = config
@@ -144,6 +144,13 @@ export function planRedirects(
     rules.push(rule)
     if (page && source !== '/') rules.push({ ...rule, from: rule.from === source ? source + '/' : source })
   }
+  // A move rejects POST, including on the expanded slash spelling. A host
+  // rewrite for the identical URL would make the result depend on dispatch order.
+  const delegated = new Set(config.hostActions)
+  for (const { from } of rules) {
+    if (delegated.has(from)) fail('CONFLICT', 'A redirect shadows the host POST at ' + from,
+      'Use separate URLs for a page move and a host-managed form submission.')
+  }
   const plan: RedirectPlan = {
     schema: 1, executor: node ? 'node' : worker ? 'cloudflare-worker' : 'cloudflare-assets', rules, canonical,
   }
@@ -176,13 +183,10 @@ export function redirectHandler(plan: RedirectPlan) {
   }
 }
 
-export function withRedirects(
-  plan: RedirectPlan,
-  next: (request: Request, env?: Record<string, unknown>) => Promise<Response | undefined>,
-) {
+export function withRedirects(plan: RedirectPlan, next: ReturnType<typeof requestHandler>) {
   const redirect = redirectHandler(plan)
-  const handle = async (request: Request, env?: Record<string, unknown>) =>
-    (await redirect(request)) ?? next(request, env)
+  const handle = async (...args: Parameters<typeof next>) =>
+    (await redirect(args[0])) ?? next(...args)
   return Object.assign(handle, { acceptsWrites: true })
 }
 

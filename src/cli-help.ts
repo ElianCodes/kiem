@@ -3,13 +3,15 @@ const topics: Record<string, string> = {
   version: 'kiem version\nPrint the installed Kiem version. Equivalent to kiem --version.',
   help: 'kiem help [command]\nList commands or show help for a single command, e.g. kiem help make.',
 
-  why: `kiem why [route] [--js] [--css] [--server] [--links] [--root <dir>] [--json]
+  why: `kiem why [route] [--js] [--css] [--server] [--links] [--motion] [--source] [--root <dir>] [--json]
 
 Explain what a route ships and when Kiem renders it. Omit the route to
 see every page. Defaults to --js, --css and --server. Add --links for destinations.
 
   --js       Trace bindings, runtime features and authored scripts
   --css      Trace direct stylesheet links, inline <style> blocks and Tailwind
+  --motion   Explain experimental motion, preset counts and template locations
+  --source   Include the generated CSS with --motion
   --links    Trace local links, anchors and assets in generated HTML
   --server   Identify the page or loader that determines when HTML is generated
   --root     Choose a project directory
@@ -18,6 +20,7 @@ see every page. Defaults to --js, --css and --server. Add --links for destinatio
   kiem why                     What does each route ship?
   kiem why /                   How does the home page work?
   kiem why / --js --css        Which scripts and styles reach the browser?
+  kiem why / --motion --source  How does the browser animate this page?
   kiem why /guide --server     Does the guide need a server?
   kiem why /guide --links      Where do links and assets resolve?
   kiem why --css --json        Which stylesheets does each page reference?
@@ -36,6 +39,7 @@ Existing settings are preserved. Repeating the command makes no further edits.
 
   markdown    Render Markdown pages and trusted fragments
   tailwind    Generate the Tailwind stylesheet
+  motion      Enable experimental.motion for native CSS effects and placement
   node        Enable the Node server adapter
   cloudflare  Generate a Wrangler configuration and a Worker when needed
 
@@ -45,6 +49,10 @@ Existing settings are preserved. Repeating the command makes no further edits.
 
   kiem add markdown tailwind --dry-run
   kiem add node
+  kiem add motion
+
+Try <figure data-scroll="fade-up">…</figure> below the fold.
+Run kiem why / --motion --source to see the generated CSS.
 
 No page loaders run. Use kiem doctor to review the enabled features.`,
 
@@ -149,7 +157,7 @@ Validate the project without replacing dist/. Kiem runs static loaders across
 the site. Supply a route to limit the rules below to one path.
 
   --static   Reject request rendering, API endpoints and form actions
-  --links    Check local links, anchors and assets in generated HTML
+  --links    Check local links, anchors, assets and form actions in generated HTML
   --seo      Warn about titles, descriptions, canonicals, Open Graph and JSON-LD
   --deny-warnings  Exit with 1 on SEO warnings (requires --seo)
   --max-js   Limit direct, uncompressed JavaScript bytes per route
@@ -168,15 +176,16 @@ SEO checks skip request routes, error pages and pages marked noindex.
 Even for one route, Kiem compares titles and canonicals across the site.
 Site-wide link checks skip request bodies. A request route selected with
 --links fails because it has no static HTML. External URLs are never fetched.
+Exact POST paths in hostActions are reported separately. Verify those rewrites on your host.
 Checks exit with 1 on failure. Use kiem why / --js to trace a budget failure.`,
 
   doctor: `kiem doctor [--root <dir>] [--json]
 
-Check the runtime, build tools, configuration and source file names without
+Check the runtime, build tools, configuration and page exports without
 running page loaders. See which adapters and integrations are enabled.
 
   --root   Choose a project directory
-  --json   Return versions, configuration, pages and API endpoints
+  --json   Return versions, configuration, routes and server requirements
 
   kiem doctor
   kiem doctor --root ./my-site --json

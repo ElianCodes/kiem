@@ -1,0 +1,48 @@
+.reading { color: var(--lime); --kiem-progress-layer: 16 }
+.cover {
+  --kiem-fold-height: 60px;
+  --kiem-fold-layer: 12;
+  --kiem-fold-shadow: 0 .3rem 1.5rem #091d242b;
+  contain: layout;
+  height: max(25rem, 100svh);
+  overflow: clip;
+  color: var(--paper);
+  background: var(--ink);
+}
+.cover-view, .cover::after {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.cover-view { object-fit: cover; object-position: 50% 43% }
+.cover::after {
+  content: "";
+  background: linear-gradient(#0e252ac4, transparent 22%, transparent 42%, #061f25db 100%);
+}
+.cover-title {
+  pointer-events: none;
+  position: absolute;
+  inset: auto 4.5vw 0;
+  padding-bottom: 5svh;
+  z-index: 1;
+}
+.cover-title > p:first-child { font: .8rem var(--mono); letter-spacing: .11em; text-transform: uppercase }
+.cover-title h1 {
+  font-size: min(13.8vw, 24svh);
+  line-height: 1;
+  font-weight: 500;
+  letter-spacing: -.08em;
+  margin: .05em 0 .24em -.045em;
+}
+.cover-title em { font: italic 400 1.05em/1 Georgia, serif; letter-spacing: -.065em; color: var(--lime) }
+.cover .colophon { padding: 1.15rem 0 0; border-top: 1px solid #f7f4e980 }
+.cover .colophon span:last-child { text-align: right }
+@media (width < 39rem) {
+  .cover-title h1 { font-size: min(26vw, 18svh); line-height: .96; margin-top: .16em }
+  .cover-title em { display: block }
+}
+@media (max-height: 27rem) {
+  .cover-title h1 { font-size: min(13.8vw, 14svh) }
+  .cover .colophon { display: none }
+}

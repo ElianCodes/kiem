@@ -37,7 +37,9 @@ npm run release:check
 
 `current` checks the version without changing files. The release check builds Kiem and packs both archives into `.kiem/artifacts/`. It starts a temporary npm registry on loopback and runs `npm create` in a fresh directory with an empty npm cache. The test can fetch missing third-party tarballs from the public URLs in the lockfile. Both Kiem packages always come from the local archives.
 
-The first run verifies that non-interactive defaults create a minimal project and skip Git and dependency installation. The second selects the demo with Tailwind, initializes Git and installs dependencies. It verifies package integrity, starts the dev server on a free port and checks that the counter and stylesheet load. The production build must link to the public guide and CLI reference and leave `/guide/` available for the project to use.
+The first run verifies that non-interactive defaults create a minimal project and skip Git and dependency installation. The second selects the demo with `--add tailwind,motion`, initializes Git and installs dependencies. It verifies package integrity, starts the dev server on a free port and checks that the counter and stylesheet load. The production build must link to the public guide and CLI reference and leave `/guide/` available for the project to use.
+
+The installed CLI also builds the minimal project before and after `kiem add motion`. Two figures using `data-scroll="fade-up"` must share the same stylesheet as one. Its contents must match `kiem why / --motion --source`. Removing the final attribute must drop the stylesheet from the page and the build output. Each build must ship zero JavaScript.
 
 ## One-time setup
 

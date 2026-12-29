@@ -5,9 +5,11 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { html as htmlSpec, parse, type DefaultTreeAdapterTypes as DOM } from 'parse5'
 import { build, createServer, type InlineConfig } from './vite.js'
-import { contextualize, issue } from './diagnostic.js'
+import { contextualize, issue, type Diagnostic } from './diagnostic.js'
+import { checkFormButtons } from './lint.js'
 import { fixLoaderStack } from './reporter.js'
 import { traceLinks, type LocalLink } from './links.js'
+import { emptyMotion, type MotionReport, type MotionTrace } from './motion.js'
 import type { SeoAudit } from './seo.js'
 import { discover, files, serverRoutes, type Route } from './project.js'
 import { assetRedirects, pageURL, planRedirects, redirectHandler, type RedirectPlan } from './redirects.js'
@@ -37,6 +39,7 @@ export interface Report {
   clientFeatures?: ClientFeature[]
   scripts: Resource[]
   dataBlocks?: Array<{ type: 'application/json' | 'application/ld+json'; bytes: number }>
+  motion?: MotionReport
   stylesheets: Resource[]
   jsBytes: number
   unmeasuredScripts: boolean
@@ -95,7 +98,7 @@ async function bundleServer(root: string, routes: Route[], files: string[], erro
     ${imports}
     ${redirects ? `import { withRedirects } from ${JSON.stringify(here('redirects.js'))}` : ''}
     const dispatch = requestHandler(
-      [${entries}], ${JSON.stringify(files)}, ${JSON.stringify(readSite(root))}, ${JSON.stringify(errorPage)}
+      [${entries}], ${JSON.stringify(files)}, ${JSON.stringify(errorPage)}
     )
     export const handler = ${redirects ? `withRedirects(${JSON.stringify(redirects)}, dispatch)` : 'dispatch'}
   `
@@ -140,7 +143,23 @@ async function bundleServer(root: string, routes: Route[], files: string[], erro
 import { fileURLToPath } from 'node:url'
 const directory = fileURLToPath(new URL('./client/', import.meta.url))
 const host = process.env.HOST || '127.0.0.1'
-const app = await serve(directory, handler, Number(process.env.PORT ?? 3000), host)
+const timeout = Number(process.env.KIEM_SHUTDOWN_TIMEOUT_MS ?? 10000)
+if (!Number.isInteger(timeout) || timeout < 1 || timeout > 2147483647)
+  throw new Error('KIEM_SHUTDOWN_TIMEOUT_MS must be an integer from 1 to 2147483647')
+const origin = process.env.KIEM_ORIGIN ?? ${JSON.stringify(readSite(root))}
+const app = await serve(directory, handler, Number(process.env.PORT ?? 3000), host, origin)
+function shutdown() {
+  if (!app.listening) return
+  app.close(() => process.exit(0))
+  // close() reaps idle sockets once. Active requests can become idle afterwards.
+  setInterval(() => app.closeIdleConnections(), Math.min(50, Math.ceil(timeout / 10))).unref()
+  setTimeout(() => {
+    console.error('Kiem shutdown timed out after ' + timeout + ' ms')
+    process.exit(1)
+  }, timeout).unref()
+}
+process.on('SIGTERM', shutdown)
+process.on('SIGINT', shutdown)
 console.log('Kiem running at http://' + host + ':' + app.address().port)
 `),
   )
@@ -235,9 +254,9 @@ function resources(html: string, target: string, assets: Assets, doc: DOM.Docume
   }
 }
 
-interface AnalysisOptions { links?: boolean; seo?: SeoAudit }
+interface AnalysisOptions { links?: boolean; seo?: SeoAudit; warnings?: Map<string, Diagnostic[]> }
 
-async function prepare(root: string, { links, seo }: AnalysisOptions = {}) {
+async function prepare(root: string, { links, seo, warnings }: AnalysisOptions = {}) {
   const pub = join(root, 'public')
   if (lstatSync(pub, { throwIfNoEntry: false })?.isSymbolicLink())
     throw issue('PUBLIC_SYMLINK', 'build', 'public cannot be a symlink', { hint: 'Use a regular public directory inside your project.' })
@@ -285,6 +304,11 @@ async function prepare(root: string, { links, seo }: AnalysisOptions = {}) {
       clients.set(key, path)
       return path
     }
+    function emitMotion(trace?: MotionTrace) {
+      const sheet = trace?.finish()
+      if (sheet) assets.set(sheet.report.source, Buffer.from(sheet.css))
+      return sheet?.report ?? (config.experimental?.motion ? emptyMotion() : undefined)
+    }
     const reports: Report[] = []
     const requests: Route[] = []
     for (const route of routes) {
@@ -306,7 +330,10 @@ async function prepare(root: string, { links, seo }: AnalysisOptions = {}) {
           components: Object.keys(route.components),
           clientSources: route.clientSources,
         }
+        const motionTrace = route.motionPlan?.(route.mode)
         if (route.mode === 'request') {
+          const motion = emitMotion(motionTrace)
+          route.motionHref = motion?.source
           // No fake request at build time. Report the possible client code for this template.
           const features = possibleFeatures([route.template, ...Object.values(route.components)])
           const script = needsClient(features) ? await clientFor(features) : undefined
@@ -320,7 +347,11 @@ async function prepare(root: string, { links, seo }: AnalysisOptions = {}) {
             ...meta,
             ...(script && { clientFeatures: [...features].sort() }),
             scripts: script ? [{ source: script, bytes: jsBytes }] : [],
-            stylesheets: sheet ? [{ source: tailwindPath, bytes: sheet.byteLength }] : [],
+            ...(motion && { motion }),
+            stylesheets: [
+              ...(sheet ? [{ source: tailwindPath, bytes: sheet.byteLength }] : []),
+              ...(motion?.source ? [{ source: motion.source, bytes: motion.bytes }] : []),
+            ],
             jsBytes,
             unmeasuredScripts: custom,
           })
@@ -328,7 +359,7 @@ async function prepare(root: string, { links, seo }: AnalysisOptions = {}) {
         }
         const trace = new Map<string, string[]>()
         let selected: ClientFeature[] | undefined
-        const html = await renderPage(route, route.mod, match(route.pattern, path)!, features => {
+        const html = await renderPage(motionTrace ? { ...route, motionTrace } : route, route.mod, match(route.pattern, path)!, features => {
           selected = [...features].sort()
           return clientFor(features)
         }, undefined, trace)
@@ -343,12 +374,16 @@ async function prepare(root: string, { links, seo }: AnalysisOptions = {}) {
         assets.set(target, Buffer.from(html))
         // Locations let checks point into the generated HTML and preserve
         // original byte counts when the parser normalizes CRLF to LF.
-        const doc = parse(html, { sourceCodeLocationInfo: !!seo || html.includes('\r\n') })
+        const checkButtons = warnings && selected?.some(f => f === 'step' || f === 'toggle' || f === 'assign')
+        const doc = parse(html, { sourceCodeLocationInfo: !!seo || !!checkButtons || html.includes('\r\n') })
+        if (checkButtons) warnings.set(path, checkFormButtons(doc, meta.file, path))
+        const motion = emitMotion(motionTrace)
         if (!errorStatus) seo?.add(meta, doc)
         // A trusted Markdown fragment can supply all bindings from its loader.
         if (selected && !trace.size && route.loader) trace.set(route.loader, [meta.file, route.loader])
         reports.push({
           ...meta,
+          ...(motion && { motion }),
           ...(errorStatus && { errorStatus }),
           ...(selected && { clientFeatures: selected }),
           clientSources: selected ? [...trace.keys()] : [],
@@ -372,7 +407,7 @@ async function prepare(root: string, { links, seo }: AnalysisOptions = {}) {
       if (!assets.has('/robots.txt') && assets.has('/sitemap.xml'))
         assets.set('/robots.txt', Buffer.from(`User-agent: *\nAllow: /\nSitemap: ${site}/sitemap.xml\n`))
     }
-    if (links) traceLinks(reports, assets, site)
+    if (links) traceLinks(reports, assets, site, config.hostActions)
     return { reports, assets, requests, config, redirects }
   } catch (error) {
     fixLoaderStack(error, vite)
@@ -382,8 +417,13 @@ async function prepare(root: string, { links, seo }: AnalysisOptions = {}) {
   }
 }
 
+export async function analyzeProject(root: string, options: AnalysisOptions = {}) {
+  const { reports, redirects } = await prepare(root, options)
+  return { reports, redirectExecutor: redirects?.executor }
+}
+
 export async function analyze(root: string, options: AnalysisOptions = {}): Promise<Report[]> {
-  return (await prepare(root, options)).reports
+  return (await analyzeProject(root, options)).reports
 }
 
 export async function buildSite(root: string): Promise<Report[]> {

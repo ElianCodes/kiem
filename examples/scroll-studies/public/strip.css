@@ -1,0 +1,26 @@
+.study-strip {
+  --kiem-horizontal-gap: clamp(1rem, 3vw, 3rem);
+  background: var(--ink);
+  color: var(--paper);
+  display: grid;
+  justify-items: center;
+  padding-inline: var(--kiem-horizontal-gap);
+  gap: var(--kiem-horizontal-gap);
+}
+.study-strip figure { max-width: 49rem; padding-block: var(--kiem-horizontal-gap) }
+.study-strip img { display: block; width: 100%; height: auto }
+.study-strip figcaption {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: .75rem;
+  padding-top: 1rem;
+  font-size: clamp(1.2rem, 2.4vw, 2rem);
+  letter-spacing: -.04em;
+}
+.study-strip span {
+  color: var(--lime);
+  white-space: nowrap;
+  font: .75rem var(--mono);
+  letter-spacing: .05em;
+}

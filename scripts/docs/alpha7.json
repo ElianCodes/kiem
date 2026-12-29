@@ -1,0 +1,87 @@
+{
+  "tasks": {
+    "getting-started#install": "npm create kiem install start new project",
+    "getting-started#start": "dev server localhost",
+    "templates#data": "templates template loader data",
+    "templates#repeat": "data-each data-if loop list conditional render",
+    "templates#bindings": "data-bind data-text data-bind-href attribute attributes",
+    "templates#props": "pass child component boolean props noindex layout data-bind-featured ambiguous_flag",
+    "templates#syntax": "data-syntax highlight code samples",
+    "layouts#fill": "head metadata meta tag tags slot description title add page insert inject",
+    "state#scope": "data-state data-value",
+    "state#model": "data-model model two-way two way binding bind sync synchronize input field value checkbox form state",
+    "state#visibility": "data-show conditional visibility hide show warning alert message below zero negative less threshold value number",
+    "state#disclosure": "keyboard menu disclosure accessible escape focus aria-expanded",
+    "state#actions": "data-on-click click button action",
+    "routing#files": "file-based routing loader filename .page.ts .page.js .page.mjs",
+    "routing#drafts": "draft drafts underscore routes public hidden underscore_route",
+    "routing#generate": "generate static paths slug dynamic routes urls blog",
+    "rendering#static": "static rendering ssg",
+    "rendering#request": "request server side rendering ssr",
+    "error-pages#not-found": "404 missing page",
+    "error-pages#server-error": "500 server error",
+    "forms#form": "data-on-submit unsupported_event_directive native form submission keyboard",
+    "forms#action": "handle form submission action redirect submit",
+    "forms#api": "return json response api endpoint",
+    "forms#json": "send submit post json request body existing endpoint contact fetch",
+    "cli#help": "kiem help --help -h",
+    "cli#create": "--template --add --yes -y --dry-run --install --git",
+    "cli#extend": "kiem make add new component activate enable feature integration",
+    "cli#motion": "kiem add motion experimental.motion upgrade enable install",
+    "cli#serve": "kiem dev build preview --port -p --root",
+    "cli#format": "kiem fmt --check",
+    "cli#lint": "kiem lint --fix --deny-warnings",
+    "cli#why": "kiem why inspect routes --js --server --css --motion --source",
+    "cli#links": "--links broken links",
+    "cli#seo": "--seo seo duplicate title canonical open graph sharing preview seo_duplicate_title seo_missing_og",
+    "cli#check": "kiem check --max-js --static budget limit bytes javascript js zero json-ld structured data",
+    "cli#doctor": "kiem doctor version --version -v",
+    "diagnostics#scope": "unknown_property",
+    "diagnostics#json": "--json diagnostics",
+    "deployment#site": "sitemap site map robots exclude omit remove hide page url",
+    "routing#collection": "content collection collections markdown tag archive archives blog posts frontmatter static local notes draft social cards generate og:image",
+    "routing#rss": "rss feed blog.xml syndication guid pubdate",
+    "styling#images": "image images optimization srcset sizes responsive picture variants lazy loading webp",
+    "styling#motion": "motion scroll driven scroll-driven animation animations timeline reduced prefers-reduced-motion fade-up zoom-in",
+    "styling#presets": "data-scroll data-reveal data-motion data-place invalid_motion presets stack stacking cards carousel cover-flow parallax shadows fold milestone progress curtain turn horizontal reverse-columns expand popover",
+    "styling#motion-css": "motion css tree shaking tree-shaking generated stylesheet bytes",
+    "guide#data": "meetup schedule",
+    "guide#paths": "talk url",
+    "guide#why": "component added scripts javascript styles trace"
+  },
+  "scope": {
+    "styling#images": "Native HTML and an optional project script. No automatic resizing.",
+    "styling#motion": "Experimental. Try it in the playground or enable Motion in your project.",
+    "styling#presets": "Experimental Motion. Each example lists the HTML elements it needs.",
+    "routing#rss": "Project script. Rerun after edits and before build.",
+    "routing#collection": "Project recipe using Vite imports. No built-in collection API.",
+    "forms#api": "This example takes form fields and returns JSON. It does not show how to send a JSON body.",
+    "deployment#site": "Covers automatic exclusions and replacing the sitemap. No per-page setting is shown.",
+    "cli#check": "Covers byte budgets for scripts and inline JSON-LD."
+  },
+  "navigation": {
+    "First steps": [
+      "getting-started"
+    ],
+    "Write pages": [
+      "templates",
+      "layouts",
+      "state",
+      "routing",
+      "rendering",
+      "error-pages",
+      "forms",
+      "styling"
+    ],
+    "Tools": [
+      "cli",
+      "diagnostics",
+      "runtimes"
+    ],
+    "Ship": [
+      "deployment",
+      "troubleshooting"
+    ]
+  },
+  "termLimit": 25
+}

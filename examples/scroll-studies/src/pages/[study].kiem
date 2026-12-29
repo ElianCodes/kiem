@@ -1,0 +1,3 @@
+<Gallery data-bind-page="page">
+  <Studies data-bind-page="page" />
+</Gallery>

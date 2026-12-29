@@ -1,0 +1,17 @@
+<div class="reading" data-scroll="progress" aria-hidden="true"></div>
+<header data-scroll="fold" class="cover">
+  <nav class="mast-line">
+    <a class="wordmark" href="#top">Kiem</a>
+    <span>Motion / Experimental</span>
+    <a data-bind-href="props.guide">Index ↓</a>
+  </nav>
+  <img class="cover-view" src="/prints/dawn.svg" alt="" width="960" height="720" fetchpriority="high">
+  <hgroup class="cover-title">
+    <p>Field notes on native CSS</p>
+    <h1>Scroll <em>studies</em></h1>
+    <p class="colophon">
+      <span>After Bramus Van Damme</span>
+      <span>Scroll to explore ↓</span>
+    </p>
+  </hgroup>
+</header>

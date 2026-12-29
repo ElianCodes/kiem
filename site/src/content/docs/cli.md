@@ -24,7 +24,7 @@ npm create kiem my-site -- --template demo --add tailwind,markdown --git --insta
 
 > The first command previews the plan as JSON without writing files. The second creates the project, initializes Git and installs dependencies.
 
-For a scripted setup, choose `--template minimal` or `--template demo`. The `--add` flag accepts one or more names separated by commas, such as `--add tailwind,markdown`. Node and Cloudflare use `node` and `cloudflare`. Use `--add none` for no integrations. Set `--git` or `--no-git` and `--install` or `--no-install` as needed.
+For a scripted setup, choose `--template minimal` or `--template demo`. The `--add` flag accepts one or more names separated by commas, such as `--add tailwind,markdown`. Node and Cloudflare use `node` and `cloudflare`. For [experimental Motion](#motion), use `--add motion`. Use `--add none` for no integrations. Set `--git` or `--no-git` and `--install` or `--no-install` as needed.
 
 Use `--yes` (`-y`) to accept defaults without prompts. CI, non-interactive terminals, `--json` and `--dry-run` also skip prompts. Defaults are `minimal`, no integrations, no Git and no installation. For automation, read the JSON output instead of parsing the terminal display.
 
@@ -47,6 +47,35 @@ kiem make page 'notes/[slug]'
 > A dynamic page generator also creates its `paths()` loader unless one exists. Use `kiem help make` for all generators.
 
 If `src/pages/about.kiem` already exists, `kiem make page about/index --dry-run` reports a conflict. Both names map to `/about`. The same check runs before writing a page or API endpoint. It also catches routes that differ only by letter case or a parameter name, such as `notes/[slug]` and `notes/[id]`. Run `kiem check` to detect collisions that depend on the values returned by `paths()`.
+
+## [Enable experimental Motion](#motion)
+
+Run `npm run kiem -- version` inside your project. Motion requires `0.0.1-alpha.7` or later. Check [Motion](/motion/) for availability or [try it in the playground](https://play.kiem.build/#motion) without installing anything.
+
+To upgrade a generated alpha.6 project, first check that `npm view @kiemlabs/kiem@0.0.1-alpha.7 version` returns `0.0.1-alpha.7`. Then keep the local `kiem` alias and pin the new version without regenerating your pages.
+
+```shell Terminal · upgrade from alpha.6
+npm install --save-dev --save-exact kiem@npm:@kiemlabs/kiem@0.0.1-alpha.7
+```
+
+In a compatible project, `kiem add motion` enables the compiler. Add a [scroll effect](/docs/styling/#motion) to the homepage, then inspect its CSS.
+
+```shell Terminal · generated project
+npm run kiem -- add motion
+npm run kiem -- why / --motion --source
+```
+
+The first command sets `experimental.motion` in `kiem.config.json`. This is the complete file if you have no other settings.
+
+```json kiem.config.json
+{
+  "experimental": {
+    "motion": true
+  }
+}
+```
+
+Keep `experimental` an object. Set its `motion` key to `false` or remove the key to opt out. With Motion off, Kiem treats `data-scroll`, `data-reveal`, `data-motion` and `data-place` as ordinary HTML attributes. Check for existing uses of those names before enabling it.
 
 ## [Run and build](#serve)
 
@@ -72,7 +101,7 @@ kiem fmt --check --json
 
 ## [Review template warnings](#lint)
 
-`kiem lint` catches template errors and warns about missing image alternatives, duplicate IDs, redundant roles and [`data-on-submit` on a form](/docs/forms/#form). Use `--fix` to remove redundant roles. Kiem leaves component spelling suggestions for you to review in the editor.
+`kiem lint` catches template errors and warns about missing image alternatives, duplicate IDs and redundant roles. Inside a form, look for [unsupported submit handlers](/docs/forms/#form) and [click buttons that can submit the form](/docs/state/#actions). Use `--fix` to remove redundant roles. Review button types and component spelling suggestions in the editor.
 
 ```shell Terminal
 kiem lint
@@ -137,11 +166,14 @@ kiem inspect / --json
 kiem why
 kiem why / --js
 kiem why / --css
+kiem why / --motion --source
 kiem why / --server
 kiem why / --server --css --js --json
 ```
 
 > Sizes are direct, uncompressed bytes. Read `clientFeatures` in the JSON report to see which [runtime features](/docs/state/#bundle) the page uses. Static routes report bindings that actually rendered. Request routes show possible template dependencies.
+
+Use `--motion` for preset counts, CSS bytes and template locations. Add `--source` to print the generated rules. With `--json`, read `routes[].motion` and its optional `css` field. [How Kiem selects presets](/docs/styling/#motion-css) explains why a request route reports an upper bound.
 
 You can paste a quoted path like `kiem inspect '/about/?ref=home#team'`. The `inspect`, `why` and `check` commands use only the path and drop the query and fragment from their diagnostics. A missing route returns `ROUTE_NOT_FOUND`. If there is a single close match, Kiem suggests it. Use `kiem routes` to see all paths.
 
@@ -157,7 +189,13 @@ kiem inspect / --links --json
 
 Kiem checks the fallback `img[src]`, width and density candidates in `img[srcset]` and `picture > source[srcset]`, and `meta[property="og:image"]` content. Relative URLs resolve from the rendered page or its base URL. A passing check confirms local references, not image dimensions, descriptor syntax or browser selection.
 
-> External URLs are never fetched. Links to request routes are matched by path. The whole-project check skips request bodies and cannot validate anchors in them.
+For a form with an explicit `action` and `method="post"`, the checker looks for a Kiem POST handler first. A static page or GET-only endpoint alone fails with `BROKEN_LINK`. An absolute URL on another origin stays outside the check. If your [host forwards the POST](/docs/deployment/#host-actions), declare its exact path in `hostActions` in `kiem.config.json`.
+
+Use literal paths such as `"/api/contact/"`. The resolved pathname must match, including case and the final slash. Use letters A–Z or a–z, digits, dots, underscores, hyphens and tildes within each segment. Omit patterns, encoded characters, query strings and fragments. The declaration applies only to POST. A link, image or GET form pointing to that path still needs its own destination.
+
+In `check --links --json`, look under `routes[].links` for `kind: "host"`, `method: "POST"`, `target` and the generated HTML `line`. Kiem handlers have `kind: "request"`. The checker reads rendered form actions, so a call to `fetch()` alone creates no entry.
+
+> External URLs are never fetched. The whole-project check skips request bodies and cannot validate anchors in them.
 
 ## [Check SEO and sharing metadata](#seo)
 
@@ -213,7 +251,9 @@ kiem check / --max-js 0 --json
 
 Run `npm run --silent kiem -- version --json` to identify the installed framework. The `version`, `--version` and `-v` forms all return `command` set to `"version"` and the same package version. These commands work without a project. A source checkout may include changes since the last release, so include its Git commit when reporting an issue.
 
-`kiem doctor` reads configuration and file names without importing your loaders or API handlers. It checks the `site` origin, `cloudflareDomain` when Cloudflare is enabled, Markdown support for `.md` pages and the server adapter for API endpoints. A project with only API endpoints can pass with either adapter enabled.
+`kiem doctor` checks the site origin, Cloudflare domain, Markdown setup and adapters. It reads page exports and API filenames without importing handlers. A named POST action or a literal request render mode requires an adapter, even if the page ships zero JavaScript.
+
+In JSON, `serverRequirements` gives each route, source file, reason and follow-up command. An `unknown` reason means a computed mode or indirect export needs a closer look. Use `kiem why /signup --server` on a trusted project to resolve it. Run [`kiem check --static`](/docs/deployment/#requirements) before publishing only the client folder.
 
 The JSON report lists `pages` and `endpoints` relative to `src/pages/`. Check `runtime.name` and `runtime.version` before comparing builds. For scripts, suppress npm’s banner with `--silent`. Use `kiem check` when you are ready to run project code.
 

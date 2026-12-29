@@ -1,19 +1,19 @@
 import { navigation } from './navigation'
 import type { MarkdownRenderer } from 'kiem/types'
 import { article } from './article'
-import { signup } from './signup'
+import { signup as snippets } from './signup'
 
 export function meta(title: string, description: string, path: string) {
   return {
     title, description, canonical: 'https://kiem.build' + path,
     home: null, guide: null, docs: path.startsWith('/docs/') ? 'page' : null,
+    motion: path === '/motion/' ? 'page' : null,
     examples: path === '/examples/' ? 'page' : null,
   }
 }
 
 const files = import.meta.glob<string>('../content/docs/*.md', { query: '?raw', import: 'default', eager: true })
 export const slugs = Object.values(navigation).flat()
-const snippets = Object.fromEntries(Object.entries(signup).map(([file, source]) => ['src/' + file, source]))
 
 function readTopics(markdown: MarkdownRenderer) {
   const remaining = new Set(Object.keys(files))

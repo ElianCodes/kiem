@@ -9,7 +9,16 @@ test('a late retry cannot promote an older snapshot or leak main', () => {
   const lookup = catalog([...indexes].reverse())
   const args = { query: 'data-show' }
   const latest = lookup('search_docs', args)
-  assert.equal(latest.version, '0.0.1-alpha.5')
+  assert.equal(latest.version, '0.0.1-alpha.7')
+  for (const [query, id] of [
+    ['generator', 'deployment#generator'], ['generate social cards', 'routing#collection'],
+    ['POST JSON body', 'forms#json'], ['boolean props', 'templates#props'],
+    ['kiem add motion', 'cli#motion'], ['data-scroll', 'styling#presets'],
+    ['--motion --source', 'cli#why'], ['motion css', 'styling#motion-css'],
+    ['scroll-driven animations', 'styling#motion'],
+  ]) assert.equal(lookup('search_docs', { query }).results[0]?.id, id, query)
+  const previous = lookup('search_docs', { query: 'kiem add motion', version: '0.0.1-alpha.6' })
+  assert.equal(previous.status, 'no_documented_match')
   assert.deepEqual(lookup('search_docs', args), latest)
   assert.equal(lookup('search_docs', { ...args, version: 'v0.0.1-alpha.4' }).version, '0.0.1-alpha.4')
   assert.equal(lookup('search_docs', { ...args, version: 'v0.0.1-alpha.2' }).error, 'unsupported_version')

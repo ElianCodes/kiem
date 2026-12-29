@@ -31,6 +31,7 @@ Open `site/dist/preview.html` to try the combined tour without a server. Measure
 | What | Source |
 | --- | --- |
 | Marketing page and its build-time data | [index.kiem](src/pages/index.kiem) and [index.page.ts](src/pages/index.page.ts) |
+| Motion page, costs and editable examples | [motion.kiem](src/pages/motion.kiem), [catalog](../scripts/docs/motion.mjs), [example sources](../scripts/docs/motion-examples.mjs) and [motion.css](public/motion.css) |
 | Public guide | [Tutorial](../starter/src/content/guide.md), [next steps](src/content/next.md) and [page shell](src/pages/guide.kiem) |
 | Reference articles | [Markdown files](src/content/docs/) |
 | Sidebar, search and reading order | [reference.ts](src/shared/reference.ts) |
@@ -44,6 +45,12 @@ Open `site/dist/preview.html` to try the combined tour without a server. Measure
 | Cloudflare target | [kiem.config.json](kiem.config.json) |
 
 The root build runs [scripts/site.mjs](../scripts/site.mjs) to copy the shared source files listed there. The generated inputs under `site/` are ignored by Git and get replaced. Edit the originals in `starter/`. Extra pages, local configuration and unlisted public files from starter stay out of the website. After changing shared sources, run `npm run build` at the repository root to refresh the copies.
+
+## Edit Motion examples
+
+Run `npm run build` after editing a preset or example. The catalog compiles each template with its own data, measures the resulting stylesheet and encodes the project with the playground share codec. Each example must use exactly its advertised preset. The page itself uses only `fade-up`. The cost of the other presets comes from the example builds, not the page stylesheet.
+
+Run `npm run site:check`, `node --test test/site.test.mjs` and `npm run play:test` to check the static page, guide anchors, links and browser compiler together. Keep the playground examples self-contained. Remote images and project loaders are unavailable inside the sandbox.
 
 ## Edit Markdown
 

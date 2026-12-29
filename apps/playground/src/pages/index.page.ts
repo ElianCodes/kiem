@@ -1,6 +1,6 @@
 function tabs(items: [string, string][]) {
   return items.map(([id, label], index) => ({
-    id, label, selected: index === 0 ? 'true' : 'false', tabIndex: index === 0 ? 0 : -1,
+    id, label, hidden: id === 'motion', selected: index === 0 ? 'true' : 'false', tabIndex: index === 0 ? 0 : -1,
   }))
 }
 
@@ -9,6 +9,6 @@ export function load() {
     title: 'Playground · Kiem',
     description: 'Try Kiem in your browser. Edit a template, change its data and styles, and inspect the compiled HTML, syntax tree and diagnostics.',
     inputs: tabs([['template', 'index.kiem'], ['data', 'Data (JSON)'], ['css', 'CSS']]),
-    outputs: tabs([['preview', 'Preview'], ['html', 'HTML'], ['ast', 'AST'], ['diagnostics', 'Diagnostics']]),
+    outputs: tabs([['preview', 'Preview'], ['html', 'HTML'], ['motion', 'Motion CSS'], ['ast', 'AST'], ['diagnostics', 'Diagnostics']]),
   }
 }

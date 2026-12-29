@@ -137,16 +137,19 @@ export function activate(context) {
   const launch = () => start(context.asAbsolutePath('server.mjs'), output, problems)
   let server = launch()
   const restart = () => { server.dispose(); server = launch() }
-  const watcher = vscode.workspace.createFileSystemWatcher('**/src/{components,layouts}/*.kiem')
-  const refresh = () => server.notify('workspace/didChangeWatchedFiles', { changes: [] })
   const { workspace, languages, commands } = vscode
+  const refresh = () => server.notify('workspace/didChangeWatchedFiles', { changes: [] })
+  // The CLI can enable Motion while a template is already open.
+  for (const pattern of ['**/src/{components,layouts}/*.kiem', '**/kiem.config.json']) {
+    const watcher = workspace.createFileSystemWatcher(pattern)
+    context.subscriptions.push(watcher, watcher.onDidCreate(refresh), watcher.onDidChange(refresh), watcher.onDidDelete(refresh))
+  }
   context.subscriptions.push({ dispose: () => server.dispose() }, output, problems,
     commands.registerCommand('kiem.check', () => command('check', output)),
     commands.registerCommand('kiem.why', () => command('why', output)),
     commands.registerCommand('kiem.restart', restart),
     commands.registerCommand('kiem.output', () => output.show(true)),
     workspace.onDidChangeWorkspaceFolders(restart),
-    watcher, watcher.onDidCreate(refresh), watcher.onDidChange(refresh), watcher.onDidDelete(refresh),
     workspace.onDidOpenTextDocument(doc => server.open(doc)),
     workspace.onDidChangeTextDocument(({ document: doc, contentChanges }) => {
       if (matches(doc) && contentChanges.length)

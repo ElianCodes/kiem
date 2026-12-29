@@ -43,6 +43,13 @@ function metadata(title, path, socialPath = path) {
     <meta property="og:image" content="https://example.test/share.png">`
 }
 
+test('the SEO warning budget excludes unrelated form warnings', t => {
+  const { write, check } = project(t)
+  const form = `<form data-state='{"n":1}'><button data-on-click="n++">+</button></form>`
+  write('src/pages/index.kiem', document(metadata('Home', '/')).replace('</body>', form + '</body>'))
+  assert.deepEqual(check(0, '--seo', '--deny-warnings').map(d => d.code), ['IMPLICIT_FORM_SUBMIT'])
+})
+
 test('SEO warnings are opt-in, grouped for social previews and enforceable in CI', t => {
   const { write, check } = project(t)
   write('src/pages/index.kiem', document('<script type="application/ld+json">{"name":}</script>'))

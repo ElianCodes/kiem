@@ -9,7 +9,7 @@
 
 Kiem builds static HTML by default. Share a layout across pages, add state to a single component or render one route per request. Use `kiem why` to see which choices send JavaScript to the browser.
 
-[Start a project](packages/create-kiem/README.md) · [Meetup tutorial](https://kiem.build/guide/) · [CLI](https://kiem.build/docs/cli/) · [Website](site/README.md) · [Design principles](docs/design-principles.md) · [Compiler internals](docs/internals.md) · [Markdown blog](examples/blog) · [Forms and APIs](examples/forms) · [Node](examples/node) · [Cloudflare + Tailwind](examples/cloudflare)
+[Start a project](packages/create-kiem/README.md) · [Meetup tutorial](https://kiem.build/guide/) · [Motion](https://kiem.build/motion/) · [CLI](https://kiem.build/docs/cli/) · [Website](site/README.md) · [Design principles](docs/design-principles.md) · [Compiler internals](docs/internals.md) · [Markdown blog](examples/blog) · [Forms and APIs](examples/forms) · [Node](examples/node) · [Cloudflare + Tailwind](examples/cloudflare)
 
 ## Create a site
 
@@ -123,6 +123,25 @@ For two-way input, bind `data-model` to a key of the matching type. See the [int
 | Number | Number and range inputs |
 | Boolean | Checkbox |
 
+## Try Motion (experimental)
+
+[Open the prints in the playground](https://play.kiem.build/#motion). Scroll until the second print starts to appear. Stop, then scroll back up. The print follows you. Switch off **Settings → Motion** to see the same page without the effect.
+
+Motion is off by default. In a project with Kiem `0.0.1-alpha.7` or later, run `npm run kiem -- add motion`. This sets `experimental.motion` to `true` in `kiem.config.json`. [Check your installed version or upgrade](https://kiem.build/docs/cli/#motion) if the command is missing.
+
+Add `data-scroll="fade-up"` to a figure below the first screen of your homepage.
+
+```html
+<figure data-scroll="fade-up">
+  <img src="/graslei.jpg" alt="Boats moored along the river">
+  <figcaption>Graslei, Ghent</figcaption>
+</figure>
+```
+
+Put your photo in `public/graslei.jpg`. Run `npm run kiem -- why / --motion --source` to inspect the CSS. On a static page, one photo and a hundred photos share the same rule. Remove the last use and the rule disappears. Motion adds no browser JavaScript. The photo stays visible with reduced motion or without support for scroll timelines.
+
+[Explore the presets](https://kiem.build/docs/styling/#presets) or [add a seventh stop to the Ghent walk](https://play.kiem.build/#stack).
+
 ## Choose a deployment target
 
 For a static host, run `kiem check --static`, then `kiem build` and serve **only `dist/client/`**. Request rendering, form submissions handled by Kiem and API endpoints need the Node or Cloudflare adapter. Keep server code and project metadata outside the public directory. Use `kiem preview` to try the last build locally.
@@ -206,6 +225,7 @@ Run `kiem add tailwind` in a project. Write full utility classes in markup. Kiem
 | `kiem create my-site` | Choose a template and answer yes or no for each integration, Git and dependency installation |
 | `kiem create my-site --yes --template demo --add tailwind --install` | Set up a demo with Tailwind and dependencies without prompts |
 | `kiem add cloudflare tailwind` | Enable features in `kiem.config.json`. Also accepts `node` and `markdown` |
+| `kiem add motion` | Enable experimental Motion for this project |
 | `kiem make page about` | Create a page without overwriting existing files |
 | `kiem make component Card` | Create a reusable component |
 | `kiem make layout Shell` | Create a document shell with a title prop and a default slot |
@@ -218,6 +238,7 @@ Run `kiem add tailwind` in a project. Write full utility classes in markup. Kiem
 | `kiem why`, `kiem why /` | Explain every route or focus on a single page |
 | `kiem why / --js` | Trace component paths, runtime features and authored scripts |
 | `kiem why / --css` | Show direct stylesheets, inline style blocks and generated Tailwind CSS |
+| `kiem why / --motion --source` | Show the selected presets, template locations, byte count and generated CSS |
 | `kiem why / --server` | Explain which page or loader determines the render mode |
 | `kiem why / --links` | List local destinations from generated HTML with line numbers |
 | `kiem check --links` | Fail on broken local links, anchors or referenced files in static pages |

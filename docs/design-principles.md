@@ -41,6 +41,12 @@ Test both questions. Does this route need a server? Does this page send browser 
 
 You can see the initial value, the action and the condition together. A reader can predict the first click. The compiler can check the comparison. Use a regular module for behavior that needs browser APIs.
 
+## Make the first edit easy to explain
+
+A developer should be able to use a scroll-driven animation before they know how to write one. They should also be able to find out how it works.
+
+The [Motion experiment](rfcs/native-motion.md) has a practical test. Start with a list, add `data-scroll="stack"`, then add a seventh item. The developer should never have to count the cards twice. Removing the attribute should leave a readable list and remove the effect’s CSS when nothing else uses it. Show the generated CSS on request so the developer can take the idea to any project.
+
 ## Show the cost of a choice
 
 Keep static reading pages free of framework JavaScript. Use `kiem why / --js` to trace direct script bytes to a route. Check the browser to see which image it selected and what actually crossed the network. Explain the limits of each measurement.

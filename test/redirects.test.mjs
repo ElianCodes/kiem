@@ -35,6 +35,8 @@ test('resolve concrete ownership and explain collisions, cycles and unsupported 
     ['LOOP', [move('/first', '/second'), move('/second', '/first')]],
     ['LOOP', [move('/first', '/first/')]],
   ]) assert.throws(() => plan(redirects), e => e.diagnostic.code === 'REDIRECT_' + code)
+  assert.throws(() => plan([move('/join', '/open-source')], { hostActions: ['/join/'] }),
+    e => e.diagnostic.code === 'REDIRECT_CONFLICT' && e.diagnostic.file === 'kiem.config.json')
   assert.throws(() => plan(rules, { node: false }), /adapter/)
   assert.throws(() => plan(rules, { cloudflare: true }), /adapter/)
   assert.throws(() => planRedirects({ ...node, redirects: rules }, [{ ...page, methods: ['POST'] }], []), /form action/)
@@ -130,7 +132,8 @@ for (const adapter of ['node', 'cloudflare']) {
     write('src/pages/author/[slug].kiem', '<p>{{ name }}</p>')
     write('src/pages/author/[slug].page.ts', `
       export const render = 'request'
-      export function load({ params, env }) {
+      export function load({ params, env, executionContext }) {
+        executionContext?.waitUntil(Promise.resolve(params.slug))
         return { name: params.slug + '-' + (env?.LABEL ?? 'local') }
       }
     `)
@@ -150,7 +153,9 @@ for (const adapter of ['node', 'cloudflare']) {
     if (worker) assert.equal(JSON.parse(readFileSync(join(dist, 'wrangler.jsonc'), 'utf8')).assets.run_worker_first, true)
     const env = { LABEL: 'worker', ASSETS: { fetch: createApp(client, async () => undefined) } }
     const app = worker ? (await load('worker.mjs')).default : undefined
-    const run = app ? req => app.fetch(req, env) : createApp(client, (await load('server/entry.mjs')).handler)
+    const tasks = []
+    const run = app ? req => app.fetch(req, env, { waitUntil(task) { tasks.push(task) } })
+      : createApp(client, (await load('server/entry.mjs')).handler)
     const origin = 'https://blog.example'
     const get = (path, method = 'GET') => run(new Request(origin + path, { method }))
     const submit = (path, email = 'reader@example.org', source = origin) => run(new Request(origin + path, {
@@ -162,6 +167,7 @@ for (const adapter of ['node', 'cloudflare']) {
     assert.equal(alias.headers.get('location'), '/author/sam/?tag=a&tag=b')
     assert.equal((await get('/author/sam')).headers.get('location'), '/author/sam/')
     assert.match(await (await get('/author/sam/')).text(), worker ? /sam-worker/ : /sam-local/)
+    assert.deepEqual(await Promise.all(tasks), worker ? ['sam'] : [])
     assert.equal((await get('/done')).headers.get('location'), '/thanks/')
     assert.equal((await submit('/about')).status, 405)
     assert.equal((await submit('/done/')).headers.get('allow'), 'GET, HEAD')

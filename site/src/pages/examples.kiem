@@ -49,6 +49,13 @@
       <Example file="src/pages/index.kiem" data-bind-source="event" />
     </details>
   </section>
+  <section class="recipe" id="motion-prints">
+    <div>
+      <h2>04 / Scroll through three prints</h2>
+      <p>Pause halfway through a fade. Turn Motion off to compare the original, then inspect the CSS for the whole collection.</p>
+    </div>
+    <a class="action" href="/motion/">Try Motion <span aria-hidden="true">→</span></a>
+  </section>
   <section class="recipe more-recipes">
     <div>
       <h2>Build the whole meetup</h2>

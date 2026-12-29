@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ props.page.title }} · Kiem Motion</title>
+    <meta name="description" content="Field studies in native scroll-driven animation. Inspect the Kiem markup, the generated CSS and the layout behind each print.">
+    <link rel="stylesheet" href="/gallery.css">
+    <link data-each="url of props.page.styles" rel="stylesheet" data-bind-href="url">
+  </head>
+  <body id="top">
+    <a class="skip" href="#main">Skip to studies</a>
+    <Opening data-if="props.page.cover" data-bind-guide="props.page.guide" />
+    <header class="single mast-line" data-if="props.page.simple">
+      <a class="wordmark" href="/">Kiem</a>
+      <h1>{{ props.page.title }}</h1>
+      <a href="/">All studies ↗</a>
+    </header>
+    <main id="main"><slot /></main>
+    <footer id="credits" class="credits">
+      <h2>Made with <em>Kiem.</em></h2>
+      <div>
+        <p>Based on <a href="https://scroll-driven-animations.style/">Scroll-driven Animations by Bramus</a>. Reworked for Kiem with original landscape prints and no browser JavaScript.</p>
+        <details class="licence">
+          <summary>Source licence</summary>
+          <p>Original demonstrations by Bramus, licensed under Apache 2.0. Each study links to its references. The markup, CSS, artwork and layouts have been adapted for this collection.</p>
+          <pre tabindex="0" data-text="props.page.license"></pre>
+        </details>
+      </div>
+      <a href="#top">Back to the top ↑</a>
+    </footer>
+  </body>
+</html>

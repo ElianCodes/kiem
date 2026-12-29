@@ -6,5 +6,13 @@
   "0.0.1-alpha.5": {
     "revision": "1d0342532224f82382c217f2d71a906d82944fad",
     "sha256": "16cf7689d5ebe8eb38d0a98f0e0b6ac81d6f95432f5ecc9e74f7405ad7848fa6"
+  },
+  "0.0.1-alpha.6": {
+    "revision": "49ba50ab1b6c23212e185861b2ebcd516787e21f",
+    "sha256": "1a8af448ce65a17be414f2a1e5e33a716f84aec1d2408dd15021eacd28602230"
+  },
+  "0.0.1-alpha.7": {
+    "revision": "61db9ef1f4f5cf5ed2b8f24e5784ceabf7d29633",
+    "sha256": "875e24c70adbe5390751fa52d06aa8a51416569244c41b41fa740d1eae2d9bb0"
   }
 }

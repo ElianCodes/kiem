@@ -1,6 +1,6 @@
 {
   "name": "@kiemlabs/kiem",
-  "version": "0.0.1-alpha.6",
+  "version": "0.0.1-alpha.7",
   "license": "MIT",
   "homepage": "https://kiem.build/",
   "repository": {
@@ -46,6 +46,8 @@
     "vscode:package": "npm run build:framework && node scripts/vscode.mjs",
     "ide": "node scripts/ide.mjs",
     "bench": "npm run build && node scripts/bench.mjs",
+    "demo:scroll": "npm run build:framework && node examples/scroll-studies/preview.mjs",
+    "demo:motion": "npm run play:build && node examples/motion/preview.mjs --playground",
     "play:dev": "npm run build:framework && npm run dev --workspace apps/playground",
     "play:build": "npm run build:framework && npm run build --workspace apps/playground",
     "play:test": "npm run play:build && npm test --workspace apps/playground",

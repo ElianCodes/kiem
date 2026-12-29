@@ -1,0 +1,16 @@
+<div class="editions" tabindex="0" role="region" aria-label="Boxed prints. Use left and right arrows to turn the editions.">
+  <figure data-each="print of props.prints">
+    <div class="edition" data-scroll="turn">
+      <div class="front">
+        <img data-bind-src="print.src" data-bind-alt="print.alt" width="960" height="720">
+        <span>{{ print.title }}</span>
+      </div>
+      <div class="back" aria-hidden="true">Kiem<i>{{ print.no }}</i></div>
+      <div class="spine" aria-hidden="true">Kiem · {{ print.no }}</div>
+      <div class="edge" aria-hidden="true"></div>
+      <div class="lid" aria-hidden="true"></div>
+      <div class="base" aria-hidden="true"></div>
+    </div>
+    <figcaption>Edition {{ print.no }}</figcaption>
+  </figure>
+</div>

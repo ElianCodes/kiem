@@ -16,7 +16,7 @@
     <link rel="stylesheet" href="/style.css">
   </head>
   <body>
-    <SiteHeader data-bind-home="home" data-bind-guide="guide" data-bind-docs="docs" data-bind-examples="examples" />
+    <SiteHeader data-bind-motion="motion" data-bind-home="home" data-bind-guide="guide" data-bind-docs="docs" data-bind-examples="examples" />
 
     <main id="main" class="frame">
       <section class="hero">
@@ -79,6 +79,15 @@
             <p>First <a href="/guide/#server">create the welcome page</a>. Its loader reads the visitor’s name from the URL. The server sends a personalized greeting as HTML.</p>
           </div>
         </fieldset>
+      </section>
+
+      <section class="explain" aria-labelledby="try-motion">
+        <div>
+          <h2 id="try-motion">Let a figure follow your scroll</h2>
+          <p>One attribute tells Kiem to generate native CSS. Try the experiment on three prints and inspect what the browser gets.</p>
+          <a href="/motion/">Try Kiem Motion <span aria-hidden="true">→</span></a>
+        </div>
+        <pre tabindex="0" aria-label="Fade a figure into view"><code data-syntax="kiem">&lt;figure data-scroll="fade-up"&gt;…&lt;/figure&gt;</code></pre>
       </section>
 
       <section class="learn journey">

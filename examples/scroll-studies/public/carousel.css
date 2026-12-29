@@ -1,0 +1,107 @@
+.print-carousel {
+  --kiem-carousel-active: var(--lime);
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid currentColor;
+}
+
+.print-carousel__track {
+  scrollbar-width: thin;
+  scrollbar-color: var(--ink) var(--paper);
+}
+
+.print-carousel__plate {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  scroll-margin-block-start: 6rem;
+}
+
+.print-carousel__window {
+  position: relative;
+  overflow: hidden;
+  overflow: clip;
+  aspect-ratio: 7 / 5;
+  align-self: stretch;
+  width: 100%;
+}
+
+.print-carousel__window img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.print-carousel__caption {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  align-items: center;
+  gap: 1rem;
+  padding: clamp(1.25rem, 3.2vw, 2.75rem);
+  background: var(--stock);
+}
+
+.print-carousel__number {
+  font: .8rem/1.3 var(--mono);
+  text-transform: uppercase;
+  letter-spacing: .1em;
+}
+
+.print-carousel__title {
+  font: italic clamp(2.4rem, 5vw, 4.75rem)/.98 Georgia, serif;
+  letter-spacing: -.055em;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+/* A different strip of printer's inks accompanies each impression. */
+.print-carousel__plate:nth-child(6n+1) { --stock: #f6c2a9; --mid: #ff915f; --dark: #646197 }
+.print-carousel__plate:nth-child(6n+2) { --stock: #bee5ce; --mid: #ffae39; --dark: #27847e }
+.print-carousel__plate:nth-child(6n+3) { --stock: #ffdeb0; --mid: #ffb049; --dark: #c3432a }
+.print-carousel__plate:nth-child(6n+4) { --stock: #c8e3be; --mid: #70a389; --dark: #286253 }
+.print-carousel__plate:nth-child(6n+5) { --stock: #b0e8d7; --mid: #e4845f; --dark: #145961 }
+.print-carousel__plate:nth-child(6n+6) { --stock: #dcd9ef; --mid: #ec969e; --dark: #453879 }
+
+.print-carousel__inks {
+  width: min(100%, 10rem);
+  aspect-ratio: 6 / 1;
+  background: linear-gradient(90deg, var(--paper) 25%, var(--mid) 25% 50%, var(--dark) 50% 75%, var(--ink) 75%);
+}
+
+.print-carousel__markers {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  position: relative;
+  isolation: isolate;
+  border-top: 1px solid currentColor;
+}
+
+.print-carousel__markers a {
+  display: grid;
+  place-items: center;
+  min-height: 3.25rem;
+  color: inherit;
+  font: 600 .9rem/1 var(--mono);
+  text-decoration: none;
+}
+
+.print-carousel__markers a + a { border-inline-start: 1px solid #112e2940 }
+.print-carousel__markers a:hover { text-decoration: underline; text-underline-offset: .3em }
+.print-carousel__markers a:focus-visible { outline: 3px solid var(--ink); outline-offset: -5px }
+.print-carousel__track:focus-visible { outline: 3px solid var(--ink); outline-offset: 4px }
+
+@media (max-width: 42rem) {
+  .print-carousel__plate { grid-template-columns: minmax(0, 1fr) }
+  .print-carousel__window { aspect-ratio: 4 / 3 }
+  .print-carousel__caption {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto auto;
+    gap: .45rem .8rem;
+    padding: 1.15rem;
+  }
+  .print-carousel__number { font-size: .72rem }
+  .print-carousel__title { grid-row: 2; font-size: clamp(1.85rem, 7vw, 2.5rem) }
+  .print-carousel__inks { grid-row: 1 / 3; grid-column: 2; width: clamp(4rem, 17vw, 6rem); aspect-ratio: 4 }
+}

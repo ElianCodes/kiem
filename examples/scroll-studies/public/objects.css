@@ -1,0 +1,60 @@
+.editions {
+  --w: min(45vw, 48svh, 18rem);
+  --h: calc(var(--w) * 1.24);
+  --d: calc(var(--w) * .17);
+  display: flex;
+  overflow-x: auto;
+  padding-block: calc(var(--w) * .3) 2rem;
+  padding-inline: max(0px, 50% - var(--w) * .8);
+  background: #dedbcc;
+  scroll-snap-type: x mandatory;
+}
+.editions figure {
+  flex: none;
+  width: calc(1.6 * var(--w));
+  perspective: calc(var(--w) * 5);
+  scroll-snap-align: center;
+  text-align: center;
+}
+.editions figcaption { margin-top: calc(var(--w) * .28); font: .8rem var(--mono) }
+.edition {
+  position: relative;
+  margin-inline: auto;
+  width: var(--w);
+  height: var(--h);
+  transform-style: preserve-3d;
+  --kiem-turn-tilt: -9deg;
+  --kiem-turn-angle: 25deg;
+  transform: rotateX(var(--kiem-turn-tilt)) rotateY(var(--kiem-turn-angle));
+  font: calc(var(--w) * .09)/1.1 Georgia, serif;
+}
+.edition > div {
+  position: absolute;
+  inset: 0;
+  background: var(--paper);
+  backface-visibility: hidden;
+  display: grid;
+  place-items: center;
+}
+.edition .front { transform: translateZ(calc(var(--d) / 2)); padding: 7% 7% 0; grid-template-rows: 76% auto }
+.edition .front img { width: 100%; height: 100%; object-fit: cover; min-height: 0 }
+.edition .back { transform: rotateY(180deg) translateZ(calc(var(--d) / 2)); background: var(--ink); color: var(--lime) }
+.edition .back i { font-size: 3em }
+.edition .spine, .edition .edge {
+  width: var(--d);
+  left: calc(50% - var(--d) / 2);
+  background: #a7a78e;
+  writing-mode: vertical-rl;
+  transform: rotateY(90deg) translateZ(calc(var(--w) / 2));
+}
+.edition .spine {
+  transform: rotateY(-90deg) translateZ(calc(var(--w) / 2));
+  background: var(--lime);
+  font: calc(var(--w) * .06) var(--mono);
+}
+.edition .lid, .edition .base {
+  height: var(--d);
+  top: calc(50% - var(--d) / 2);
+  transform: rotateX(90deg) translateZ(calc(var(--h) / 2));
+}
+.edition .base { background: #777260; transform: rotateX(-90deg) translateZ(calc(var(--h) / 2)) }

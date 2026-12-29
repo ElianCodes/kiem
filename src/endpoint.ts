@@ -1,5 +1,5 @@
 import { contextualize, issue } from './diagnostic.js'
-import type { Params, RequestContext } from './route.js'
+import type { Params, RequestContext, RequestRuntime } from './route.js'
 
 const methods = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'] as const
 type Method = typeof methods[number]
@@ -66,8 +66,7 @@ export async function runEndpoint(
   mod: Handlers,
   params: Params,
   request: Request,
-  site?: string,
-  env: Record<string, unknown> = {},
+  runtime: RequestRuntime = { env: {} },
 ): Promise<Response> {
   const method = request.method
   if (!supported(method) || !route.methods?.includes(method)) return methodNotAllowed(route.methods)
@@ -75,7 +74,7 @@ export async function runEndpoint(
   if (!handler) return methodNotAllowed(route.methods)
   if (!isRead(method) && method !== 'OPTIONS') {
     const origin = request.headers.get('origin')
-    if ((origin !== null && origin !== new URL(request.url).origin && origin !== site)
+    if ((origin !== null && origin !== new URL(request.url).origin)
       || request.headers.get('sec-fetch-site') === 'cross-site')
       return new Response('Forbidden', { status: 403 })
   }
@@ -85,7 +84,7 @@ export async function runEndpoint(
   const where = { file: route.loader, route: new URL(request.url).pathname }
   let result
   try {
-    result = await handler({ request: input, params, headers, env })
+    result = await handler({ request: input, params, headers, ...runtime })
   } catch (error) {
     throw contextualize(error, 'HANDLER_FAILED', 'loader', {
       ...where, hint: `Check ${method}() in ${route.loader} and its dependencies.`,

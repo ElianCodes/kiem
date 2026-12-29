@@ -124,6 +124,10 @@ test('kiem.build uses the local Kiem compiler, route budgets and Cloudflare adap
   const imageExample = pages.get('/docs/styling/').querySelector('#images a[href="https://github.com/Kiemlabs/kiem/tree/main/examples/images"]')
   assert.ok(imageExample)
   assert.ok(existsSync(new URL('../examples/images/prepare.mjs', import.meta.url)))
+  const migrationURL = 'https://github.com/Kiemlabs/kiem/blob/main/docs/redirects.md#verify-the-migration-fixture'
+  const migration = pages.get('/docs/deployment/').querySelector('#static-adapters a[href="' + migrationURL + '"]')
+  assert.ok(migration)
+  assert.match(readFileSync(new URL('../docs/redirects.md', import.meta.url), 'utf8'), /^## Verify the migration fixture$/m)
   const collection = pages.get('/docs/routing/').getElementById('collection')
   const sources = ['https://github.com/Kiemlabs/kiem/tree/main/examples/blog',
     'https://github.com/Kiemlabs/kiem/blob/main/examples/blog/src/posts.ts']
@@ -135,7 +139,7 @@ test('kiem.build uses the local Kiem compiler, route budgets and Cloudflare adap
     assert.equal(doc.querySelector('nav.primary a[href="https://play.kiem.build/"]').textContent, 'Playground')
     assert.equal(doc.querySelector('script[src*="play.js"],#playground'), null)
     for (const link of doc.links) {
-      if (motionLinks.has(link.href) || link === imageExample || external.includes(link.href) || (collection.contains(link) && sources.includes(link.href))) continue
+      if (motionLinks.has(link.href) || link === imageExample || link === migration || external.includes(link.href) || (collection.contains(link) && sources.includes(link.href))) continue
       const target = pages.get(link.pathname)
       assert.ok(target, link.href)
       if (link.hash) assert.ok(target.getElementById(link.hash.slice(1)), link.href)

@@ -3,7 +3,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import test from 'node:test'
-import { activateCandidate, archiveName, nextVersion, promoteAlpha, published, publishPackages, versionFiles } from '../scripts/release.mjs'
+import { activateCandidate, archiveName, nextVersion, promoteAlpha, published, publishPackages, releasePackages, versionFiles } from '../scripts/release.mjs'
 
 test('versions distinguish a fresh alpha, another alpha and a stable release', () => {
   assert.equal(nextVersion('0.0.1-alpha', 'current'), '0.0.1-alpha')
@@ -27,7 +27,8 @@ function fixture(t) {
   const guides = ['README.md', 'packages/create-kiem/README.md', 'starter/src/content/guide.md',
     'site/src/pages/index.kiem', 'site/src/content/docs/getting-started.md', 'site/src/content/docs/cli.md']
   const lookups = ['site/src/content/docs/runtimes.md', 'site/src/content/docs/troubleshooting.md']
-  for (const file of ['scripts/release-packages.json', 'packages/markdown/package.json', 'packages/tailwind/package.json',
+  const optional = releasePackages().slice(1, -1).map(pkg => pkg.path + '/package.json')
+  for (const file of ['scripts/release-packages.json', ...optional,
     'package.json', 'packages/create-kiem/package.json', 'package-lock.json', ...badges, ...guides, ...lookups]) {
     mkdirSync(dirname(join(dir, file)), { recursive: true })
     copyFileSync(new URL('../' + file, import.meta.url), join(dir, file))
@@ -36,7 +37,7 @@ function fixture(t) {
   return { dir, read, json: path => JSON.parse(read(path)), badges, guides, lookups }
 }
 
-test('the release PR updates both manifests, the lock, badges and all installation examples together', t => {
+test('the release PR updates all public manifests, the lock, badges and all installation examples together', t => {
   const { dir, read, json, badges, guides, lookups } = fixture(t)
   let previous = json('package.json').version
   for (const bump of ['alpha', 'stable', 'alpha']) {
@@ -45,8 +46,14 @@ test('the release PR updates both manifests, the lock, badges and all installati
     assert.equal(tag, bump === 'stable' ? 'latest' : 'alpha')
     const lock = json('package-lock.json')
     const generator = json('packages/create-kiem/package.json')
-    for (const pkg of [json('package.json'), generator, lock, lock.packages[''], lock.packages['packages/create-kiem']])
+    assert.equal(lock.version, version)
+    for (const { name, path } of releasePackages(dir)) {
+      const pkg = json(path ? path + '/package.json' : 'package.json')
+      assert.equal(pkg.name, name)
       assert.equal(pkg.version, version)
+      assert.equal(pkg.publishConfig.tag, tag)
+      assert.equal(lock.packages[path].version, version)
+    }
     for (const pkg of [generator, lock.packages['packages/create-kiem']])
       assert.equal(pkg.dependencies.kiem, 'npm:@kiemlabs/kiem@' + version)
     assert.equal(lock.packages['apps/playground'].devDependencies.kiem, 'file:../..')
@@ -262,7 +269,7 @@ test('matching immutable versions with a stale install tag cannot complete a rel
   assert.deepEqual(uploads, [])
 })
 
-test('a third public workspace follows the release, private projects stay independent', t => {
+test('an additional public workspace follows the release, private projects stay independent', t => {
   const { dir, json } = fixture(t)
   const write = (file, value) => writeFileSync(join(dir, file), JSON.stringify(value))
   const path = 'packages/example'

@@ -11,7 +11,7 @@ To select the release channel explicitly, run `npm create kiem@alpha my-site`.
 Omit `my-site` to choose a project name in the terminal. Use **↑ / ↓** to move, **Space** to toggle integrations and **Enter** to confirm. **Esc** returns to the previous question and **Ctrl+C** cancels. Kiem waits for your final answer before writing files or running commands.
 
 1. Choose **Minimal** for one static homepage or **Demo** for a working `Counter.kiem`.
-2. Select integrations with **Space**. Choose from Tailwind CSS, Markdown, Node.js, Cloudflare and experimental Motion. Press **Enter** with nothing selected to skip integrations. You can add them later with `npm run kiem -- add tailwind`.
+2. Select integrations with **Space**. Choose from Tailwind CSS, Markdown, Node.js, Cloudflare, Netlify, Vercel and experimental Motion. Select one host. Netlify and Vercel support static sites. Press **Enter** with nothing selected to skip integrations. You can add them later with `npm run kiem -- add tailwind`.
 3. Choose whether to initialize a local Git repository and install dependencies. Both default to **Yes** in the terminal. If you skip installation, run `npm install` in your new project before starting the dev server.
 
 ```sh
@@ -37,7 +37,7 @@ npm create kiem my-site -- --template demo --add tailwind,markdown --git --insta
 | Option | Effect |
 | --- | --- |
 | `--template minimal` or `--template demo` | Choose the starting page. |
-| `--add tailwind,markdown` | Choose from `tailwind`, `markdown`, `node`, `cloudflare` and `motion`. Repeat `--add` or separate names with commas. Use `--add none` to skip integrations. |
+| `--add tailwind,markdown` | Choose from `tailwind`, `markdown`, `node`, `cloudflare`, `netlify`, `vercel` and `motion`. Repeat `--add` or separate names with commas. Use `--add none` to skip integrations. |
 | `--git` or `--no-git` | Initialize a local repository or skip Git. |
 | `--install` or `--no-install` | Install dependencies now or leave installation to you. |
 | `--yes` or `-y` | Use defaults for unanswered questions. |

@@ -301,7 +301,7 @@ test('every Motion reference link compiles in the shipped playground with the ad
   assert.match(el('frame').srcdoc, /animation-range: entry 0% cover 32%;/)
   for (const row of rows) {
     window.location.hash = new URL(row.editor).hash
-    await until(() => el('input').value === row.template && el('frame').srcdoc.includes(row.css))
+    await until(() => el('input').value === row.template && !el('frame').srcdoc.includes('Saved print') && el('frame').srcdoc.includes(row.css))
     assert.ok(el('motion').checked)
     el('tab-motion').click()
     assert.equal(el('result').textContent, row.css, row.id)

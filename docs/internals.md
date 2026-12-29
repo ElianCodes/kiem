@@ -12,9 +12,9 @@ What happens to `<Counter />` between saving a file and clicking **Add one**? Fo
 | Kiem source tools | Format and check `.kiem` files in the CLI and editor | [format.ts](../src/format.ts), [lint.ts](../src/lint.ts) and [lsp.ts](../src/lsp.ts) |
 | Oxfmt and Oxlint | Optional project tools for JavaScript and TypeScript with `--scripts` | [oxc.ts](../src/oxc.ts) |
 | Oxc via Vite | Transform TypeScript loaders to JavaScript and minify the browser module | [bundleClient](../src/build.ts) explicitly selects `minify: 'oxc'` |
-| Rolldown 1.3 | Resolve and bundle the graphs Vite receives, including virtual server entries | [Node build](../src/build.ts) and [Worker build](../src/cloudflare.ts) |
-| Tailwind 4.3 + Oxide | Discover utility classes in source and produce CSS when enabled | [tailwind.ts](../src/tailwind.ts) |
-| Marked 18 | Render trusted pages, static loader fragments and code fences | [markdown.ts](../src/markdown.ts) |
+| Rolldown 1.3 | Resolve and bundle the graphs Vite receives, including virtual server entries | [Node build](../packages/node/index.mjs) and [Worker build](../packages/cloudflare/index.mjs) |
+| Tailwind 4.3 + Oxide | Discover utility classes in source and produce CSS when enabled | [Tailwind package](../packages/tailwind/index.mjs) |
+| Marked 18 | Render trusted pages, static loader fragments and code fences | [Markdown package](../packages/markdown/index.mjs) |
 
 Run `npm run --silent kiem -- doctor --json` for runtime identity, installed Vite and Rolldown versions and enabled features. Read `runtime.name` and `runtime.version` for the executable running Kiem. The older `node` field exposes the Node compatibility version on Bun and Deno. Vite supplies Oxc transitively. Kiem's template traversal, loader orchestration and HTML validation run in JavaScript. Oxc and Tailwind's Oxide are separate tools.
 
@@ -104,6 +104,8 @@ The shared `assertModel()` checks form control types. A text input, textarea, si
 
 - **Static** writes `dist/client/<path>/index.html` and copies public assets. A route manifest records sources and byte counts in `dist/kiem-manifest.json`.
 - **Node** bundles request loaders, render plans and HTTP handlers into `dist/server/entry.mjs`. The generated `dist/server.mjs` starts [the Node HTTP adapter](../src/http.ts). The adapter wraps requests as Web Requests and sends Web Responses. Static files come from `dist/client`.
+- **Netlify** adds a single rule per normalized source to the static output when the project defines redirects.
+- **Vercel** builds a separate static tree and a v3 routing configuration inside `dist/.vercel/output/`.
 - **Cloudflare** creates `dist/wrangler.jsonc` for Workers Static Assets. A fully static build needs no Worker script. Request rendering, page actions and API endpoints produce `dist/worker.mjs`. For actions and APIs, the generated assets configuration sets `run_worker_first` so Kiem can route requests by method. The Worker uses the same [request handler](../src/route.ts) and falls back to `env.ASSETS.fetch`. Use Web APIs in shared loaders. Node built-in imports are rejected for this target.
 
 Both adapters can be enabled for one project. Local preview prefers the Node adapter when both are present. Cloudflare-only preview calls the module with a local asset handler. Use Wrangler to check platform-specific behavior. Kiem writes outputs in a staging directory and swaps them in after a successful build. Keep the whole directory for server deployments and expose only the client subtree as static files.

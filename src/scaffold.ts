@@ -1,3 +1,4 @@
+import { validateAdapters, resolveAdapter } from './adapter-packages.js'
 import { prepareInstall, type Installer } from './install-features.js'
 import { featurePlan, featuresList, featureDependencies, type Extracted } from './feature-packages.js'
 import { redirectConfig } from './redirects.js'
@@ -138,6 +139,7 @@ export function readConfig(root: string) {
   const current = config(root)
   // Validate for doctor and check, but keep resource IDs out of their reports.
   cloudflareBindings(current)
+  for (const name of validateAdapters(current)) resolveAdapter(root, name)
   const generator: NonNullable<ProjectConfig['generator']> = current.generator === 'name' ? 'name' : current.generator !== false
   return {
     ...redirectConfig(current),
@@ -145,6 +147,8 @@ export function readConfig(root: string) {
     node: current.node === true,
     markdown: current.markdown === true,
     cloudflare: current.cloudflare === true,
+    ...(current.netlify === true && { netlify: true }),
+    ...(current.vercel === true && { vercel: true }),
     tailwind: current.tailwind === true,
     ...(current.hostActions && { hostActions: current.hostActions }),
     ...(current.experimental?.motion === true && { experimental: { motion: true } }),
@@ -219,7 +223,7 @@ function uniqueFeatures(features: string[], command: string) {
       const suggestion = suggest(name, featuresList)
       throw issue('UNKNOWN_FEATURE', 'scaffold', `Unknown feature "${name}".`, {
         suggestion,
-        hint: suggestion ? `Did you mean "${command} ${suggestion}"?` : 'Choose node, markdown, cloudflare, tailwind or motion.',
+        hint: suggestion ? `Did you mean "${command} ${suggestion}"?` : 'Choose node, cloudflare, netlify, vercel, markdown, tailwind or motion.',
       })
     }
   }
@@ -236,11 +240,12 @@ function enable(current: Config, features: string[]) {
     flags[name] = true
     added.push(name)
   }
+  validateAdapters(current)
   return added
 }
 
 export function add(root: string, features: string[], dryRun = false, registry?: Extracted, installer?: Installer) {
-  if (!features.length) throw issue('USAGE', 'scaffold', 'Usage: kiem add node | markdown | cloudflare | tailwind | motion')
+  if (!features.length) throw issue('USAGE', 'scaffold', 'Usage: kiem add node | cloudflare | netlify | vercel | markdown | tailwind | motion')
   const current = config(root)
   const requested = uniqueFeatures(features, 'kiem add')
   const added = enable(current, requested)
@@ -424,7 +429,9 @@ export function templateOptions(options: TemplateOptions) {
       hint: suggestion ? `Did you mean "--template ${suggestion}"?` : 'Choose --template minimal or --template demo.',
     })
   }
-  return { template, features: uniqueFeatures(options.features ?? [], '--add') }
+  const features = uniqueFeatures(options.features ?? [], '--add')
+  validateAdapters(Object.fromEntries(features.map(name => [name, true])))
+  return { template, features }
 }
 
 export function create(root: string, name: string, dryRun = false, options: TemplateOptions = {}, registry?: Extracted) {

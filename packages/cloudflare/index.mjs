@@ -1,13 +1,8 @@
-import { contextualize, DiagnosticError, issue } from './diagnostic.js'
-import { importRange, localFile } from './reporter.js'
 import { existsSync, readFileSync } from 'node:fs'
 import { isBuiltin } from 'node:module'
 import { basename, join } from 'node:path'
-import { build } from './vite.js'
-import type { OutputPlan } from './output-plan.js'
-import { readCloudflareBindings, readCloudflareDomain } from './scaffold.js'
 
-function workerName(root: string) {
+function workerName(root, issue) {
   const pkg = join(root, 'package.json')
   let name
   if (existsSync(pkg)) {
@@ -53,14 +48,12 @@ const workerModule = `
   }
 `
 
-export async function cloudflare(plan: OutputPlan): Promise<Map<string, Buffer>> {
+export async function emit(plan, { bundle, domain, bindings, issue, importLocation }) {
   const { root, requests, staticPaths, notFound, errorPage, slash, redirects, runtime } = plan
-  const files = new Map<string, Buffer>()
-  const domain = readCloudflareDomain(root)
-  const bindings = readCloudflareBindings(root, requests.length > 0)
+  const files = new Map()
   const config = {
     ...bindings,
-    name: workerName(root),
+    name: workerName(root, issue),
     compatibility_date: '2026-10-01',
     ...(domain ? { routes: [{ pattern: domain, custom_domain: true }] } : {}),
     ...(requests.length ? { main: './worker.mjs' } : {}),
@@ -89,60 +82,21 @@ export async function cloudflare(plan: OutputPlan): Promise<Map<string, Buffer>>
     const handler = ${redirects ? `withRedirects(${JSON.stringify(redirects)}, dispatch)` : 'dispatch'}
     ${workerModule}
   `
-  const result = await build({
-    root,
-    mode: 'production',
-    publicDir: false,
-    configFile: false,
-    envDir: false,
-    logLevel: 'silent',
-    ssr: {
-      target: 'webworker',
-      noExternal: true,
-      resolve: { conditions: ['workerd', 'worker', 'browser', 'module', 'production'] },
+  const output = await bundle({
+    name: 'kiem:cloudflare', entry, source, target: 'es2022', minify: true,
+    conditions: ['workerd', 'worker', 'browser', 'module', 'production'],
+    output: { entryFileNames: 'worker.mjs', codeSplitting: false },
+    checkImport(id, importer) {
+      if (!isBuiltin(id)) return
+      throw issue('WORKER_NODE_IMPORT', 'build', `Kiem Cloudflare loaders require Web APIs. Found Node module "${id}".`, {
+        ...importLocation(id, importer),
+        hint: 'Use a Web API, move this import to a static loader, or target the Node adapter.',
+      })
     },
-    plugins: [
-      {
-        name: 'kiem:cloudflare',
-        enforce: 'pre',
-        resolveId(id, importer) {
-          if (id === entry) return '\0' + entry
-          if (isBuiltin(id)) {
-            const file = importer && localFile(root, importer)
-            throw issue('WORKER_NODE_IMPORT', 'build', `Kiem Cloudflare loaders require Web APIs. Found Node module "${id}".`, {
-              file, ...(file && importRange(file, root, id)),
-              route: requests.find(route => route.loader === file)?.pattern,
-              hint: 'Use a Web API, move this import to a static loader, or target the Node adapter.',
-            })
-          }
-        },
-        load(id) {
-          if (id === '\0' + entry) return source
-        },
-      },
-    ],
-    build: {
-      ssr: true,
-      write: false,
-      target: 'es2022',
-      minify: true,
-      rolldownOptions: {
-        input: entry,
-        output: { format: 'es', entryFileNames: 'worker.mjs', codeSplitting: false },
-      },
-    },
-  }).catch(error => {
-    // Rolldown wraps resolveId errors in a build failure.
-    const detail = error.errors?.find((item: unknown) => item instanceof DiagnosticError)
-    if (detail) throw detail
-    throw contextualize(error, 'WORKER_BUILD', 'build', {
-      hint: 'Check the imports of request loaders. Worker dependencies must be portable and bundle together.',
-    })
+    code: 'WORKER_BUILD', hint: 'Check the imports of request loaders. Worker dependencies must be portable and bundle together.',
   })
-  const output = Array.isArray(result) ? result[0] : result
-  if (!('output' in output)) throw new Error('Cannot build the Cloudflare Worker')
-  const [worker] = output.output
-  if (output.output.length !== 1 || worker.type !== 'chunk' || !worker.isEntry || worker.imports.length) {
+  const [worker] = output
+  if (output.length !== 1 || worker.type !== 'chunk' || !worker.isEntry || worker.imports.length) {
     throw new Error('Cloudflare loaders must bundle into a single portable Worker module')
   }
   files.set('worker.mjs', Buffer.from(worker.code))

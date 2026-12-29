@@ -18,7 +18,7 @@ Choose a template, integrations, Git and dependency installation in the terminal
 With npm create, put generator options after --.
 
   --template minimal|demo   Start with one static page or a working counter
-  --add <features>          Enable tailwind, markdown, node, cloudflare or motion (experimental)
+  --add <features>          Enable tailwind, markdown, node, cloudflare, netlify, vercel or motion (experimental)
                             Separate with commas, repeat --add, or use --add none
   --git, --no-git           Initialize a local Git repository or skip it
   --install, --no-install   Install dependencies now or skip installation
@@ -98,6 +98,8 @@ const integrations = options(featuresList, {
   node: ['Node.js', 'Node server'],
   cloudflare: ['Cloudflare', 'Workers adapter'],
   motion: ['Motion (experimental)', 'Native CSS for motion and placement'],
+  netlify: ['Netlify', 'Static publish directory'],
+  vercel: ['Vercel', 'Static Build Output API'],
 })
 
 function presets(root: string, name: string | undefined, flags: Options): Partial<Project> {

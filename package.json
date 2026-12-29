@@ -81,6 +81,10 @@
     "packages/create-kiem",
     "packages/markdown",
     "packages/tailwind",
+    "packages/node",
+    "packages/cloudflare",
+    "packages/netlify",
+    "packages/vercel",
     "apps/playground",
     "site"
   ]

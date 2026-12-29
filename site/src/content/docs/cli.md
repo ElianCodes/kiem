@@ -24,17 +24,17 @@ npm create kiem my-site -- --template demo --add tailwind,markdown --git --insta
 
 > The first command previews the plan as JSON without writing files. The second creates the project, initializes Git and installs dependencies.
 
-For a scripted setup, choose `--template minimal` or `--template demo`. The `--add` flag accepts one or more names separated by commas, such as `--add tailwind,markdown`. Node and Cloudflare use `node` and `cloudflare`. For [experimental Motion](#motion), use `--add motion`. Use `--add none` for no integrations. Set `--git` or `--no-git` and `--install` or `--no-install` as needed.
+For a scripted setup, choose `--template minimal` or `--template demo`. The `--add` flag accepts one or more names separated by commas, such as `--add tailwind,markdown`. Choose `node` or `cloudflare` for server features. The static host adapters are `netlify` and `vercel`. For [experimental Motion](#motion), use `--add motion`. Use `--add none` for no integrations. Set `--git` or `--no-git` and `--install` or `--no-install` as needed.
 
 Use `--yes` (`-y`) to accept defaults without prompts. CI, non-interactive terminals, `--json` and `--dry-run` also skip prompts. Defaults are `minimal`, no integrations, no Git and no installation. For automation, read the JSON output instead of parsing the terminal display.
 
 ## [Extend a project](#extend)
 
-In a project, `kiem add` enables features in `kiem.config.json`. Published builds install the matching development dependency for Tailwind or Markdown. Repeat calls preserve existing settings. `kiem make` writes files without overwriting existing ones. Preview either command with `--dry-run`.
+In a project, `kiem add` enables features in `kiem.config.json`. Published builds install matching development dependencies for Tailwind, Markdown and the selected adapter. Repeat calls preserve existing settings. `kiem make` writes files without overwriting existing ones. Preview either command with `--dry-run`.
 
 Run `kiem add tailwind motion --dry-run --json` to see which features Kiem supplies. The `providers` array includes each requested feature once, even if it is already enabled. Each entry gives its `feature`, `kind` and `source`. A `bundled` feature needs no extra package. The preview never installs dependencies, imports project code or writes files. If a separate package is required, review `installPackages` and `packageManager` before running the command without `--dry-run`. Repeating an add skips packages that already resolve to the matching version. A source checkout uses local packages marked `workspace`.
 
-When upgrading from a bundled release, keep your existing flags. Run `kiem add tailwind markdown` if you use both, or request only the feature you need. If the project belongs to a workspace, install the matching versions of `@kiemlabs/tailwind` or `@kiemlabs/markdown` using the workspace manager first. Kiem checks the installed name and version before loading either integration. Development, checks and builds never install these packages.
+When upgrading from a bundled release, keep your existing flags. Run `kiem add tailwind markdown cloudflare` if you use all three, or request only the features you need. Include `node` if you use the Node server. If the project belongs to a workspace, install the matching versions of the selected `@kiemlabs` packages using the workspace manager first. Kiem checks the installed name and version before loading a package. Development, checks and builds never install these packages.
 
 If an install fails, Kiem tries to restore the manifest and lockfiles. Review any recovery message, run your package manager's install command to repair `node_modules`, then repeat `kiem add`. A conflicting version in your manifest needs an explicit edit before you retry.
 

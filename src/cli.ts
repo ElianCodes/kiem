@@ -28,7 +28,7 @@ const runtimeLabel = { deno: 'Deno', bun: 'Bun', node: 'Node' }[runtime.name]
 const help = `Kiem ${pkg.version}   ·   Static HTML with opt-in interactivity
 
   kiem create [name]                 Start a new site. See kiem create --help for options
-  kiem add <feature> [...]           Enable node, cloudflare, tailwind, markdown or experimental motion
+  kiem add <feature> [...]           Enable node, cloudflare, netlify, vercel, tailwind, markdown or experimental motion
   kiem make page|component|layout|loader|api|action <name>
                                      Create source files without overwriting existing ones
 
@@ -377,7 +377,7 @@ export async function main(args: string[], wizard?: CreateWizard): Promise<void>
           root,
           `HTML  ${pipeline.template}  ·  TypeScript  ${pipeline.typescript}  ·  Client minifier  ${pipeline.clientMinifier}`,
           `${pages.length} page file${pages.length === 1 ? '' : 's'}  ·  ${endpoints.length} API endpoint${endpoints.length === 1 ? '' : 's'}`,
-          `Node adapter ${config.node ? 'on' : 'off'}  ·  Cloudflare ${config.cloudflare ? 'on' : 'off'}  ·  Tailwind ${config.tailwind ? 'on' : 'off'}  ·  Markdown ${config.markdown ? 'on' : 'off'}${config.experimental?.motion ? '  ·  experimental.motion on' : ''}`,
+          `Node adapter ${config.node ? 'on' : 'off'}  ·  Cloudflare ${config.cloudflare ? 'on' : 'off'}  ·  Netlify ${config.netlify ? 'on' : 'off'}  ·  Vercel ${config.vercel ? 'on' : 'off'}  ·  Tailwind ${config.tailwind ? 'on' : 'off'}  ·  Markdown ${config.markdown ? 'on' : 'off'}${config.experimental?.motion ? '  ·  experimental.motion on' : ''}`,
           ...serverRequirements.map(({ route, file, reason, command }) =>
             `${route}  ·  ${reason === 'unknown' ? 'Check exports' : 'Server for ' + reason}  ·  ${file}  ·  ${command}`),
         ].join('\n'),

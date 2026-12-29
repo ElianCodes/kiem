@@ -20,6 +20,8 @@ export interface ProjectConfig extends RedirectConfig {
   experimental?: { motion?: boolean }
   node?: boolean
   cloudflare?: boolean
+  netlify?: boolean
+  vercel?: boolean
   cloudflareDomain?: string
   cloudflareBindings?: CloudflareBindings
   markdown?: boolean

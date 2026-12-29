@@ -10,6 +10,7 @@ import { analyze, buildSite } from '../lib/build.js'
 import { createApp } from '../lib/http.js'
 import { add, create, make } from '../lib/scaffold.js'
 import { decodeShare } from '../apps/playground/browser/share.js'
+import { excerpts } from '../scripts/docs/gallery.mjs'
 import { motionExamples } from '../scripts/docs/motion-examples.mjs'
 import { motionCatalog } from '../scripts/docs/motion.mjs'
 import { renderPreview } from '../scripts/preview.mjs'
@@ -134,11 +135,50 @@ test('kiem.build uses the local Kiem compiler, route budgets and Cloudflare adap
   for (const url of sources) assert.ok(collection.querySelector('a[href="' + url + '"]'))
   assert.equal(collection.querySelector('pre[aria-label="src/pages/blog/[slug].page.ts"] code').textContent,
     readFileSync(new URL('../examples/blog/src/pages/blog/[slug].page.ts', import.meta.url), 'utf8').trimEnd())
+  const gallery = pages.get('/examples/')
+  assert.deepEqual(routes.find(route => route.path === '/examples').clientSources, ['src/components/GuestPass.kiem'])
+  assert.equal(gallery.querySelectorAll('.gallery-cost').length, 34)
+  const galleryLinks = new Set()
+  const edited = new Set()
+  const cards = gallery.querySelectorAll('#examples-starters article')
+  assert.equal(cards.length, 9)
+  for (const card of cards) {
+    const source = 'https://github.com/Kiemlabs/' + card.id
+    const template = 'https://github.com/new?template_owner=Kiemlabs&template_name=' + card.id
+    for (const href of [source, template]) {
+      const link = card.querySelector('a[href="' + href + '"]')
+      assert.ok(link, href)
+      galleryLinks.add(link)
+    }
+    assert.equal(card.querySelector('code').textContent, `git clone ${source}.git\ncd ${card.id}\nnpm ci\nnpm run dev`)
+  }
+  for (const [section, count] of [['demos', 15], ['integrations', 10]]) {
+    const items = gallery.querySelectorAll('#examples-' + section + ' li')
+    assert.equal(items.length, count)
+    for (const item of items) {
+      const folder = section + '/' + item.id.slice(section.length + 1)
+      const link = item.querySelector('h3 a')
+      assert.equal(link.href, 'https://github.com/Kiemlabs/examples/tree/main/' + folder)
+      galleryLinks.add(link)
+      const editor = item.querySelector('a[href^="https://play.kiem.build/#code="]')
+      if (editor) {
+        const slug = item.id.slice('demos-'.length)
+        const draft = decodeShare(editor.hash)
+        assert.equal(draft.template, excerpts[slug].template)
+        assert.equal(draft.motion, excerpts[slug].motion)
+        edited.add(slug)
+        galleryLinks.add(editor)
+      }
+      assert.ok(item.querySelector('code').textContent.endsWith('cd examples/' + folder + '\nnpm ci\nnpm run dev'))
+    }
+  }
+  assert.deepEqual(edited, new Set(Object.keys(excerpts)))
   for (const doc of pages.values()) {
     for (const url of external) assert.ok(doc.querySelector('a[href="' + url + '"]'), url)
     assert.equal(doc.querySelector('nav.primary a[href="https://play.kiem.build/"]').textContent, 'Playground')
     assert.equal(doc.querySelector('script[src*="play.js"],#playground'), null)
     for (const link of doc.links) {
+      if (galleryLinks.has(link)) continue
       if (motionLinks.has(link.href) || link === imageExample || link === migration || external.includes(link.href) || (collection.contains(link) && sources.includes(link.href))) continue
       const target = pages.get(link.pathname)
       assert.ok(target, link.href)

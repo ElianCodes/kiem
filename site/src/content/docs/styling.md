@@ -54,7 +54,7 @@ Each link opens a [Motion example](/motion/). Put the attribute on an HTML eleme
 
 **Follow the document or an element**
 
-- [`data-scroll="fade-up"`](/motion/#scroll-fade-up) fades an element in and lifts it as it enters.
+- [`data-scroll="fade-up"`](/motion/#scroll-fade-up) lifts an element by 3rem and fades it in from 18% opacity. The fade covers the first 32% of its journey through the scroll container. Leave room to scroll past the element so it can reach full opacity.
 - [`data-scroll="zoom-in"`](/motion/#scroll-zoom-in) scales an element from 92% to full size.
 - [`data-scroll="progress"`](/motion/#scroll-progress) draws a reading line in the current text color. Use an empty `div` or `span` with `aria-hidden="true"` near the start of the body.
 - [`data-scroll="fold"`](/motion/#scroll-fold) shrinks a `header` to its first child, a `nav`. Other direct children can be an `h1`, an `hgroup` or an `img` with empty alt text. Match `--kiem-fold-height` to the navigation height.

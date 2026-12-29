@@ -6,9 +6,9 @@ import { storyPresets } from './motion-story.js'
 // Each recipe is self-contained. Only constant selectors and values enter the CSS.
 // Avoid invisible starting states. A short page may never scroll through the full
 // entry range, and keyboard focus or a fragment link should skip the effect.
-function scroll(name: string, from: string) {
+function scroll(name: string, from: string, range: string) {
   return `@media screen and (prefers-reduced-motion: no-preference) {
-  @supports (animation-timeline: view()) and (animation-range: entry 0% entry 65%) {
+  @supports (animation-timeline: view()) and (animation-range: ${range}) {
     @keyframes kiem-scroll-${name} {
       from { ${from} }
     }
@@ -16,15 +16,16 @@ function scroll(name: string, from: string) {
       animation: kiem-scroll-${name} linear backwards;
       animation-duration: auto;
       animation-timeline: view();
-      animation-range: entry 0% entry 65%;
+      animation-range: ${range};
     }
   }
 }`
 }
 
 export const presets = {
-  'scroll:fade-up': scroll('fade-up', 'opacity: .55; translate: 0 1rem;'),
-  'scroll:zoom-in': scroll('zoom-in', 'scale: .92;'),
+  // Include the scrollport in the fade distance so even a short line has time to rise.
+  'scroll:fade-up': scroll('fade-up', 'opacity: .18; translate: 0 3rem;', 'entry 0% cover 32%'),
+  'scroll:zoom-in': scroll('zoom-in', 'scale: .92;', 'entry 0% entry 65%'),
 
   // Only the generated line scales. Keep the host out of the way, and
   // leave the line empty if there is no scroll range.

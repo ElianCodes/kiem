@@ -83,7 +83,7 @@ button:hover { background: #275b46 }
 .compare label:has(:checked) { background: var(--lime) }
 .compare label:has(:focus-visible) { outline: 3px solid #347ccd }
 .fallback, .reduced { font-size: .92rem; margin-block: 1rem }
-@supports (animation-timeline: view()) and (animation-range: entry 0% entry 65%) and selector(:has(:checked)) {
+@supports (animation-timeline: view()) and (animation-range: entry 0% cover 32%) and (animation-range: entry 0% entry 65%) and selector(:has(:checked)) {
   .compare { display: flex }
   .try-scroll { display: block }
   .fallback { display: none }

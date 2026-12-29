@@ -31,7 +31,7 @@ For the individual routes, use `node bin/kiem.mjs dev --root examples/scroll-stu
 | `/objects` | [3D shoe explorer](https://scroll-driven-animations.style/demos/3d-shoe-explorer/css/) | `turn` rotates the six-sided CSS box inside the horizontal scroller. | 578 B |
 | `/timeline` | [Milestone timeline](https://scroll-driven-animations.style/demos/baseline-newly-available/css/) | `milestone` fills the dots. `fade-up` and `zoom-in` animate the entries and final print. | 1,570 B |
 
-All routes are static and ship 0 B browser JS. The last column counts only Kiem's generated, uncompressed CSS per standalone route. The overview emits 15 of the 19 presets in one 15,104 B file (2,971 B gzipped) and links 34,616 B of CSS in total. The markup, source listings and images have separate costs.
+All routes are static and ship 0 B browser JS. The last column counts only Kiem's generated, uncompressed CSS per standalone route. The overview emits 15 of the 19 presets in one 15,104 B file (2,986 B gzipped) and links 34,616 B of CSS in total. The markup, source listings and images have separate costs.
 
 ## Try a seventh card
 

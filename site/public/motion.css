@@ -110,7 +110,7 @@
   .print-viewer .still-mode { display: block }
   .print-switch { display: none }
 }
-@supports not ((animation-timeline: view()) and (animation-range: entry 0% entry 65%) and selector(:has(*))) {
+@supports not ((animation-timeline: view()) and (animation-range: entry 0% cover 32%) and selector(:has(*))) {
   .print-viewer .no-timeline { display: block }
   .print-switch, .print-viewer .still-mode { display: none }
 }

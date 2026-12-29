@@ -1,17 +1,25 @@
 import { createHash } from 'node:crypto'
-import vocabulary from './alpha4-5.json' with { type: 'json' }
+import alpha6 from './alpha6.json' with { type: 'json' }
+import alpha45 from './alpha4-5.json' with { type: 'json' }
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { buildIndex, git, root } from './index.mjs'
 import releases from './releases.json' with { type: 'json' }
 
 const dir = root + '.kiem/docs/'
 mkdirSync(dir, { recursive: true })
+const vocabularies = {
+  '0.0.1-alpha.4': alpha45,
+  '0.0.1-alpha.5': alpha45,
+  '0.0.1-alpha.6': alpha6,
+}
 const indexes = []
 for (const [version, { revision, sha256 }] of Object.entries(releases)) {
   const tag = 'v' + version
   if (git('rev-parse', tag + '^{commit}').trim() !== revision ||
       JSON.parse(git('show', revision + ':package.json')).version !== version)
     throw Error('Release identity mismatch for ' + tag)
+  const vocabulary = vocabularies[version]
+  if (!vocabulary) throw Error('Missing frozen search vocabulary for ' + version)
   const index = buildIndex({ version, revision, vocabulary })
   const file = dir + version + '.json'
   const output = JSON.stringify(index) + '\n'

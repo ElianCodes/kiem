@@ -1,6 +1,6 @@
 import { parse, type DefaultTreeAdapterTypes as DOM } from 'parse5'
 import { match, type ProjectConfig } from './route.js'
-import { pageURL, type RedirectPlan } from './redirects.js'
+import { flatPagePaths, pageURL, type RedirectPlan } from './redirects.js'
 import type { Report } from './build.js'
 
 export interface LocalLink {
@@ -58,6 +58,12 @@ export function traceLinks(
   redirects?: RedirectPlan,
 ) {
   const anchors = new Map<string, Set<string>>()
+  const flatPages = flatPagePaths(redirects)
+  const published = new Set(assets.keys())
+  for (const path of flatPages) {
+    published.delete(path + '/index.html')
+    published.add(path + '.html')
+  }
   const dynamic = routes.filter((r) => r.mode === 'request')
   const pages = new Map<string, Report>()
   const delegated = new Set(hostActions)
@@ -133,7 +139,7 @@ export function traceLinks(
       }
     }
     if (submitters.size) refs.sort((a, b) => a.offset - b.offset)
-    anchors.set(file, ids)
+    anchors.set(flatPages.has(route.path) ? route.path + '.html' : file, ids)
     sources.push({ route, base: base ?? page, refs })
   }
   for (const { route, base, refs } of sources) {
@@ -165,12 +171,13 @@ export function traceLinks(
         else links.push({ line, target, method, kind: 'broken', problem: 'missing POST handler' })
         continue
       }
-      const file = assets.has(path) ? path : path.replace(/\/$/, '') + '/index.html'
+      const pathname = path.replace(/\/$/, '')
+      const file = published.has(path) ? path : pathname + (flatPages.has(pathname) ? '.html' : '/index.html')
       const ids = anchors.get(file)
       if (ids && hash && !ids.has(hash) && hash.toLowerCase() !== 'top')
         links.push({ line, target, kind: 'broken', problem: 'missing anchor' })
       else if (ids) links.push({ line, target, kind: 'page' })
-      else if (assets.has(file)) links.push({ line, target, kind: 'file' })
+      else if (published.has(file)) links.push({ line, target, kind: 'file' })
       else {
         const receiver = dynamic.find(r => match(r.path, path))
         if (!receiver) links.push({ line, target, kind: 'broken', problem: 'missing page or file' })

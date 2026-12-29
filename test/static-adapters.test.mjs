@@ -150,11 +150,14 @@ test('Netlify preserves encoded tokens, literal plus and escaped plus in the CDN
     assert.equal((await handler(new Request('https://example.test' + from))).status, 301)
   for (const path of ['/old%2Bversion', '/a+b'])
     assert.equal(await handler(new Request('https://example.test' + path)), undefined)
+  await build({ redirects: [{ ...redirects[0], from: '/a+b' }, { ...redirects[1], from: '/a%2Bb' }] })
+  assert.equal(read('client/_redirects'), '/a+b /docs/ 301\n/a%2Bb /feed.xml 302\n')
 })
 
 test('Netlify uses flat HTML for slashless targets, including in preview, sitemaps and relative links', async t => {
   const { root, build, read, write, exists } = project(t, 'netlify')
-  write('src/pages/docs.kiem', '<h1>Documentation</h1><a href="feed.xml">Feed</a>')
+  write('src/pages/index.kiem', '<a href="/docs.html#intro">Page</a><a href="/docs/index.html">Stale</a>')
+  write('src/pages/docs.kiem', '<h1 id="intro">Documentation</h1><a href="feed.xml">Feed</a>')
   write('src/pages/docs/start.kiem', '<h1>Start</h1>')
   const site = 'https://example.test'
   const flat = { from: '/old docs', to: '/docs', status: 301 }
@@ -165,6 +168,8 @@ test('Netlify uses flat HTML for slashless targets, including in preview, sitema
   assert.match(read('client/sitemap.xml'), /<loc>https:\/\/example.test\/docs<\/loc>/)
   const reports = await analyze(root, { links: true })
   assert.equal(reports.find(r => r.path === '/docs').links.find(l => l.target === '/feed.xml').kind, 'file')
+  assert.deepEqual(reports.find(r => r.path === '/').links.map(l => [l.target, l.kind]),
+    [['/docs.html#intro', 'page'], ['/docs/index.html', 'broken']])
   const handler = redirectHandler(JSON.parse(read('kiem-manifest.json')).redirects)
   const app = createApp(join(root, 'dist/client'), handler)
   const get = path => app(new Request(site + path))

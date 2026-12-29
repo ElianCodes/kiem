@@ -138,19 +138,19 @@ export function planRedirects(
   const sources = new Map<string, number>()
   for (const [i, rule] of redirects.entries()) {
     const key = ownerKey(rule.from)
-    const previous = sources.get(key)
+    const previous = sources.get(base(rule.from))
     const owner = previous !== undefined ? 'redirects[' + previous + ']' : pages.get(key) ?? requestOwner(key)?.loader ??
       (assets.has(key) ? 'public' + key : pretty.has(key) ? 'public' + pretty.get(key) : undefined)
     if (owner || reserved.has(key) || /^\/(?:_kiem|node_modules|%40[^/]*)(?:\/|$)/.test(key))
       fail('CONFLICT', 'redirects[' + i + '] shadows ' + (owner || 'a reserved URL') + ' at ' + key, 'Choose an unowned source.')
-    sources.set(key, i)
+    sources.set(base(rule.from), i)
   }
 
   const rules: Move[] = []
   const destinations = new Map<string, string>()
   for (const [i, rule] of redirects.entries()) {
     const key = base(rule.to)
-    const source = ownerKey(rule.from)
+    const source = base(rule.from)
     const owner = 'redirects[' + i + ']'
     if (sources.has(key)) {
       const seen = new Set([source])
@@ -190,7 +190,7 @@ export function planRedirects(
     if (page && slash && slash !== 'ignore' && pageURL(key, slash) !== rule.to)
       fail('INVALID_POLICY', owner + ' contradicts trailingSlash.', 'Use ' + pageURL(key, slash))
     rules.push(rule)
-    if (page && source !== '/') rules.push({ ...rule, from: rule.from.endsWith('/') ? base(rule.from) : rule.from + '/' })
+    if (page && source !== '/') rules.push({ ...rule, from: rule.from === source ? source + '/' : source })
   }
   // A move rejects POST, including on the expanded slash spelling. A host
   // rewrite for the identical URL would make the result depend on dispatch order.
@@ -209,6 +209,11 @@ export function planRedirects(
   if (requests.length && slash && slash !== 'ignore')
     plan.requestPaths = { slash, patterns: requests.map(route => ({ pattern: route.pattern, page: 'template' in route })) }
   return plan
+}
+
+export function flatPagePaths(plan?: RedirectPlan) {
+  const paths = plan?.executor === 'netlify' ? Object.values(plan.canonical) : []
+  return new Set(paths.filter(to => !to.endsWith('/')).map(decodeURIComponent))
 }
 
 export function redirectHandler(plan: RedirectPlan) {
@@ -236,8 +241,7 @@ export function redirectHandler(plan: RedirectPlan) {
     return new Response(null, { status: move?.status ?? 301, headers: { Location: to + url.search } })
   }
   if (plan.executor !== 'netlify') return handle
-  const pages = Object.values(plan.canonical).filter(to => !to.endsWith('/'))
-  return Object.assign(handle, { flatPages: new Set(pages.map(decodeURIComponent)) })
+  return Object.assign(handle, { flatPages: flatPagePaths(plan) })
 }
 
 export function withRedirects(plan: RedirectPlan, next: ReturnType<typeof requestHandler>) {

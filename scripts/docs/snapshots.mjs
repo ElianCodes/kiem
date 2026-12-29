@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import alpha7 from './alpha7.json' with { type: 'json' }
 import alpha6 from './alpha6.json' with { type: 'json' }
 import alpha45 from './alpha4-5.json' with { type: 'json' }
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -11,6 +12,7 @@ const vocabularies = {
   '0.0.1-alpha.4': alpha45,
   '0.0.1-alpha.5': alpha45,
   '0.0.1-alpha.6': alpha6,
+  '0.0.1-alpha.7': alpha7,
 }
 const indexes = []
 for (const [version, { revision, sha256 }] of Object.entries(releases)) {

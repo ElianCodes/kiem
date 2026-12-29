@@ -63,11 +63,21 @@ export async function renderPreview(dist) {
   main.append(...panels)
   main.removeAttribute('id')
   main.removeAttribute('class')
+  // Keep the generated cascade layer intact. The offline DOM serializer
+  // cannot parse @layer, which would discard all the tour's navigation CSS.
+  const generated = [...styles].filter(src => src.startsWith('/_kiem/motion-'))
+  for (const src of generated) styles.delete(src)
   const style = document.createElement('style')
   style.textContent = [...styles].map((src) => read(src)).join('\n') +
     '\nmain > [data-page] { scroll-margin-top: 12rem }\n' + rules.join('\n')
   for (const link of document.querySelectorAll('link[rel="stylesheet"],script[src]')) link.remove()
   document.head.append(style)
+  for (const src of generated) {
+    const link = document.createElement('link')
+    link.rel = 'stylesheet'
+    link.href = 'data:text/css;base64,' + read(src, 'base64')
+    document.head.append(link)
+  }
   for (const image of document.querySelectorAll('img,link[rel="icon"]')) {
     const prop = image.tagName === 'IMG' ? 'src' : 'href'
     image[prop] = 'data:image/svg+xml;base64,' + read(image.getAttribute(prop), 'base64')

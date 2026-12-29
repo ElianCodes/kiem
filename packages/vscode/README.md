@@ -30,6 +30,14 @@ The Explorer and editor tabs use the Kiem sprout for `.kiem` files in light and 
 
 The bundled language server checks open documents without running your loaders. Use **Kiem: Show Output** to inspect startup and **Kiem: Restart Language Server** to reconnect. **Kiem: Check Project** and **Kiem: Why This Route** run the locally installed CLI on saved files in a trusted workspace. These commands may execute project code, including static loaders.
 
+## Try experimental Motion
+
+With Kiem 0.0.1-alpha.7 or later, run `npm run kiem -- add motion` in your project. The extension picks up the saved `experimental.motion` setting in `kiem.config.json` while your template stays open.
+
+Type `<figure data-scroll="` and choose `fade-up`. Hover over the value to see how scrolling controls the effect. Try `fdae-up` and use **Quick Fix** to correct just the preset. On an `<ol>`, the suggestions also include `stack`.
+
+Set `experimental.motion` to `false` or remove it to turn off Motion completions, hovers and diagnostics. [Try Motion in the browser](https://kiem.build/motion/).
+
 ## Format on save
 
 Add this entry to your VS Code settings to format only Kiem templates.

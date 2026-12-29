@@ -31,10 +31,11 @@ const tasks: Record<string, string> = {
   'cli#help': 'kiem help --help -h',
   'cli#create': '--template --add --yes -y --dry-run --install --git',
   'cli#extend': 'kiem make add new component activate enable feature integration',
+  'cli#motion': 'kiem add motion experimental.motion upgrade enable install',
   'cli#serve': 'kiem dev build preview --port -p --root',
   'cli#format': 'kiem fmt --check',
   'cli#lint': 'kiem lint --fix --deny-warnings',
-  'cli#why': 'kiem why inspect routes --js --server --css',
+  'cli#why': 'kiem why inspect routes --js --server --css --motion --source',
   'cli#links': '--links broken links',
   'cli#seo': '--seo seo duplicate title canonical open graph sharing preview seo_duplicate_title seo_missing_og',
   'cli#check': 'kiem check --max-js --static budget limit bytes javascript js zero json-ld structured data',
@@ -45,6 +46,9 @@ const tasks: Record<string, string> = {
   'routing#collection': 'content collection collections markdown tag archive archives blog posts frontmatter static local notes draft social cards generate og:image',
   'routing#rss': 'rss feed blog.xml syndication guid pubdate',
   'styling#images': 'image images optimization srcset sizes responsive picture variants lazy loading webp',
+  'styling#motion': 'motion scroll driven scroll-driven animation animations timeline reduced prefers-reduced-motion fade-up zoom-in',
+  'styling#presets': 'data-scroll data-reveal data-motion data-place invalid_motion presets stack stacking cards carousel cover-flow parallax shadows fold milestone progress curtain turn horizontal reverse-columns expand popover',
+  'styling#motion-css': 'motion css tree shaking tree-shaking generated stylesheet bytes',
   'guide#data': 'meetup schedule',
   'guide#paths': 'talk url',
   'guide#why': 'component added scripts javascript styles trace',
@@ -54,6 +58,8 @@ const tasks: Record<string, string> = {
 // result itself, before the reader follows the link.
 const scope: Record<string, string> = {
   'styling#images': 'Native HTML and an optional project script. No automatic resizing.',
+  'styling#motion': 'Experimental. Try it in the playground or enable Motion in your project.',
+  'styling#presets': 'Experimental Motion. Each example lists the HTML elements it needs.',
   'routing#rss': 'Project script. Rerun after edits and before build.',
   'routing#collection': 'Project recipe using Vite imports. No built-in collection API.',
   'forms#api': 'This example takes form fields and returns JSON. It does not show how to send a JSON body.',
@@ -68,7 +74,10 @@ const filler = new Set(('the and with are for from use run src this your can its
   'there will but which what how than now just example like inside choose need local other instead terminal ' +
   'generated return const export function true false https href class div span main').split(' '))
 
-export function searchIndex(tutorial: ReturnType<typeof guide>['tutorial'], topics: ReturnType<typeof reference>['topics'], vocabulary = { tasks, scope }) {
+// Freeze the term budget alongside tasks and scope in release vocabularies.
+// The original snapshots used 30 terms before this was configurable.
+export function searchIndex(tutorial: ReturnType<typeof guide>['tutorial'], topics: ReturnType<typeof reference>['topics'],
+  vocabulary: { tasks: typeof tasks; scope: typeof scope; termLimit?: number } = { tasks, scope, termLimit: 25 }) {
   const pages = [...topics, {
     slug: 'guide', title: 'Meetup guide', href: '/guide/', description: '',
     sections: [...tutorial.steps, ...tutorial.further],
@@ -92,7 +101,7 @@ export function searchIndex(tutorial: ReturnType<typeof guide>['tutorial'], topi
     const prose = words.filter(word => !identifiers.has(word))
     return {
       href: page.href + section.anchor, title: section.title, topic: page.title, scope: vocabulary.scope[key] ?? '',
-      terms: tasksForSection + '|' + [...syntax, ...prose].slice(0, Math.max(30, syntax.length)).join(' '),
+      terms: tasksForSection + '|' + [...syntax, ...prose].slice(0, Math.max(vocabulary.termLimit ?? 30, syntax.length)).join(' '),
     }
   }))
 }

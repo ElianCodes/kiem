@@ -1,3 +1,4 @@
+import { motionCatalog } from './docs/motion.mjs'
 import { formFiles } from './docs/snippets.mjs'
 // The starter owns the tutorial. Share only the listed files, never a
 // developer's extra pages, assets or local configuration. Kiem builds the site.
@@ -42,3 +43,11 @@ for (const file of formFiles) {
   signup[file] = readFileSync(from, 'utf8').trimEnd()
 }
 sync('src/shared/signup.ts', 'export const signup = ' + JSON.stringify(signup, null, 2) + '\n')
+
+// The prints already ship with the scroll studies. Keep the public site's
+// dependency explicit instead of publishing the examples directory.
+for (const name of ['dawn', 'marsh', 'dusk']) {
+  const path = 'prints/' + name + '.svg'
+  sync('public/motion/' + name + '.svg', readFileSync(new URL('../examples/scroll-studies/public/' + path, import.meta.url), 'utf8'))
+}
+sync('src/shared/motion.json', JSON.stringify(motionCatalog()) + '\n')

@@ -250,6 +250,22 @@ export function load() {
     textDocument, range: motionTypo.range, context: { diagnostics: [motionTypo] },
   })
   assert.deepEqual(repair.edit.changes[uri], [{ range: motionTypo.range, newText: 'fade-up' }])
+  // The extension watches the config. Revalidate the same unsaved buffer on
+  // edits, deletion and recreation without waiting for a template edit.
+  const refreshConfig = () => notify('workspace/didChangeWatchedFiles', { changes: [] })
+  writeFileSync(config, '{"experimental":{"motion":false}}')
+  refreshConfig()
+  assert.deepEqual(await diagnostics(), [])
+  assert.deepEqual(await call('textDocument/codeAction', { textDocument, range: motionTypo.range }), [])
+  writeFileSync(config, '{"experimental":{"motion":true}}')
+  refreshConfig()
+  assert.deepEqual(await diagnostics(), [motionTypo])
+  rmSync(config)
+  refreshConfig()
+  assert.deepEqual(await diagnostics(), [])
+  writeFileSync(config, '{"experimental":{"motion":true}}')
+  refreshConfig()
+  assert.deepEqual(await diagnostics(), [motionTypo])
   change(14, photo)
   assert.deepEqual(await diagnostics(), [])
   for (const value of ['{"experimental":{"motion":false}}', '{"experimental":']) {

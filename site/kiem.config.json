@@ -1,6 +1,7 @@
 {
   "site": "https://kiem.build",
   "markdown": true,
+  "experimental": { "motion": true },
   "cloudflare": true,
   "cloudflareDomain": "kiem.build"
 }

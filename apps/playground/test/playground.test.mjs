@@ -7,6 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import test from 'node:test'
 import { Worker } from 'node:worker_threads'
 import { JSDOM } from 'jsdom'
+import { motionCatalog } from '../../../scripts/docs/motion.mjs'
 import { examples } from '../browser/examples.js'
 import { decodeShare, encodeShare } from '../browser/share.js'
 
@@ -288,6 +289,21 @@ test('Settings toggles Motion on the current draft and round-trips both modes', 
   shared.el('reset').click()
   assert.equal(shared.el('motion').checked, true)
   await shared.until(() => shared.el('frame').srcdoc.includes('kiem-scroll-fade-up'))
+})
+
+test('every Motion reference link compiles in the shipped playground with the advertised CSS', async t => {
+  const { rows } = motionCatalog()
+  const { window, el, until } = page(t, new URL(rows[0].editor).hash)
+  for (const row of rows) {
+    window.location.hash = new URL(row.editor).hash
+    await until(() => el('input').value === row.template && el('frame').srcdoc.includes(row.css))
+    assert.ok(el('motion').checked)
+    el('tab-motion').click()
+    assert.equal(el('result').textContent, row.css, row.id)
+    el('motion').click()
+    await until(() => el('status').textContent.includes('Compiled') && !el('frame').srcdoc.includes('data-generated="motion"'))
+    assert.equal(el('input').value, row.template)
+  }
 })
 
 test('disabling Motion clears a live preset error without editing the source', async t => {

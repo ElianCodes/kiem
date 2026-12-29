@@ -11,7 +11,7 @@ To select the release channel explicitly, run `npm create kiem@alpha my-site`.
 Omit `my-site` to choose a project name in the terminal. Use **↑ / ↓** to move, **Space** to toggle integrations and **Enter** to confirm. **Esc** returns to the previous question and **Ctrl+C** cancels. Kiem waits for your final answer before writing files or running commands.
 
 1. Choose **Minimal** for one static homepage or **Demo** for a working `Counter.kiem`.
-2. Select any combination of Tailwind CSS, Markdown, Node.js and Cloudflare. Press **Enter** with nothing selected to skip integrations. You can add them later with `npm run kiem -- add tailwind`.
+2. Select integrations with **Space**. Choose from Tailwind CSS, Markdown, Node.js, Cloudflare and experimental Motion. Press **Enter** with nothing selected to skip integrations. You can add them later with `npm run kiem -- add tailwind`.
 3. Choose whether to initialize a local Git repository and install dependencies. Both default to **Yes** in the terminal. If you skip installation, run `npm install` in your new project before starting the dev server.
 
 ```sh
@@ -35,7 +35,7 @@ npm create kiem my-site -- --template demo --add tailwind,markdown --git --insta
 | Option | Effect |
 | --- | --- |
 | `--template minimal` or `--template demo` | Choose the starting page. |
-| `--add tailwind,markdown` | Choose from `tailwind`, `markdown`, `node` and `cloudflare`. Repeat `--add` or separate names with commas. Use `--add none` to skip integrations. |
+| `--add tailwind,markdown` | Choose from `tailwind`, `markdown`, `node`, `cloudflare` and `motion`. Repeat `--add` or separate names with commas. Use `--add none` to skip integrations. |
 | `--git` or `--no-git` | Initialize a local repository or skip Git. |
 | `--install` or `--no-install` | Install dependencies now or leave installation to you. |
 | `--yes` or `-y` | Use defaults for unanswered questions. |
@@ -44,6 +44,16 @@ npm create kiem my-site -- --template demo --add tailwind,markdown --git --insta
 | `--root <dir>` | Use a different parent directory. |
 
 In CI, outside an interactive terminal or with `--yes`, `--dry-run` or `--json`, Kiem skips questions. Unspecified options default to the minimal template, no integrations, no Git and no installation. In `npm create --yes kiem my-site -- --yes --install` the first `--yes` lets npm fetch the generator and the second skips Kiem’s questions.
+
+## Try Motion (experimental)
+
+[Open a working example](https://play.kiem.build/#motion) and scroll the preview. Switch **Settings → Motion** off to compare. For a new project with `create-kiem` version `0.0.1-alpha.7` or later, select **Motion (experimental)** in the wizard or run the following command.
+
+```sh
+npm create kiem my-site -- --add motion --install
+```
+
+In an [existing project](https://kiem.build/docs/cli/#motion), run `npm run kiem -- add motion`. Both paths set `experimental.motion` to `true` in `kiem.config.json`. Add `data-scroll="fade-up"` to an element below the first screen of the homepage. Run `npm run kiem -- why / --motion --source` to see the generated CSS. [Browse all presets](https://kiem.build/motion/).
 
 ## Bun (experimental)
 

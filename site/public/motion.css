@@ -1,0 +1,202 @@
+/* The three figures use Kiem's generated fade-up rule. The switch simply
+   restores the original presentation, keeping the scroll position intact. */
+.motion-hero, .motion-proof, .motion-setup {
+  display: grid;
+  grid-template-columns: minmax(0, .93fr) minmax(0, 1fr);
+  gap: clamp(2rem, 6vw, 6rem);
+  align-items: center;
+  padding-bottom: clamp(2.6rem, 5vw, 4.25rem);
+}
+.motion-intro .eyebrow, .motion-links, .print-switch, .motion-more {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .85rem;
+}
+.motion-intro .eyebrow { font-weight: 600 }
+.motion-intro .eyebrow span {
+  border: 1px solid #39664d60;
+  padding: .18rem .6rem;
+  font: .73rem var(--mono);
+  text-transform: none;
+  letter-spacing: 0;
+  border-radius: 2rem;
+}
+.motion .motion-intro h1 { font-size: clamp(3rem, 6.05vw, 4.9rem); letter-spacing: -.065em; line-height: 1.01 }
+.motion-intro h1 + p { font-size: 1.13rem; margin-block: 1.35rem; max-width: 39ch }
+.motion pre { background: #102e25; color: #f2f7f2; border-radius: .7rem }
+.motion-intro pre { width: fit-content; max-width: 100%; padding: .85rem 1rem }
+.motion-intro pre code { font-size: clamp(.78rem, 1.17vw, .98rem) }
+.motion-links { gap: 1.5rem; margin-top: 1.55rem; font-size: .96rem }
+.motion-links a { font-weight: 500 }
+
+.print-viewer {
+  min-width: 0;
+  padding: 0 .85rem .85rem;
+  border: 1px solid #143d3042;
+  background: #fcfff4a8;
+  border-radius: 1.25rem;
+  box-shadow: 0 1.2rem 2rem -1.2rem #143d3033;
+}
+.motion .viewer-label {
+  display: flex;
+  gap: .65rem;
+  align-items: center;
+  height: 3.35rem;
+  padding-left: .4rem;
+  font: 500 .81rem var(--mono);
+  color: var(--ink);
+}
+.viewer-label span { font-size: 1.2rem }
+.print-switch {
+  float: right;
+  font-size: .9rem;
+  font-weight: 500;
+  gap: .6rem;
+  height: 3.35rem;
+  cursor: pointer;
+}
+.print-switch input {
+  order: 1;
+  appearance: none;
+  margin: 0;
+  width: 2.8rem;
+  height: 1.6rem;
+  border-radius: 2rem;
+  padding: .22rem;
+  background: #53665c;
+  cursor: pointer;
+  border: 1px solid transparent;
+}
+.print-switch input::before {
+  content: "";
+  display: block;
+  height: 100%;
+  aspect-ratio: 1;
+  background: white;
+  border-radius: 50%;
+}
+.print-switch input:checked { background: var(--ink) }
+.print-switch input:checked::before { margin-left: auto; background: var(--lime) }
+@media (forced-colors: active) { .print-switch input { appearance: auto } }
+#print-series {
+  max-height: clamp(21rem, 37vw, 28rem);
+  overflow-y: auto;
+  border-radius: .75rem;
+  padding-right: .25rem;
+  scrollbar-color: #46765a #e2ebdb;
+  scrollbar-width: thin;
+}
+.print-viewer:has(input:not(:checked)) figure { animation: none }
+.motion #print-series figure { margin: 0; border-radius: .66rem; background: #fffdf6; color: var(--ink) }
+.motion #print-series figure + figure { margin-top: .9rem }
+#print-series img { width: 100%; height: auto; aspect-ratio: 1.52; object-fit: cover; display: block }
+.motion #print-series figcaption {
+  display: flex;
+  align-items: center;
+  gap: .8rem;
+  padding: .8rem 1rem;
+  color: var(--ink);
+  font-size: .76rem;
+  text-transform: none;
+  letter-spacing: .04em;
+  border: 1px solid var(--line);
+  border-radius: 0 0 .66rem .66rem;
+}
+#print-series strong { font: italic 1.36rem/1.2 Georgia, serif; letter-spacing: -.025em }
+#print-series span:last-child { margin-left: auto }
+.print-viewer :is(.still-mode,.no-timeline) { display: none; padding: .7rem .45rem 0; font-size: .9rem }
+@media (prefers-reduced-motion: reduce) {
+  .print-viewer .still-mode { display: block }
+  .print-switch { display: none }
+}
+@supports not ((animation-timeline: view()) and (animation-range: entry 0% entry 65%) and selector(:has(*))) {
+  .print-viewer .no-timeline { display: block }
+  .print-switch, .print-viewer .still-mode { display: none }
+}
+
+.motion-proof, .motion-setup, .motion-catalog, .motion-more {
+  border-top: 1px solid var(--line);
+  padding-top: clamp(2.3rem, 4.5vw, 4rem);
+}
+.motion-proof { align-items: start }
+.motion-proof p:not(.eyebrow), .motion-setup p, .motion-catalog > p:not(.eyebrow) { margin-top: .8rem }
+.motion-output { padding: 1.6rem; border-radius: .95rem; background: var(--ink); color: white }
+.motion-output dl { display: flex; flex-wrap: wrap; gap: .9rem 2rem; justify-content: space-between }
+.motion-output dt { font: .78rem var(--mono); color: #c5dcd0 }
+.motion-output dd { font-size: clamp(1.42rem, 2.6vw, 2.12rem); letter-spacing: -.045em; font-weight: 500 }
+.motion-output details { border-top: 1px solid #ffffff36; margin-top: 1rem }
+.motion-output summary { padding-top: 1rem; color: var(--lime) }
+.motion-output pre { margin-top: 1rem }
+.motion summary { cursor: pointer }
+.motion summary:hover { text-decoration: underline; text-underline-offset: .3em }
+.motion-setup a, .motion-more a, .motion-catalog a { color: var(--ink); font-weight: 500 }
+.motion-setup div > a { display: inline-block; margin-top: 1rem }
+.motion-setup pre code { white-space: pre-wrap }
+.motion-catalog { --columns: minmax(0,1.8fr) 1fr 1fr 8.5rem }
+.motion-catalog > p { max-width: 72ch }
+.preset-head, .preset summary {
+  display: grid;
+  grid-template-columns: var(--columns);
+  gap: .75rem;
+  align-items: center;
+}
+.preset-head {
+  color: var(--muted);
+  margin: 2.2rem 0 .75rem;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  font: .76rem var(--mono);
+}
+.preset { position: relative; border-top: 1px solid var(--line); scroll-margin: 2rem }
+.preset:target { background: #c5f47e59; box-shadow: 0 0 0 .35rem #c5f47e59 }
+.preset summary {
+  list-style: none;
+  min-height: 4.1rem;
+  padding-block: .8rem;
+  font: .88rem/1.5 var(--mono);
+}
+.preset summary::-webkit-details-marker { display: none }
+.preset summary code { background: none; font-size: .9rem; padding: 0 }
+.preset summary code::before { content: "+" / ""; font: 500 1rem var(--mono); margin-right: .7rem }
+.preset details[open] summary code::before { content: "−" / "" }
+.preset small { display: none }
+.preset > a { position: absolute; top: .55rem; right: 0; width: 8.5rem; padding-block: .72rem; font-size: .93rem }
+.preset details > p { max-width: 64ch; margin-bottom: 1rem }
+.preset-source { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; margin-bottom: 1.8rem }
+.preset-source > div { background: #102e25; border-radius: .75rem }
+.preset-source h3 { font: 500 .85rem var(--mono); padding: 1rem 1.25rem; border-bottom: 1px solid #ffffff24; color: var(--lime) }
+.preset-source pre { max-height: 22rem }
+.motion-more { justify-content: space-between }
+.motion-more p { max-width: 58ch }
+@media (max-width: 930px) {
+  .motion-hero, .motion-proof, .motion-setup { gap: 1.8rem }
+  .motion-links { gap: .9rem }
+  .motion-catalog { --columns: minmax(0, 1fr) 6rem 7rem 7rem }
+  .preset > a { width: 7rem }
+  .motion-output { padding: 1.2rem }
+}
+@media (max-width: 760px) {
+  .motion-hero, .motion-proof, .motion-setup, .preset-source { grid-template-columns: minmax(0,1fr) }
+  .motion-intro h1 + p { max-width: 50ch }
+  .motion .motion-intro h1 { font-size: clamp(2.8rem, 11vw, 4.3rem) }
+  .motion-hero { padding-bottom: 2.8rem }
+  #print-series { max-height: min(85vw, 24rem) }
+  .print-viewer { padding-inline: .55rem; padding-bottom: .55rem }
+  .motion-catalog { --columns: 1fr 1.3fr }
+  .preset-head { display: none }
+  .preset:first-of-type { margin-top: 1.7rem }
+  .preset { padding-bottom: .45rem }
+  .preset summary { font-size: .75rem; gap: .35rem .8rem; padding: 1rem 0 .25rem }
+  .preset small { display: inline; font-size: 1em }
+  .preset summary code { grid-column: span 2; font-size: .85rem }
+  .preset > a { position: static; display: inline-block }
+  .preset details > p { margin-top: .65rem }
+  .preset-source { gap: .7rem; margin-bottom: 0 }
+}
+@media (max-width: 410px) {
+  .motion-links { justify-content: space-between; font-size: .87rem }
+  .motion-links .action { font-size: .87rem; padding: .78rem .75rem; gap: .65rem }
+  .motion-output dl { gap: .85rem }
+  .motion-output dt { font-size: .73rem }
+}

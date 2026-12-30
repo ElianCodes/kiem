@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>{{ props.title }}</title>
+    <link data-if="props.url" rel="canonical" data-bind-href="props.url">
+    <meta data-if="props.noindex" name="robots" content="noindex">
+  </head>
+  <body><slot /></body>
+</html>

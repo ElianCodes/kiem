@@ -2,7 +2,7 @@
 
 **After six months with Kiem, a developer should be better at building websites, including the ones they build without Kiem.**
 
-Use these principles when reviewing a language change, a default, a diagnostic or an example. They describe the direction of the project. The [reference](https://kiem.build/docs/) describes what ships.
+Use these principles when reviewing a language change, a default, a diagnostic or an example. They describe the direction of the project. The [reference](https://kiem.build/docs/) describes what ships. Check the [compatibility contract](compatibility.md) before changing a default, a template rule or a CLI result.
 
 ## Teach the web at the point of use
 
@@ -68,5 +68,7 @@ Keep static reading pages free of framework JavaScript. Use `kiem why / --js` to
 ## Give people and tools the same evidence
 
 A CLI user, editor and coding agent should agree on the source, rule and reason. A proposed edit needs a matching source range and a fresh check. When intent matters, leave the decision with the author. A tool can spot a missing `alt`. Only the author knows what the image contributes here.
+
+For example, `{{ posts.title }}` inside `data-each="post of posts"` reads the whole list. With a populated list, `kiem check --json` can point at the expression with `UNKNOWN_PROPERTY`. Verify the range, change it to `{{ post.title }}` and [run the check again](../site/src/content/docs/diagnostics.md).
 
 **Review question** — What will someone learn from this feature that they can use on their next website?

@@ -4,22 +4,74 @@
 
 **Keep the beta decision open.** Both framework archives built identical public files after normalizing the generator version. The local interaction exercises a deliberately small, anonymous site. It cannot establish field performance, hosting behavior or assistive technology support.
 
-## Reproduce offline
+## Alpha.11 to the alpha.12 candidate
 
-Use the [fixture](../scripts/compatibility/lab/site/) with the checkout's development dependencies, an npm cache containing the locked framework dependencies, both tarballs, Playwright 1.62.1 and a local Chromium executable. Playwright is a separate lab dependency. The scripts do not install browser binaries. Run from the repository root with `OLD` and `NEW` pointing to the two trusted archives.
+The [pull request check](../.github/workflows/upgrade-check.yml) downloads the published alpha.11 installer and framework, verifies both SHA-512 digests and packs the checkout. If the checkout still uses the baseline version, the job bumps its disposable copy to the next alpha so npm can perform an upgrade. It never publishes packages. The seven-day artifact records both revisions, archive digests, environment, CLI results, performance samples, automated accessibility results and screenshots.
+
+We ran the lab locally against [proposal f731868](https://github.com/Kiemlabs/kiem/commit/f73186833932c43b348b3d592425fab44442a57b). Its core integrity was `sha512-dpJCv75sB7d14+ULAPyWAoTplt0EFVjF1D4mxsVRkK5RUXgS6n57O5qriBkr3Zf0GlAksIL6zTGKPt8tCKr7cA==`. Both starters upgraded in place with unchanged routes, output apart from the generator version, and line-2 `UNKNOWN_COMPONENT` diagnostics. Minimal kept 0 B and demo 2,359 B direct JS. The content fixture retained the three route budgets and rendered data below.
+
+Two local passes used Chromium 158.0.8127.0, four alternating rounds per viewport and the same network settings as the historical run. All 64 navigations had zero CLS and five cold or one warm requests, with transfer sizes matching the earlier table. These are medians in milliseconds, always alpha.11 → alpha.12.
+
+| Measurement | First pass | Repeat with freshly installed packages |
+| --- | ---: | ---: |
+| 390 px cold LCP | 300 → 280 | 152 → 160 |
+| 390 px warm LCP | 110 → 116 | 102 → 142 |
+| 1366 px cold LCP | 178 → 176 | 158 → 242 |
+| 1366 px warm LCP | 118 → 126 | 100 → 114 |
+| Core build, baseline first | 57.71 → 77.36 | 105.52 → 107.13 |
+| Core build, candidate first | 148.22 → 57.89 | 120.04 → 173.36 |
+
+The repeat showed a slower wide cold paint and higher build times in both orders. The first pass did not reproduce that pattern. Identical output and substantial baseline variation leave attribution open. Repeat on dedicated hardware before setting thresholds. No mobile or desktop field p75 LCP, CLS or INP was available.
+
+After timing, axe-core 4.10.3 checked both versions at 320 and 1366 CSS pixels. Seven states per width covered the initial, invalid, corrected and dark contact form, both home themes and the archive. Both passes reported zero violations and zero incomplete rules across 28 scans each. The replay also compared the accessibility snapshots for every state and found no differences. The 320 px screenshots show a visible focus ring on the invalid field and the submit button after recovery. The keyboard test also verifies the skip link, accessible error message, status text, theme switch and reflow. Accessibility snapshots cannot establish what a screen reader actually announces.
+
+### Interactive keyboard and reflow check
+
+I stepped through the installed candidate’s contact page with individual keyboard commands in Chromium 158.0.8127.0 on Linux and inspected the rendered page between steps. At 1,050 px, Tab exposed the skip link with a focus ring. Enter moved focus to the main element. Tab reached the reply field. At 320 CSS pixels, the content fit without horizontal scrolling. An empty submission returned focus to the input. The error appeared beneath it. Entering a valid address, then pressing Tab and Enter, cleared the error and displayed the success message.
+
+Space on the theme button switched to dark mode. Shift+Tab twice returned to the input. Submitting an incomplete address showed the error and yellow focus outline. Replacing the value and pressing Enter restored the success message. The fixture checks the address locally. This was an agent-driven visual review, with no person or assistive technology involved in this particular pass.
+
+The [first Orca run](https://github.com/Kiemlabs/kiem/actions/runs/52786264811/job/163387688179) with Chrome 158 and Orca 46.1 recorded the error three times despite the clean automated scans. The contact fixture combined an alert with a description and a focus change. Removing the alert alone [still gave two error announcements](https://github.com/Kiemlabs/kiem/actions/runs/52786807863). A live fallback alongside `aria-errormessage` [also duplicated the announcement](https://github.com/Kiemlabs/kiem/actions/runs/52787943212). The revised fixture gives the field a stable address example. A single alert names the field and explains the correction. Focus returns to the invalid field, and a separate status confirms success. CSS still reserves error space. The transfer figures above describe the original fixture.
+
+See the separate [Orca speech check](screen-reader.md) for the actual screen reader output.
+
+## Reproduce the upgrade
+
+In a disposable checkout, run `npm ci --ignore-scripts` and `npm ci --prefix scripts/compatibility/lab/tools --ignore-scripts`. Install Chromium separately or use the pinned Playwright installer from the workflow. Prepare the npm cache and archives once with network access. The site, Node and Worker examples passed with the installed candidate and its matching integration packages. The workflow tests these separately using local handlers.
 
 ```sh
-# Run the setup in docs/upgrade-alpha11.md first, in this shell.
-OLD="$PWD/.kiem/alpha10/kiemlabs-kiem-0.0.1-alpha.10.tgz"
-NEW="$candidate/.kiem/artifacts/kiemlabs-kiem-0.0.1-alpha.11.tgz"
+mkdir -p .kiem/baseline
+npm pack --ignore-scripts --pack-destination .kiem/baseline \
+  @kiemlabs/kiem@0.0.1-alpha.11 create-kiem@0.0.1-alpha.11
+# Only if package.json still matches the published baseline.
+if [ "$(node -p "require('./package.json').version")" = 0.0.1-alpha.11 ]; then
+  npm run release:version -- alpha
+fi
+npm run release:pack
+OLD="$PWD/.kiem/baseline/kiemlabs-kiem-0.0.1-alpha.11.tgz"
+NEW="$PWD/.kiem/artifacts/kiemlabs-kiem-$(node -p "require('./package.json').version").tgz"
+npm install --prefix .kiem/warm --ignore-scripts --no-audit --no-fund \
+  "baseline@file:$OLD" "candidate@file:$NEW"
+```
+
+The [fixture](../scripts/compatibility/lab/site/) and browser checks can now run offline. Set `CHROMIUM` to an executable path to override Playwright's browser.
+
+```sh
+node scripts/compatibility/upgrade.mjs .kiem/baseline .kiem/artifacts --measure
 lab=scripts/compatibility/lab
 work=$(node "$lab/compare.mjs" "$OLD" "$NEW")
-CHROMIUM=/path/to/chromium node "$lab/web.mjs" "$work"
 reverse=$(node "$lab/compare.mjs" "$NEW" "$OLD")
+node "$lab/web.mjs" "$work"
 node "$lab/summary.mjs" "$work" "$reverse"
 ```
 
-Repeat the browser command to sample the same saved pages again. Copy the first browser report before rerunning to retain both passes. The runner writes isolated outputs under `.kiem/web-lab/`. The first run tests the upgrade. The reverse order is a separate control for timing variation. `comparison.json` records versions, SHA-512 integrity, paths, direct bytes and raw build samples. `browser.json` records requests, transfer sizes, paint and layout observations, long tasks and keyboard interaction timing. `focus-error.png` and `reflow.png` are available for visual review. Only the two output copies and evidence remain after a successful run.
+Each run leaves isolated builds under `.kiem/web-lab/`. `comparison.json` includes wall times and the build process's user plus system CPU milliseconds, excluding child processes. `browser.json` stores request, transfer, paint, layout, long-task and interaction samples. `accessibility.json` includes rule results and accessibility snapshots. Check incomplete rules manually. Save these reports and `focus-error.png` and `reflow.png` before replaying the browser command.
+
+For a human check, serve the candidate on loopback with `python3 -m http.server 8765 --bind 127.0.0.1 --directory "$work/candidate"`. Open `http://127.0.0.1:8765/contact/` with the screen reader active. Tab to **Skip to content**, press Enter, Tab twice, then press Enter on the empty form. Confirm the label, error announcement and visible focus on the input. Type `reader@example.test`, Tab and press Enter. Confirm the success announcement and absence of stale errors. Repeat at 320 CSS pixels and check for clipping. Record OS, browser, assistive technology versions and observed speech.
+
+## Historical alpha.10 to alpha.11 rehearsal
+
+For these original inputs follow [the earlier package setup](upgrade-alpha11.md) and substitute its archives above. The measurements below used three rounds before the axe checks were added.
 
 | Archive | Exact source | SHA-512 integrity |
 | --- | --- | --- |

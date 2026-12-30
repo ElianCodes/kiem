@@ -5,7 +5,8 @@ import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
 import { extname, join, resolve } from 'node:path'
 
-const require = createRequire(import.meta.url)
+const require = createRequire(new URL('./tools/package.json', import.meta.url))
+const axe = require('axe-core')
 const { chromium } = require('playwright')
 const work = resolve(process.argv[2])
 const { reports } = JSON.parse(readFileSync(join(work, 'comparison.json')))
@@ -91,7 +92,7 @@ function scan() {
   return errors
 }
 
-async function interact(page, shot) {
+async function interact(page, audit) {
   const press = key => page.keyboard.press(key)
   async function focused(id) {
     await page.waitForFunction(selector => document.activeElement.matches(selector), id)
@@ -111,17 +112,23 @@ async function interact(page, shot) {
   await press('Enter')
   await focused('#email')
   assert.equal(await page.locator('#email').getAttribute('aria-invalid'), 'true')
-  assert.match(await page.getByRole('alert').innerText(), /complete email/)
+  const error = 'Reply email: Enter a complete email address.'
+  assert.equal(await page.getByRole('alert').innerText(), error)
+  const field = page.getByRole('textbox', { name: 'Reply email' })
+  assert.equal(await field.getAttribute('aria-describedby'), 'example')
+  assert.equal(await field.evaluate(el => el.ariaDescribedByElements[0].textContent), 'Example: name@example.org')
   await page.waitForFunction(() => window.lab.submits[0]?.twoFramesMs)
-  if (shot) await page.screenshot({ path: join(work, 'focus-error.png'), fullPage: true })
+  if (audit) await audit('error')
   await page.keyboard.type('reader@example.test')
   await press('Tab')
   await press('Enter')
   await page.waitForFunction(() => window.lab.submits[1]?.twoFramesMs)
-  assert.equal(await page.getByRole('alert').innerText(), '')
+  assert.equal(await page.locator('#error').innerText(), '')
   assert.equal(await page.getByRole('status').innerText(), 'Address checked.')
   assert.equal(await page.locator('#email').getAttribute('aria-invalid'), 'false')
+  await focused('button[type=submit]')
   assert.deepEqual(await page.evaluate(scan), [])
+  if (audit) await audit('recovered')
 }
 
 async function measure(browser, origin, label, viewport, run) {
@@ -149,8 +156,7 @@ async function measure(browser, origin, label, viewport, run) {
       const width = viewport.width
       const variant = width === 390 ? 400 : 800
       assert.equal(await page.locator('img').evaluate(img => img.currentSrc), origin + '/coast-' + variant + '.svg')
-      const shot = run === 1 && width === 390 && cache === 'cold' && label === 'candidate'
-      await interact(page, shot)
+      await interact(page)
       const result = await page.evaluate(() => {
         const bytes = { html: 0, css: 0, js: 0, fonts: 0, images: 0 }
         const entries = [...performance.getEntriesByType('navigation'), ...performance.getEntriesByType('resource')]
@@ -168,18 +174,59 @@ async function measure(browser, origin, label, viewport, run) {
       console.error(label, width, cache, run, 'LCP', result.lcp)
       await page.goto('about:blank')
     }
-    if (run === 1 && viewport.width === 390) {
-      await page.setViewportSize({ width: 320, height: 700 })
-      await page.goto(origin + '/contact/')
-      await interact(page, false)
-      if (label === 'candidate') await page.screenshot({ path: join(work, 'reflow.png'), fullPage: true })
-      await page.locator('#theme').click()
-      await page.goto(origin + '/')
-      assert.equal(await page.locator('#theme').getAttribute('aria-pressed'), 'true')
+    assert.deepEqual(failures, [])
+  } finally { await context.close() }
+}
+
+// Keep axe and screenshots out of timed navigations, including the warm cache.
+const audits = []
+async function accessibility(browser, origin, label, viewport) {
+  const context = await browser.newContext({ viewport, serviceWorkers: 'block', reducedMotion: 'reduce', locale: 'en-US' })
+  try {
+    const page = await context.newPage()
+    page.setDefaultTimeout(10000)
+    const failures = []
+    page.on('pageerror', error => failures.push(error.message))
+    await page.addInitScript(observe)
+    await page.addInitScript({ content: axe.source })
+    async function audit(state) {
       assert.deepEqual(await page.evaluate(scan), [])
-      await page.goto(origin + '/archive/')
-      assert.deepEqual(await page.evaluate(scan), [])
+      const result = await page.evaluate(async () => {
+        const { passes, violations, incomplete } = await window.axe.run(document)
+        const details = ({ id, impact, helpUrl, nodes }) => ({
+          id, impact, helpUrl, nodes: nodes.map(({ target, failureSummary }) => ({ target, failureSummary })),
+        })
+        return { passes: passes.map(p => p.id), violations: violations.map(details), incomplete: incomplete.map(details) }
+      })
+      const tree = await page.locator('body').ariaSnapshot()
+      const path = new URL(page.url()).pathname
+      audits.push({ label, viewport, path, state, tree, ...result })
+      console.error(label, viewport.width, path, state, 'violations', result.violations.map(v => v.id), 'review', result.incomplete.map(v => v.id))
+      if (label === 'candidate' && viewport.width === 320 && ['error', 'recovered'].includes(state)) {
+        const file = state === 'error' ? 'focus-error.png' : 'reflow.png'
+        await page.screenshot({ path: join(work, file), fullPage: true })
+      }
     }
+    await page.goto(origin + '/contact/')
+    await audit('initial')
+    await interact(page, audit)
+    await page.keyboard.press('Tab')
+    assert.ok(await page.locator('#theme').evaluate(element => element.matches(':focus-visible')))
+    await page.keyboard.press('Space')
+    assert.equal(await page.locator('#theme').getAttribute('aria-pressed'), 'true')
+    await audit('dark')
+    await page.goto(origin + '/')
+    assert.equal(await page.locator('#theme').getAttribute('aria-pressed'), 'true')
+    await audit('dark')
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Tab')
+    assert.ok(await page.locator('#theme').evaluate(element => element.matches(':focus-visible')))
+    await page.keyboard.press('Space')
+    assert.equal(await page.locator('#theme').getAttribute('aria-pressed'), 'false')
+    await audit('light')
+    await page.goto(origin + '/archive/')
+    await audit('initial')
     assert.deepEqual(failures, [])
   } finally { await context.close() }
 }
@@ -195,7 +242,7 @@ try {
     servers.set(label, server)
     await once(server, 'listening')
   }
-  for (let run = 1; run <= 3; run++) {
+  for (let run = 1; run <= 4; run++) {
     for (const viewport of viewports) {
       for (const { label } of run % 2 ? reports : reports.toReversed()) {
         const origin = 'http://127.0.0.1:' + servers.get(label).address().port
@@ -207,6 +254,16 @@ try {
   const report = { chromium: browser.version(), playwright, network, viewports, samples }
   writeFileSync(join(work, 'browser.json'), JSON.stringify(report, null, 2))
   console.log(join(work, 'browser.json'))
+  for (const viewport of [{ width: 320, height: 700 }, viewports[1]]) {
+    for (const { label } of reports) {
+      const origin = 'http://127.0.0.1:' + servers.get(label).address().port
+      await accessibility(browser, origin, label, viewport)
+    }
+  }
+  writeFileSync(join(work, 'accessibility.json'), JSON.stringify({ axe: axe.version, audits }, null, 2))
+  assert.deepEqual(audits.flatMap(audit => audit.violations), [], 'Review violations in accessibility.json.')
+  const trees = side => audits.filter(a => a.label === side).map(({ path, state, tree }) => ({ path, state, tree }))
+  assert.deepEqual(trees('candidate'), trees('baseline'))
 } finally {
   for (const server of servers.values()) server.close()
   await browser.close()

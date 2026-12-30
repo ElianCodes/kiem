@@ -26,3 +26,6 @@ for (const group of Object.values(Object.groupBy(samples, s => [s.label, s.width
     longTasks: group.flatMap(s => s.longTasks).length,
   })
 }
+const { axe, audits } = load(work, 'accessibility.json')
+console.log('axe-core', axe, '· scans', audits.length, '· violations', audits.flatMap(a => a.violations).length)
+console.log('Review incomplete rules:', [...new Set(audits.flatMap(a => a.incomplete.map(rule => rule.id)))])

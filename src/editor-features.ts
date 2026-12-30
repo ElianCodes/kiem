@@ -28,6 +28,7 @@ const directives = new Map([
   ['data-each', 'Repeat this element for each item in an array. Use `data-each="post of posts"` and `{{ post.title }}` inside.'],
   ['data-if', 'Render this element only when the property is truthy. Kiem checks it before reading other bindings.'],
   ['data-markdown', 'Render trusted Markdown from a static loader. Enable Markdown and return markdown(source) from load({ markdown }).'],
+  ['data-json', 'Serialize a plain object or array in an inline application/json or application/ld+json script.'],
   ['data-text', 'Replace the contents of this element with escaped text from a property path.'],
   ['data-bind-', 'Bind a property path to an attribute or component prop. For example, `data-bind-href="post.url"`.'],
   ['data-state', 'Start a local browser scope with a JSON object of strings, numbers and booleans.'],
@@ -144,6 +145,8 @@ function attributeItems(tag: Tag, motion: boolean): Item[] {
     }
     if (['input', 'textarea', 'select'].includes(name)) keys.push('data-model')
     if (name === 'code') keys.push('data-syntax')
+    if (name === 'script' && /^application\/(?:ld\+)?json$/i.test(attrs.get('type')?.trim() ?? '')
+      && !attrs.has('src') && !attrs.has('data-bind-src') && !attrs.has('data-bind-type')) keys.push('data-json')
     keys.push('data-state', 'data-show', 'data-on-click', ...html.map(k => 'data-bind-' + k))
   }
   const items = [...keys, ...html].filter(key => !attrs.has(key)).map(label => ({
@@ -219,7 +222,7 @@ function bindingItems({ kind, stack, name, prefix, quote }: Cursor): Item[] {
       return true
     }).map(label => ({ label, kind: 6, detail: 'Local data-state key (' + typeof state[label] + ')' }))
   }
-  if (!expr && !(name.startsWith('data-bind-') || name === 'data-if' || name === 'data-text' || name === 'data-markdown' || name === 'data-each')) return []
+  if (!expr && !(name.startsWith('data-bind-') || name === 'data-if' || name === 'data-text' || name === 'data-markdown' || name === 'data-json' || name === 'data-each')) return []
   const typed = expr?.[1] ?? (name === 'data-each' ? prefix.match(/^\s*[\w$]+\s+of\s+([\w$]*)$/)?.[1] : prefix.trimStart())
   if (typed === undefined) return []
   const names = new Map([['props', 'Properties passed into a component or layout']])
@@ -369,7 +372,7 @@ export function bindingReference(text: string, offset: number): BindingReference
   if (each) {
     if (!/^\s*(?:[\w$]+\s+of\s+)?$/.test(before)) return
     if (!before.trim() && !/^\s+of\s+/.test(text.slice(offset + right.length))) return
-  } else if (!expression && !(name.startsWith('data-bind-') || name === 'data-if' || name === 'data-text' || name === 'data-markdown')) return
+  } else if (!expression && !(name.startsWith('data-bind-') || name === 'data-if' || name === 'data-text' || name === 'data-markdown' || name === 'data-json')) return
 
   const start = offset - left.length + left.lastIndexOf('.') + 1
   const end = offset + right.split('.')[0].length

@@ -383,6 +383,14 @@ test('link checks resolve responsive and social images against the rendered page
   assert.deepEqual(result.diagnostics.map(d => [d.code, d.route, d.line]),
     [2, 4, 6].map(line => ['BROKEN_LINK', '/nested', line]))
   for (const file of missing) writeFileSync(join(pub, file), 'asset')
+  for (const [i, file] of missing.entries()) {
+    rmSync(join(pub, file))
+    const isolated = cli(1, ...args)
+    assert.deepEqual(isolated.diagnostics.map(d => [d.code, d.origin, d.route, d.line]),
+      [['BROKEN_LINK', 'generated', '/nested', [2, 4, 6][i]]])
+    assert.doesNotMatch(JSON.stringify(isolated), /private|AAAA|other\.test/)
+    writeFileSync(join(pub, file), 'asset')
+  }
   cli(0, ...args)
 })
 

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtemp, mkdir, writeFile, rm, symlink, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { get } from 'node:http'
 import { PassThrough } from 'node:stream'
 import { text } from 'node:stream/consumers'
@@ -174,22 +175,33 @@ test('public discovery files reach preview without exposing other hidden entries
   assert.deepEqual(after.links.map(link => link.kind), ['file', 'file'])
   assert.deepEqual((await buildSite(root)).map(route => route.path), ['/'])
   const dir = join(root, 'dist/client')
-  const app = createApp(dir, noRoute)
   for (const path of hidden) {
     await assert.rejects(stat(join(dir, path)), { code: 'ENOENT' })
-    assert.equal((await app(request('/' + path))).status, 404)
   }
-  assert.equal(await (await app(request('/.well-known/acme-challenge/token'))).text(), 'proof')
-  for (const [path, type, body] of [
-    ['/note.md', 'text/markdown; charset=utf-8', '# Café'],
-    ['/.well-known/api-catalog', 'application/linkset+json', '{"linkset":[]}'],
-  ]) {
-    const response = await app(request(path))
-    assert.equal(response.status, 200)
-    assert.equal(response.headers.get('content-type'), type)
-    assert.equal(await response.text(), body)
-    const head = await app(request(path, 'HEAD'))
-    assert.equal(head.headers.get('content-type'), type)
-    assert.equal(head.body, null)
+  await writeFile(join(root, 'kiem.config.json'), '{"node":true}')
+  await writeFile(join(root, 'src/pages/live.kiem'), '<h1>Live</h1>')
+  await writeFile(join(root, 'src/pages/live.page.ts'), 'export const render = "request"')
+  await buildSite(root)
+  const node = await import(pathToFileURL(join(root, 'dist/server/entry.mjs')).href)
+  // Keep the HTTP boundary intact even if a deploy copies extra hidden files.
+  await mkdir(join(dir, 'nested/.well-known'), { recursive: true })
+  await writeFile(join(dir, 'nested/.well-known/ignore'), 'hidden')
+  for (const app of [createApp(dir, noRoute), node.createApp(dir, node.handler)]) {
+    for (const path of [...hidden, '.well-known/missing'])
+      assert.equal((await app(request('/' + path))).status, 404)
+    assert.equal(await (await app(request('/.well-known/acme-challenge/token'))).text(), 'proof')
+    for (const [path, type, body] of [
+      ['/note.md', 'text/markdown; charset=utf-8', '# Café'],
+      ['/.well-known/api-catalog', 'application/linkset+json', '{"linkset":[]}'],
+    ]) {
+      const response = await app(request(path))
+      assert.equal(response.status, 200)
+      assert.equal(response.headers.get('content-type'), type)
+      assert.equal(await response.text(), body)
+      const head = await app(request(path, 'HEAD'))
+      assert.equal(head.status, 200)
+      assert.equal(head.headers.get('content-type'), type)
+      assert.equal(head.body, null)
+    }
   }
 })

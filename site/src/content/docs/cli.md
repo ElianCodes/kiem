@@ -265,7 +265,7 @@ Use `kiem why / --js` to see the Kiem runtime, direct application scripts and in
 
 On a static page, inline `<script>` blocks with `type="application/json"` or `type="application/ld+json"` contain data. Kiem preserves them in the HTML and excludes them from the JavaScript budget. Executable scripts, inline event handlers and script references with `src` still count. Request pages may emit different scripts for each response, so a budget can fail with `UNMEASURED_JS` even if one response only contains JSON.
 
-> A passing budget says nothing about JSON validity. Kiem preserves script bodies as raw text. Writing `{{ metadata }}` inside a JSON-LD script leaves those braces in the output. Use literal JSON and validate the generated block separately.
+> A passing budget says nothing about JSON validity. Use literal JSON or [bind a loader object with data-json](/docs/templates/#bindings). Kiem rejects a JSON script containing only a template interpolation such as `{{ metadata }}`. Parse the rendered block separately to verify its contents.
 
 In `--json` output, read the top-level `jsMeasurement` alongside each route’s `jsBytes`, `scripts` and `unmeasuredScripts`. The scope is `direct`, the unit is `bytes` and compression is `none`. Both `followsImports` and `executesScripts` are `false`. A static route with excluded data includes `dataBlocks` with each block’s media type and byte count. The contents stay in the HTML.
 

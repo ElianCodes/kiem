@@ -1,0 +1,54 @@
+name: Cloudflare redirects
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  wrangler:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [static, control, worker]
+    name: Local Wrangler (${{ matrix.mode }})
+    env:
+      MODE: ${{ matrix.mode }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.24.0'
+      - run: npm ci --ignore-scripts
+      # Reuse the locked Wrangler release without adding a framework dependency.
+      - run: npm ci --prefix apps/mcp --ignore-scripts
+      - run: npm run build:framework
+      - run: node scripts/cloudflare-redirects.mjs --fixture "$RUNNER_TEMP/$MODE" --mode "$MODE" --revision "$GITHUB_SHA"
+      - name: Check 104 migration requests, custom 404 and POST dispatch on loopback
+        run: |
+          # Only bring up loopback, then drop privileges before running project code.
+          sudo unshare --net -- bash -ec '
+            ip link set lo up
+            exec setpriv --reuid "$SUDO_UID" --regid "$SUDO_GID" --clear-groups --no-new-privs \
+              env -i HOME="$1" PATH="$2" CI=true WRANGLER_SEND_METRICS=false \
+              bash -euo pipefail -s -- "$3" "$4" "$5"
+          ' -- "$RUNNER_TEMP" "$PATH" "$RUNNER_TEMP/$MODE" "$MODE" "$GITHUB_SHA" <<'LOCAL'
+          repo="$PWD"
+          cd "$1"
+          "$repo/apps/mcp/node_modules/.bin/wrangler" dev --local --ip 127.0.0.1 --port 8787 \
+            --config dist/wrangler.jsonc --no-infer-origin-from-routes &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for i in {1..60}; do
+            kill -0 "$pid"
+            if curl --silent --fail --max-time 2 --output /dev/null http://127.0.0.1:8787/kiem-redirect-probe.json; then
+              break
+            fi
+            sleep 1
+          done
+          node "$repo/scripts/cloudflare-redirects.mjs" --local --mode "$2" --revision "$3"
+          LOCAL

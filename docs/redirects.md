@@ -73,6 +73,21 @@ deploying. A redirect to a read-only page at that URL is valid. See
 
 For mixed sites, replace the Node flag with `"cloudflare": true`. The Worker checks redirects before application handlers and falls back to the asset binding. The same rules are never emitted into a second asset redirect file. Projects with an API or action already use Worker-first dispatch. For request pages alone, adding redirects or a slash policy requires `"redirectsInWorker": true`. This opts into running the Worker even for static assets and can add billable invocations. Without that opt-in the build stops. Keep existing host rules if this cost is unsuitable.
 
+An explicit owner must be possible. With a policy active, Kiem reports
+`REDIRECT_INVALID_POLICY` if `redirectsInWorker: false` would be ignored by
+an API or action project, or if `true` selects a Worker that does not exist.
+Earlier versions silently ignored these choices. Remove the contradictory
+setting to preserve the existing dispatch. To keep rules outside Kiem,
+remove the Kiem redirect and slash policy together and verify the host's
+handling of both spellings and every POST endpoint.
+
+**Cloudflare Pages and Pages Functions are unsupported.** The adapter
+targets Workers and Workers Static Assets. A Pages upload of `dist/client`
+would omit Wrangler's HTML handling policy. Kiem does not emit a Pages
+Functions integration or an exclusion table for Function-owned paths.
+The probe accepts `pages` and `pages-functions` as unsupported handoffs.
+Both return without sending requests.
+
 On a static-only fixture, Miniflare 5.20261217.1 returned **307** for automatic slash changes with both `always` and `never`. Kiem preview returned **301** for the same GET and HEAD requests. An explicit `/old` move returned the configured 301 and preserved duplicate query values in both. POST to that alias returned 301 in local Workers Static Assets and 405 in preview. These observations apply to local simulation. Verify the deployed host separately.
 
 ## Current limits
@@ -113,6 +128,63 @@ Local observations on 29 December 2026 with Node 24.24.0 and the versions above.
 | Vercel | The generated v3 output passed the route schema, normalization and 104 local pathname checks. |
 
 The [static host probe](../scripts/static-host-probe.mjs) also checks generated rules and destination files. Vercel limits each source expression to 4,096 characters after escaping.
+
+### Check Cloudflare redirect ownership
+
+The [Wrangler PR check](../.github/workflows/redirect-check.yml) uses the
+locked Wrangler from `apps/mcp`. It starts the CLI with `--local` inside a
+loopback-only network namespace. The job has read-only repository access,
+no deployment step and no Cloudflare credentials. Each mode must pass all
+104 GET and HEAD checks. A second hop fails the destination check.
+The [fixture verifier](../scripts/cloudflare-redirects.mjs) also checks
+the custom 404 before and after the matrix, the slash response and a
+POST to `/rss.xml`. Both mixed modes must return 201 for a fixed test
+payload at `/api/redirect-probe` and `/api/redirect-probe/`.
+
+| Mode | Rule owner | What the test exercises |
+| --- | --- | --- |
+| `static` | Workers Static Assets | The generated `_redirects` has 17 exact sources. No Worker module is emitted. |
+| `worker` | Kiem Worker | The POST route selects Worker-first. No `_redirects` file is emitted. An alias POST must return 405 with `Allow: GET, HEAD`. |
+| `control` | Workers Static Assets | A test-only asset-first control combines the static table with the same POST endpoint. The harness explicitly changes the generated Wrangler dispatch and HTML handling settings. Rebuilding this directory would discard those changes. |
+
+The native checks record the alias POST status separately. The asset
+router may apply a 301 before a Worker can reject the write with 405.
+The automatic slash check expects 307 for native assets and 301 for
+Worker-first dispatch. Keep application writes off every alias. The
+in-process tests use a local asset stand-in for direct Worker calls.
+Neither in-process tests nor Wrangler establish hosted CDN behavior.
+
+For an isolated preview, use an independently authorized, unique name
+for each mode. From this checkout, set `REVISION` to the full 40-character
+commit SHA and `FIXTURE` to a new directory. No account data is required
+to generate the fixture.
+
+```sh
+npm run build:framework
+node scripts/cloudflare-redirects.mjs --fixture "$FIXTURE" --mode worker --revision "$REVISION"
+```
+
+This creates `src/`, `public/`, `kiem.config.json` and `dist/`. The
+deployment input is `dist/wrangler.jsonc` with its adjacent `client/` and
+the `worker.mjs` module when present. The private manifest stays outside
+the public asset directory. No account, domain or remote binding is set.
+
+Only run the following command against the disposable fixture when
+authorized for its fixed POST checks. Obtain `APPROVED_ORIGIN` independently
+from the authorization and `PREVIEW_ORIGIN` from the deployment. Supply
+exact bare HTTPS origins without a trailing slash. The script compares
+them before making requests, then checks the public mode and revision
+marker before the first probe. This marker catches a stale preview and
+does not authenticate its owner. No request follows a redirect.
+
+```sh
+node scripts/cloudflare-redirects.mjs --mode worker --revision "$REVISION" \
+  --origin "$PREVIEW_ORIGIN" --expect-origin "$APPROVED_ORIGIN"
+```
+
+Repeat with `static` and `control` using their own directories and
+authorized origins. Record each mode separately. For a read-only check
+without POST, use the generic probe below.
 
 ### Compare packed adapters locally
 
@@ -164,6 +236,8 @@ These targets return an unsupported report without sending requests. Each needs 
 
 | Target | Handoff |
 | --- | --- |
+| `pages` | Verify Cloudflare Pages routing and slash behavior independently. |
+| `pages-functions` | Check exclusions for every Function-owned path. |
 | `firebase` | Configure Firebase Hosting redirects and check rewrite precedence. |
 | `cloudfront` | Review viewer request rules, query handling and cache behavior. |
 | `nginx` | Use exact locations and preserve the original query string. |

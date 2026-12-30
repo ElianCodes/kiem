@@ -16,3 +16,10 @@ Use `cloudflareDomain` for a bare custom hostname and `cloudflareBindings`
 for Worker resources. Review the generated name, routes and bindings before
 deploying. Local preview simulates asset fallback. Verify platform features
 independently in the Workers runtime.
+
+This adapter targets Workers and Workers Static Assets. Cloudflare Pages
+and Pages Functions are unsupported. With a redirect policy, a static
+site uses native asset rules. APIs and actions already run Worker-first.
+A site with only request pages needs `redirectsInWorker: true` to switch
+to Worker-first routing, which can add billable invocations. See the
+[dispatch checks](https://github.com/Kiemlabs/kiem/blob/main/docs/redirects.md#cloudflare-dispatch).

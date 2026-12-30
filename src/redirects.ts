@@ -57,7 +57,7 @@ export function redirectConfig(value: Record<string, unknown>): RedirectConfig {
     return { from: value.netlify ? netlifySource(rule.from) : from, to, status: rule.status }
   })
   return {
-    ...(value.redirectsInWorker && { redirectsInWorker: true }),
+    ...(value.redirectsInWorker !== undefined && { redirectsInWorker: value.redirectsInWorker }),
     ...(slash && { trailingSlash: slash }),
     ...(redirects.length && { redirects }),
   }
@@ -80,9 +80,17 @@ export function planRedirects(
   if ([node, cloudflare, config.netlify, config.vercel].filter(Boolean).length !== 1)
     fail('UNSUPPORTED', 'Redirects require one adapter.', 'Choose node, cloudflare, netlify or vercel.')
   const requests = routes.filter(r => r.mode === 'request')
-  const writes = routes.some(r => r.methods)
-  const worker = cloudflare && (requests.length > 0 || writes)
-  if (worker && !writes && !config.redirectsInWorker)
+  // Keep the adapter's existing dispatch for APIs and actions. With only
+  // request pages the default is assets first, so switching costs extra.
+  const hasHandlers = routes.some(r => r.methods)
+  const worker = cloudflare && (requests.length > 0 || hasHandlers)
+  if (config.redirectsInWorker === true && !worker)
+    fail('INVALID_POLICY', 'There is no Cloudflare Worker to execute the redirect policy.',
+      'Remove redirectsInWorker or use a Cloudflare project with request routes.')
+  if (worker && hasHandlers && config.redirectsInWorker === false)
+    fail('INVALID_POLICY', 'An API or action already requires Worker-first routing.',
+      'Remove redirectsInWorker to keep that dispatch, or manage redirects outside Kiem.')
+  if (worker && !hasHandlers && !config.redirectsInWorker)
     fail('UNSUPPORTED', 'Handling redirects before static assets adds Worker invocations.',
       'Set "redirectsInWorker": true to run the Worker first, or keep redirects on the host.')
   // Use the same order and segment rules as requestHandler. Static pages win for reads.

@@ -25,6 +25,8 @@ export const targets = {
 // These hosts need independent HTTP configuration. A 404 page or a
 // successful HTML response with a refresh tag is never a redirect.
 export const handoffs = {
+  pages: 'Cloudflare Pages is unsupported. Its publish directory does not apply the Workers assets policy.',
+  'pages-functions': 'Cloudflare Pages Functions are unsupported. Verify Function exclusions and redirects separately.',
   firebase: 'Configure and verify Hosting redirects in firebase.json.',
   cloudfront: 'Review viewer request rules and cache behavior.',
   nginx: 'Configure exact location blocks and preserve the query string.',

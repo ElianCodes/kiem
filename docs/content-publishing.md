@@ -185,7 +185,7 @@ kiem inspect /blog/first-talk/ --json
 kiem why src/content/blog/first-talk.md --json
 ```
 
-The first report pairs `routes[].jsBytes` with `routes[].publication`. It includes the edition, original params, encoded public `href`, output file, sources, dependencies and collection counts. An explicit `--locale nl` selects a published sibling with the same template, source set, ID and version. An unavailable translation returns `CONTENT_TRANSLATION_UNAVAILABLE` without falling back or creating a route.
+The unfiltered `kiem inspect --json` overview keeps the same routes as the build manifest. The first targeted report pairs `routes[].jsBytes` with `routes[].publication`. It includes the edition, original params, encoded public `href`, output file, sources, dependencies and collection counts. An explicit `--locale nl` selects a published sibling with the same template, source set, ID and version. An unavailable translation returns `CONTENT_TRANSLATION_UNAVAILABLE` without falling back or creating a route.
 
 The second report lists affected pages and exports under `outputs`. A conservative match includes possible changes to navigation, neighbouring articles or related lists. Arbitrary loader reads cannot be inferred. Inspection omits document bodies, loader results and artifact contents. Use `diagnostics[].file`, `line`, `column`, `related` and `hint` to locate and repair errors. Project-wide errors such as duplicate editions require trusted inspection.
 

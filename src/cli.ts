@@ -441,7 +441,8 @@ export async function main(args: string[], wizard?: CreateWizard): Promise<void>
     const { reports, redirectExecutor, inspection } = command === 'build'
       ? { reports: await buildSite(root), redirectExecutor: undefined, inspection: undefined }
       : await analyzeProject(root, { links: values.links, seo: audit, warnings: checks,
-        inspect: command === 'inspect' || command === 'why' })
+        // The route overview must match the public build manifest. Add dependency details only for a targeted query.
+        inspect: !!first && (command === 'inspect' || command === 'why') })
     const routing = redirectExecutor === 'node'
       ? 'Node serves the redirect policy. Run kiem build' + rootFlag(values.root) + ' and deploy dist/ with its server.'
       : 'Redirect policy handled by ' + redirectExecutor + '.'

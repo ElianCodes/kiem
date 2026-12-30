@@ -113,6 +113,10 @@ test('inspection maps recorded sources and conservative consumers without copyin
   write('articles/c.md', '---\ndate: 2026-01-03\ndraft: true\n---\n# Draft\n\ndraft-body')
   write('private.json', { value: 'private-marker' })
   write('kiem.config.json', { ...config, data: { projects: './private.json' } })
+  const overview = await run(0, 'inspect', '--json')
+  assert.ok(overview.routes.some(r => r.path === '/articles'))
+  assert.ok(overview.routes.every(r => !('publication' in r)))
+  assert.equal(overview.inspection, undefined)
   const { routes: [route] } = await run(0, 'inspect', '/articles/first%20page/', '--locale', 'nl', '--json')
   assert.equal(route.jsBytes, 0)
   const p = route.publication

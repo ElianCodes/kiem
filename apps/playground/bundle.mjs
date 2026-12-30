@@ -19,6 +19,7 @@ async function bundle(input, define = {}) {
 const compiler = await bundle('browser/worker.js')
 const runtime = await bundle('browser/client.js')
 const script = await bundle('browser/main.js', {
+  __KIEM_VERSION__: JSON.stringify(JSON.parse(readFileSync('../../package.json', 'utf8')).version),
   __COMPILER__: JSON.stringify(compiler),
   __CLIENT__: JSON.stringify(runtime),
 })

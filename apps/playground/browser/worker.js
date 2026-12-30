@@ -2,8 +2,18 @@ import { compile, render, validate } from 'kiem/template'
 import { parseFragment } from 'parse5'
 import { emptyMotion, isMotionAttribute, planMotion } from '../../../lib/motion.js'
 
-function problem(code, message, hint, file = 'index.kiem') {
-  throw { diagnostic: { code, phase: 'validate', file, message, hint, severity: 'error' } }
+function problem(code, message, hint, file = 'index.kiem', location) {
+  throw { diagnostic: { code, phase: 'validate', file, ...location, message, hint, severity: 'error' } }
+}
+
+// JSON.parse messages differ across engines. Only infer a position when one is available.
+function jsonLocation(data, message) {
+  const pair = /line (\d+) column (\d+)/i.exec(message)
+  if (pair) return { line: Number(pair[1]), column: Number(pair[2]) }
+  const offset = /at position (\d+)/i.exec(message)?.[1]
+  if (!offset && !/unexpected end of JSON/i.test(message)) return
+  const lines = data.slice(0, offset === undefined ? data.length : Number(offset)).split(/\r\n?|\n/)
+  return { line: lines.length, column: lines.at(-1).length + 1 }
 }
 
 // Keep shared examples bounded even when a short loop nests another loop.
@@ -59,7 +69,7 @@ self.onmessage = ({ data: { template, data, revision, motion } }) => {
   try {
     let values
     try { values = JSON.parse(data) } catch (error) {
-      problem('INVALID_JSON', error.message, 'Check quotes, commas and braces in the Data tab.', 'data.json')
+      problem('INVALID_JSON', error.message, 'Check quotes, commas and braces in the Data tab.', 'data.json', jsonLocation(data, error.message))
     }
     if (!values || typeof values !== 'object' || Array.isArray(values))
       problem('INVALID_DATA', 'Data must be a JSON object.', 'Try { "title": "Welcome" }.', 'data.json')

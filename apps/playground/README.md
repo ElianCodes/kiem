@@ -13,6 +13,23 @@ Open the URL printed by the dev server (port 5174 by default). In **Water a seed
 
 Edit a template, its JSON data and CSS. Select **Fix a binding** and use the suggested edit to see a compiler error clear. The AST tab shows the Kiem render plan.
 
+### Compare a proposed fix
+
+Open a shared link, make your edits and select **Fork example**. Your current inputs become the starting point of a separate editable copy, even when the JSON is invalid. **View original** shows the inputs from the link. **Return to fork** brings back your copy. Browser Back and Forward also switch between the two views. **Reset** affects only the visible side, restoring its starting inputs.
+
+Use **Copy link** on the fork to send your changes. The address bar keeps the original URL. The new link contains only the visible inputs and Motion setting. Both drafts live in this tab, so copy the links you want to keep before leaving. The playground asks before discarding uncopied changes when switching examples. Browsers may also warn when you leave or reload the page.
+
+### Share a reproduction
+
+1. Make the smallest edit that reproduces the problem. Choose **Report a bug** below the editor. For compiler errors, **Copy reproduction** opens the same review. Both buttons work with Tab and Enter. Press Escape to return to the editor.
+2. Inspect the inputs and remove any private data, credentials or sensitive diagnostics before sharing. Anyone with the link can read the entire example. Keep suspected vulnerabilities out of public issues.
+3. Add the clicks and values needed to reproduce a runtime problem. The preview starts from the original inputs, so clicks and live state do not travel with the link.
+4. Review the Markdown and choose **Copy Markdown** to share it yourself. If the clipboard is unavailable, copy the selected text manually. **Open editable GitHub draft** sends the details to GitHub. Complete the form, including expected behavior, and decide whether to submit it.
+
+The review uses the current template, data, CSS and Motion setting, even with invalid JSON. It waits for the matching compiler result and includes the bundled Kiem version. It always links to the hosted playground, including in the offline build. The hosted compiler may have changed since that build.
+
+If GitHub ignores a field, use the blank bug form and paste the Markdown. The playground skips automatic prefill when the encoded GitHub URL exceeds 4,096 bytes. The share link stays intact. For source above the 40,000-byte share limit, the Markdown includes all inputs as JSON instead. Reduce the example if needed.
+
 ### Try experimental Motion
 
 Select **Motion · Scroll prints** or append `#motion` to the local playground URL or offline HTML file. Scroll inside the preview and reverse direction as a leaf enters. Reduced motion and older browsers leave the prints still.

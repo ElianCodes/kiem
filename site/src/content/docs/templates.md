@@ -64,7 +64,7 @@ Visit `/talks/` to see the message. Set `confirmed` to `true` for Healthy soil a
 
 Use an `<ol>` for ordinary numbering. When the number belongs in a label, compute it after filtering and sorting. `data-each` introduces only the item name. `data-if` accepts property paths. Negation like `!talks`, arithmetic and calls belong in the loader. [Browser visibility](/docs/state/#visibility) uses a separate `data-show` condition.
 
-Kiem preserves `data-else` as an attribute. It never pairs it with a preceding `data-if`, so both elements can appear. On ordinary elements, `kiem lint` and the editor warn about a bare `data-else` or `data-else=""` with `UNSUPPORTED_ELSE_DIRECTIVE`. Use a separate `data-if` for the fallback. There is no automatic fix. If a library reads the marker, review the warning before enabling `--deny-warnings`.
+Kiem preserves `data-else` as an attribute. It never pairs it with a preceding `data-if`, so both elements can appear. After alpha.11, `kiem lint` and the matching language server warn on ordinary elements about a bare `data-else` or `data-else=""` with `UNSUPPORTED_ELSE_DIRECTIVE`. Use a separate `data-if` for the fallback. There is no automatic fix. If a library reads the marker, review the warning before enabling `--deny-warnings`.
 
 ## [Text and attributes](#bindings)
 

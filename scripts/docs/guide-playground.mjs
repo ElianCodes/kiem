@@ -1,4 +1,4 @@
-import { JSDOM } from 'jsdom'
+import cssom from 'cssom'
 import { marked } from 'marked'
 import { encodeShare } from '../../apps/playground/browser/share.js'
 import { compile, render, validate } from '../../lib/template.js'
@@ -22,22 +22,18 @@ function fence(source, anchor, caption) {
 // Include the counter's original palette, typography and responsive rules.
 // Keep the full site's navigation and unrelated page styles out of the editor.
 function counterSheet(css) {
-  const { window } = new JSDOM('<style></style>')
-  try {
-    const style = window.document.querySelector('style')
-    style.textContent = css
-    const relevant = rule => rule.selectorText === ':root' || /\.counter\b/.test(rule.selectorText)
-    const sheet = []
-    for (const rule of style.sheet.cssRules) {
-      if (relevant(rule)) sheet.push(rule.cssText)
-      if (rule.media) {
-        const nested = [...rule.cssRules].filter(relevant)
-        if (nested.length) sheet.push('@media ' + rule.media.mediaText + ' { ' + nested.map(r => r.cssText).join(' ') + ' }')
-      }
+  const { cssRules } = cssom.parse(css)
+  const relevant = rule => rule.selectorText === ':root' || /\.counter\b/.test(rule.selectorText)
+  const sheet = []
+  for (const rule of cssRules) {
+    if (relevant(rule)) sheet.push(rule.cssText)
+    if (rule.media) {
+      const nested = [...rule.cssRules].filter(relevant)
+      if (nested.length) sheet.push('@media ' + rule.media.mediaText + ' { ' + nested.map(r => r.cssText).join(' ') + ' }')
     }
-    if (!sheet.some(line => line.startsWith('.counter {'))) throw Error('Missing Playground counter styles')
-    return sheet.join('\n')
-  } finally { window.close() }
+  }
+  if (!sheet.some(line => line.startsWith('.counter {'))) throw Error('Missing Playground counter styles')
+  return sheet.join('\n')
 }
 
 function link(template, values, css, expected) {

@@ -99,6 +99,7 @@ export async function editorCorpus(t, { call, notify, next, done }) {
     ['case', '<main>\r\n  🌱 <Notecard />\r\n</main>', 'UNKNOWN_COMPONENT', 'Notecard', 'NoteCard'],
     ['key', `<div data-state='{"count":2}'><p data-show="cuont>=2">More</p></div>`, 'UNKNOWN_STATE_KEY', 'cuont', 'count'],
     ['flag', '<NoteCard featured="false" />', 'AMBIGUOUS_FLAG', 'featured'],
+    ['fallback', '<p data-if="ready">Ready</p>\r\n🌱 <p data-else>Later</p>', 'UNSUPPORTED_ELSE_DIRECTIVE', 'data-else'],
     ['event', '<form data-on-submit="send"></form>', 'UNSUPPORTED_EVENT_DIRECTIVE', 'data-on-submit'],
     ['spelling', `<div data-state='{"name":"","open":false}'><input data-modle="name"><p data-shwo="open">Hi</p></div>`],
     ['custom', '<button data-endpoint="/save" data-on-ready="init" data-model-id="product">Save</button>'],

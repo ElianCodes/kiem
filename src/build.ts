@@ -7,7 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { html as htmlSpec, parse, type DefaultTreeAdapterTypes as DOM } from 'parse5'
 import { build, createServer, type InlineConfig } from './vite.js'
 import { contextualize, issue, type Diagnostic } from './diagnostic.js'
-import { checkFormButtons } from './lint.js'
+import { checkFormControls } from './lint.js'
 import { fixLoaderStack } from './reporter.js'
 import { tailwind, tailwindPath } from './tailwind.js'
 import { traceLinks, type LocalLink } from './links.js'
@@ -301,9 +301,9 @@ async function prepare(root: string, { links, seo, warnings, providers, inspect 
         assets.set(target, Buffer.from(html))
         // Locations let checks point into the generated HTML and preserve
         // original byte counts when the parser normalizes CRLF to LF.
-        const checkButtons = warnings && selected?.some(f => f === 'step' || f === 'toggle' || f === 'assign')
-        const doc = parse(html, { sourceCodeLocationInfo: !!seo || !!checkButtons || html.includes('\r\n') })
-        if (checkButtons) warnings.set(path, checkFormButtons(doc, meta.file, path))
+        const checkControls = warnings && selected?.some(f => f === 'step' || f === 'toggle' || f === 'assign' || f === 'modelSelect')
+        const doc = parse(html, { sourceCodeLocationInfo: !!seo || !!checkControls || html.includes('\r\n') })
+        if (checkControls) warnings.set(path, checkFormControls(doc, meta.file, path))
         const motion = emitMotion(motionTrace)
         if (!errorStatus) {
           seo?.add(meta, doc)

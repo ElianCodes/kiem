@@ -31,6 +31,41 @@ Use `data-each` to repeat an element. The item is in scope on that element and i
 </ul>
 ```
 
+## [Show an empty list message](#empty)
+
+An empty array is truthy. `data-if="talks"` still shows its element when `talks` is `[]`. Use `talks.length` to show the list only when it has rows. Compute the opposite condition in the loader, after filtering.
+
+```ts src/pages/talks.page.ts
+const schedule = [
+  { slug: 'seeds', title: 'Saving seeds', confirmed: false },
+  { slug: 'soil', title: 'Healthy soil', confirmed: false },
+  { slug: 'water', title: 'Water wisely', confirmed: false },
+]
+
+export function load() {
+  const talks = schedule
+    .filter(talk => talk.confirmed)
+    .map((talk, index) => ({ ...talk, number: index + 1 }))
+  return { talks, noUpcoming: talks.length === 0 }
+}
+```
+
+```kiem src/pages/talks.kiem
+<h1>Upcoming talks</h1>
+<p data-if="noUpcoming">No talks scheduled yet.</p>
+<ul data-if="talks.length">
+  <li data-each="talk of talks" id="talk-{{ talk.slug }}">
+    Talk {{ talk.number }} · {{ talk.title }}
+  </li>
+</ul>
+```
+
+Visit `/talks/` to see the message. Set `confirmed` to `true` for Healthy soil and refresh. The message disappears and the first row reads “Talk 1 · Healthy soil”. Confirm Saving seeds as well. Healthy soil becomes Talk 2 and keeps its `#talk-soil` link.
+
+Use an `<ol>` for ordinary numbering. When the number belongs in a label, compute it after filtering and sorting. `data-each` introduces only the item name. `data-if` accepts property paths. Negation like `!talks`, arithmetic and calls belong in the loader. [Browser visibility](/docs/state/#visibility) uses a separate `data-show` condition.
+
+Kiem preserves `data-else` as an attribute. It never pairs it with a preceding `data-if`, so both elements can appear. On ordinary elements, `kiem lint` and the editor warn about a bare `data-else` or `data-else=""` with `UNSUPPORTED_ELSE_DIRECTIVE`. Use a separate `data-if` for the fallback. There is no automatic fix. If a library reads the marker, review the warning before enabling `--deny-warnings`.
+
 ## [Text and attributes](#bindings)
 
 Double braces interpolate an escaped property path. `data-text` replaces the contents of one element. `data-bind-*` replaces an attribute, including a literal preview value. A `false` boolean removes a boolean HTML attribute. Use `null` to omit an ordinary attribute.

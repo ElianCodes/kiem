@@ -64,6 +64,8 @@ Definitions and hover links both use the same source ranges. A loop item resolve
 
 The [VS Code extension](../packages/vscode/) bundles this server. Its project commands run the installed CLI on saved files in a trusted workspace.
 
+The [highlighting checks](highlighting.md) compare VS Code's TextMate scopes with the tokens in the docs and the live playground. They include the browser bundle measurements.
+
 `kiem fmt --scripts` and `kiem lint --scripts` also select `.ts`, `.js` and `.mjs`. Install `oxfmt` or `oxlint` in the project to enable the matching command. These tools run separately from Vite and can load project configuration. Kiem captures their output and converts Oxlint byte spans into UTF-16 columns. Both commands include `files`, `changed` and `diagnostics` in their `--json` reports.
 
 ## 3. Decide what the browser receives
@@ -193,10 +195,12 @@ The framework still discovers the whole project on each dev page request and reb
 
 Start with Node.js 22.18+ and `npm ci` in the repository root. This gives every runtime the same dependencies. Bun and Deno are experimental. The [CI matrix](../.github/workflows/ci.yml) runs a full suite, builds the website and creates a project outside the checkout for each runtime.
 
+See the [runtime portability report](runtime-portability.md) for the packed starter comparison, the compiler and adapter boundaries, and the decision to defer JSR publication.
+
 | From the repository root | Node | Bun | Deno |
 | --- | --- | --- | --- |
 | Compile | `npm run build` | `bun --bun run build` | `deno task build` |
-| Run tests after compiling | `node --test test/*.test.mjs` | `bun test test/*.test.mjs` | `deno test -A test/*.test.mjs` |
+| Run tests after compiling | `node --test ./test/*.test.mjs` | `bun test ./test/*.test.mjs` | `deno test -A ./test/*.test.mjs` |
 | Exercise generated output | `node scripts/runtime-smoke.mjs node` | `bun scripts/runtime-smoke.mjs bun` | `deno run -A scripts/runtime-smoke.mjs deno` |
 | Exercise live servers | `node scripts/live-smoke.mjs` | `bun scripts/live-smoke.mjs` | `deno run -A scripts/live-smoke.mjs` |
 | Check the website | `npm run site:check` | `bun --bun run site:check` | `deno task site:check` |

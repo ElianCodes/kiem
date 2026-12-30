@@ -10,6 +10,7 @@ import { JSDOM } from 'jsdom'
 import { motionCatalog } from '../../../scripts/docs/motion.mjs'
 import { examples } from '../browser/examples.js'
 import { decodeShare, encodeShare } from '../browser/share.js'
+import { assertHighlight, examples as highlights } from '../../../test/fixtures/highlight.mjs'
 
 const read = file => readFileSync(new URL('../dist/' + file, import.meta.url), 'utf8')
 
@@ -103,6 +104,16 @@ function page(t, hash = '', base = 'https://play.kiem.build/', initialExample) {
   }
   return { window, document, el, until, change, choose, copied: () => copied }
 }
+
+test('the live editor preserves source and highlights the same examples as the docs', async t => {
+  const { el, change, until } = page(t)
+  await until(() => el('frame').srcdoc)
+  for (const fixture of highlights) {
+    change(fixture.source)
+    assert.equal(el('input').value, fixture.source)
+    assertHighlight(el('highlight'), fixture)
+  }
+})
 
 function assertWaterBalance(root, drops) {
   assert.equal(root.querySelector('output').textContent, String(drops))

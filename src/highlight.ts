@@ -38,6 +38,56 @@ function condition(text: string, emit: Emit) {
   return true
 }
 
+function attributeText(text: string, emit: Emit) {
+  for (const part of text.split(/(\{\{[^{}]*\}\})/))
+    emit(part.startsWith('{{') && part.endsWith('}}') ? 'binding' : 'string', part)
+}
+
+function directive(name: string, text: string, emit: Emit) {
+  if (name === 'data-show') return condition(text, emit)
+  if (name === 'data-each') {
+    const loop = /^(["'])(\s*)([a-zA-Z_$][\w$]*)(\s+)of(\s+)([\w$.]+)(\s*)\1$/.exec(text)
+    if (!loop) return false
+    const [, quote, start, alias, before, after, path, end] = loop
+    emit('string', quote + start)
+    emit('binding', alias)
+    emit('', before)
+    emit('keyword', 'of')
+    emit('', after)
+    emit('binding', path)
+    emit('string', end + quote)
+    return true
+  }
+  if (name !== 'data-state') return false
+
+  // Keep the original delimiters. A quoted JSON value may itself contain
+  // bindings, numbers or words that would otherwise look like booleans.
+  const state = /\\?&(?:quot|QUOT|#0*34|#[xX]0*22);|\\.|"|\b(?:true|false)\b|-?\b\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g
+  let start = 0
+  let quoted = false
+  for (const { 0: part, index } of text.matchAll(state)) {
+    if (part.startsWith('\\') || part === '"' && text.startsWith('"')) continue
+    if (part === '"' || part.startsWith('&')) {
+      quoted = !quoted
+      if (quoted) {
+        attributeText(text.slice(start, index), emit)
+        start = index
+      } else {
+        const end = index + part.length
+        if (/^\s*:/.test(text.slice(end))) emit('attr', text.slice(start, end))
+        else attributeText(text.slice(start, end), emit)
+        start = end
+      }
+    } else if (!quoted) {
+      attributeText(text.slice(start, index), emit)
+      emit(numberLiteral.test(part) ? 'number' : 'keyword', part)
+      start = index + part.length
+    }
+  }
+  attributeText(text.slice(start), emit)
+  return true
+}
+
 function markup(source: string, emit: Emit) {
   // Sticky expressions allow a different grammar inside tags. Both include a
   // fallback so partial examples (even a lone '<') can never stall the scanner.
@@ -69,10 +119,7 @@ function markup(source: string, emit: Emit) {
       value = true
     } else if (/^\s/.test(text)) emit('', text)
     else if (value) {
-      if (attribute !== 'data-show' || !condition(text, emit)) {
-        for (const part of text.split(/(\{\{[^{}]*\}\})/))
-          emit(part.startsWith('{{') && part.endsWith('}}') ? 'binding' : 'string', part)
-      }
+      if (!directive(attribute, text, emit)) attributeText(text, emit)
       value = false
       attribute = ''
     } else {
@@ -119,6 +166,7 @@ function classify(text: string, next: string, language: string): Kind {
   return 'operator'
 }
 
+/** Split a code example into display tokens. Concatenating their text preserves the exact input. */
 export function tokenize(source: string, language: string): Token[] {
   const tokens: Token[] = []
   const emit: Emit = (kind, text) => {

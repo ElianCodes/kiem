@@ -229,7 +229,8 @@ test('kiem.build uses the local Kiem compiler, route budgets and Cloudflare adap
   }
   assert.match(cli.querySelector('#lsp pre code').textContent, /kiem-lsp --stdio/)
   assert.match(cli.querySelector('#ci pre code').textContent, /fmt --check[\s\S]+lint --deny-warnings/)
-  assert.equal(cli.querySelector('#navigation .tok-binding').textContent, '{{ post.title }}')
+  assert.deepEqual([...cli.querySelectorAll('#navigation .tok-binding')].map(el => el.textContent),
+    ['post', 'posts', '{{ post.title }}'])
   await checkErrorExamples(t, pages.get('/docs/error-pages/'))
   const signup = pages.get('/docs/forms/')
   await checkJsonContact(t, signup)
@@ -248,7 +249,8 @@ test('kiem.build uses the local Kiem compiler, route budgets and Cloudflare adap
   assert.match(pages.get('/docs/diagnostics/').querySelector('.doc-body').textContent, /npm run --silent kiem -- check --json/)
 
   const diagnostics = pages.get('/docs/diagnostics/')
-  assert.equal(diagnostics.querySelector('#scope .tok-binding').textContent, '{{ posts.title }}')
+  assert.deepEqual([...diagnostics.querySelectorAll('#scope .tok-binding')].map(el => el.textContent),
+    ['post', 'posts', '{{ posts.title }}'])
   assert.equal(diagnostics.querySelector('#loader .tok-keyword').textContent, 'export')
   assert.equal(JSON.parse(diagnostics.querySelector('#edit pre code').textContent).edit.after, 'post.title')
   assert.ok(pages.get('/examples/').querySelector('.example .tok-tag'))

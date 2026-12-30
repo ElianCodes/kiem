@@ -2,7 +2,7 @@ import { posix } from 'node:path'
 import { issue } from './diagnostic.js'
 import { docsProvider } from './docs-provider.js'
 import { blogProvider } from './blog-provider.js'
-import type { Artifact, Provider, PublicationEntry } from './publication.js'
+import { editionKey, type Artifact, type Provider, type PublicationEntry } from './publication.js'
 import type { ProjectConfig } from './route.js'
 
 type Preset = 'blog' | 'docs'
@@ -56,7 +56,8 @@ export function* fileDirectoryConflicts(files: ReadonlyMap<string, unknown>) {
   }
 }
 
-export function collectArtifacts(providers: Provider[], publicFiles: Iterable<string>, pages: string[], site?: string) {
+export function collectArtifacts(providers: Provider[], publicFiles: Iterable<string>, pages: string[], site?: string,
+  replacements: PublicationEntry[] = []) {
   const owners = new Map<string, string>()
   const results = new Map<string, Artifact>()
   const generated = new Map<string, Artifact>()
@@ -71,7 +72,15 @@ export function collectArtifacts(providers: Provider[], publicFiles: Iterable<st
   for (const file of pages) owners.set(file.toLowerCase(), file)
   for (const file of ['/_redirects', '/_headers', ...(site ? ['/sitemap.xml', '/robots.txt'] : [])])
     owners.set(file, 'kiem.config.json')
+  // Check the whole identity, not just the logical ID. A live translation
+  // or pinned release must never authorize a draft or withdrawn sibling.
+  const editions = new Set([...providers.flatMap(p => p.entries), ...replacements]
+    .filter(entry => !entry.draft).map(entry => editionKey(entry.edition)))
   for (const item of providers.flatMap(p => p.artifacts ?? [])) {
+    if (!editions.has(editionKey(item.edition)))
+      throw issue('CONTENT_ARTIFACT_EDITION', 'project', 'Output has no published owner for this locale and version.', {
+        file: item.sources[0] ?? 'kiem.config.json', hint: 'Remove the export or publish its exact edition.',
+      })
     const { path, sources } = item
     const key = path.toLowerCase()
     const source = sources[0] ?? 'kiem.config.json'

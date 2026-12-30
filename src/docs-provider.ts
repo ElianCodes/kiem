@@ -138,15 +138,15 @@ export async function docsProvider(
   // raw frontmatter. The text body already has resolved links and examples.
   const artifacts: NonNullable<Provider['artifacts']> = []
   if (search) artifacts.push({
-    path: searchPath, mediaType: 'application/json', content: JSON.stringify(records) + '\n', sources, owner: 'docs',
+    path: searchPath, mediaType: 'application/json', content: JSON.stringify(records) + '\n', sources, owner: 'docs', edition: entries[0].edition,
   })
   if (options.llms) {
     const link = (href: string) => site ? new URL(href, site).href : href
     const list = summaries.map(page => `- [${page.title}](${link(page.href)}): ${page.summary}`)
     const full = ordered.map(({ doc }) => `# ${doc.title}\n\n${doc.content.trimEnd()}`)
     artifacts.push(
-      { path: '/llms.txt', mediaType: 'text/plain', content: `# ${title}\n\n${list.join('\n')}\n`, sources, owner: 'docs' },
-      { path: '/llms-full.txt', mediaType: 'text/plain', content: full.join('\n\n') + '\n', sources, owner: 'docs' },
+      { path: '/llms.txt', mediaType: 'text/plain', content: `# ${title}\n\n${list.join('\n')}\n`, sources, owner: 'docs', edition: entries[0].edition },
+      { path: '/llms-full.txt', mediaType: 'text/plain', content: full.join('\n\n') + '\n', sources, owner: 'docs', edition: entries[0].edition },
     )
   }
   return { templates: [index, detail], entries, artifacts }

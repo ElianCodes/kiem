@@ -132,7 +132,7 @@ function parseConfig(text: string): Config {
     throw issue('INVALID_CONFIG', 'config', '"experimental" must be a JSON object.', {
       file: configFile, hint: 'Use "experimental": { "motion": true } to enable Motion.',
     })
-  for (const name of [...featuresList, 'generator']) {
+  for (const name of [...featuresList, 'generator', 'markdownHeadingIds']) {
     const flags = name === 'motion' ? experimental ?? {} : value
     if (isPreset(name) || !Object.hasOwn(flags, name) || typeof flags[name] === 'boolean') continue
     if (name === 'generator' && value[name] === 'name') continue
@@ -168,6 +168,7 @@ export function readConfig(root: string, options: { inspectOnly?: boolean } = {}
     ...redirectConfig(current),
     generator,
     node: current.node === true,
+    ...(current.markdownHeadingIds === true && { markdownHeadingIds: true }),
     markdown: current.markdown === true || !!blog || !!docs,
     ...(current.data !== undefined && { data: current.data as ProjectConfig['data'] }),
     ...(blog && { blog }),

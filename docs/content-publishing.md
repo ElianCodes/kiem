@@ -114,7 +114,7 @@ Create the `forms.md` topic and referenced source before using these settings. A
 
 ### Keep inbound links working
 
-Blog and docs readers and ordinary document imports use the same heading rules. Headings use lowercase text, keeping letters, numbers, underscores and hyphens. Other runs become a hyphen. Repeated names use `-2`, `-3` and so on. Reserve an existing ID explicitly with `## [New title](#old-id)`. Fenced examples do not contribute headings. Use `page.headings` for an outline. Standalone Markdown pages and the older raw Markdown rendering helpers retain their existing behavior.
+Blog and docs readers and ordinary document imports use the same heading rules. Headings use lowercase text, keeping letters, numbers, underscores and hyphens. Other runs become a hyphen. Repeated names use `-2`, `-3` and so on. Reserve an existing ID explicitly with `## [New title](#old-id)`. Fenced examples do not contribute headings. Use `page.headings` for an outline. Standalone Markdown pages and `markdown(source)` preserve their existing output by default. To migrate both together, set `"markdownHeadingIds": true` alongside `"markdown": true` in `kiem.config.json`. A link to `/notes/#using-an-environment-variable` then targets `## Using an environment variable`. When renaming the heading keep the fragment with `## [New instructions](#using-an-environment-variable)`. Existing HTML IDs are reserved. Check inbound links after a build with `kiem check --links`. A plain import gives you `intro.headings` for a custom table of contents.
 
 Write `[Forms](./forms.md#submit)` within a collection. Kiem resolves the target's public slug and checks the anchor. An unmatched bracket in `[http://example.test]` may become part of the parsed address. Use `<http://example.test>` for an autolink. Run `kiem check --links --json` for the concrete route and generated line. When a unique broken destination can be matched to the rendered Markdown body, the diagnostic also identifies its source file, line and column. Ambiguous or custom HTML retains the generated location.
 
@@ -129,3 +129,16 @@ Give one template its own loader with `"excludeTemplates": ["blog/index.kiem"]` 
 - The internal plan carries separate document, language and version keys. Public locale routing and message catalogs are tracked separately in #197 and #198. A language-looking filename has no special meaning yet.
 
 Check the site with `kiem check --links --static --max-js 0`, build it and test the actual response types in preview. An external host can use different header rules.
+
+### Verify a public export
+
+A Markdown file belongs to its article edition. RSS belongs to the first blog index, and search and text exports belong to the docs index. Each owner is identified internally by source set, document ID, locale and version. Withdrawing one edition invalidates its export even if another locale or a pinned release remains public. Keep one publishing scope per preset for now. Cross-language navigation and feed selection belong to #197.
+
+| Target | Check before publishing |
+| --- | --- |
+| Local preview and Node | Request the exact URL with GET and HEAD. Compare body, status, content type and removal after a rebuild. |
+| Cloudflare | Check the generated client files and asset binding. Verify the public response and any redirects in a Workers preview. |
+| Netlify | Inspect generated files and redirect rules. Use a deploy preview to check path normalization, media type and removal. |
+| Vercel | Inspect the static Build Output files and routes. Verify the response and cache in a preview deployment. |
+
+An adapter build confirms output ownership on disk. A successful build alone cannot establish a host's response headers or cache behavior.

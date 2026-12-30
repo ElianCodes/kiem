@@ -110,3 +110,36 @@ test('dev resolves a translated base without rematching the template', { skip: !
     assert.equal((await get(entries[1].path)).status, 404)
   } finally { await dev.close() }
 })
+
+test('public files require the precise published locale and version, even with a live sibling', async t => {
+  const { root, entries, providers } = fixture(t)
+  const [english, dutch, french] = entries
+  const pinned = { ...dutch, edition: { ...dutch.edition, version: 'alpha.9' },
+    path: '/v9/nl/handleiding', data: { title: 'Pinned' } }
+  entries.push(pinned)
+  const artifact = entry => ({
+    owner: 'blog', path: entry.path + '.md', mediaType: 'text/markdown', sources: entry.sources,
+    content: '# ' + entry.data.title, edition: { ...entry.edition },
+  })
+  const exports = providers[0].artifacts = [english, dutch, pinned].map(artifact)
+  const preview = createApp(join(root, 'dist/client'), async () => undefined)
+  const get = item => preview(new Request('https://example.org' + item.path + '.md'))
+  await buildSite(root, providers)
+  for (const item of [english, dutch, pinned]) {
+    const response = await get(item)
+    assert.match(response.headers.get('content-type'), /text\/markdown/)
+    assert.equal(await response.text(), '# ' + item.data.title)
+  }
+  exports.push(artifact(french))
+  await assert.rejects(analyze(root, { providers }), e => e.diagnostic.code === 'CONTENT_ARTIFACT_EDITION')
+  exports.pop()
+  dutch.draft = true
+  await assert.rejects(buildSite(root, providers), e => e.diagnostic.code === 'CONTENT_ARTIFACT_EDITION')
+  assert.equal((await get(dutch)).status, 200)
+  exports.splice(1, 1)
+  await buildSite(root, providers)
+  assert.equal((await get(dutch)).status, 404)
+  assert.equal((await get(french)).status, 404)
+  assert.equal(await (await get(pinned)).text(), '# Pinned')
+  assert.equal(await (await get(english)).text(), '# Building Kiem')
+})

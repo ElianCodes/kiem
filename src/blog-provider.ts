@@ -182,12 +182,13 @@ export async function blogProvider(
       url: canonical(path), ...(image && { image }),
       ...(typeof doc.metadata.author === 'string' && { author: { '@type': 'Person', name: doc.metadata.author } }),
     } : null
-    entries.push({ template: detail, document: doc, edition: { sourceSet: 'blog', id: doc.id, locale: doc.locale, version: null },
+    const edition = { sourceSet: 'blog', id: doc.id, locale: doc.locale, version: null }
+    entries.push({ template: detail, document: doc, edition,
       params: { slug: post.slug }, path, sources: inputs,
       data: { meta: { ...meta(path, post.title, post.summary), socialImage: image, graph },
         post: { ...post, body: doc.body, headings: doc.headings },
         related, hasRelated: !!related.length, previous: posts[i - 1] ?? null, next: posts[i + 1] ?? null } })
-    if (options.markdown) artifacts.push({ owner: 'blog', path: path + '.md', mediaType: 'text/markdown',
+    if (options.markdown) artifacts.push({ edition, owner: 'blog', path: path + '.md', mediaType: 'text/markdown',
       sources: inputs, content: '# ' + doc.title + '\n\n' + doc.content.trimEnd() + '\n' })
   }
   if (options.tags) for (const tag of allTags.values()) {
@@ -217,7 +218,7 @@ export async function blogProvider(
     ].join('\n')
     if (/[^\u0009\u000A\u000D\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/u.test(content))
       invalid('The feed contains characters that cannot be represented in XML.')
-    artifacts.push({ path: rss, owner: 'blog', sources, mediaType: 'application/xml', content })
+    artifacts.push({ edition: entries[0].edition, path: rss, owner: 'blog', sources, mediaType: 'application/xml', content })
   }
   return { templates: [index, detail, ...(options.tags ? [archive] : [])], entries, artifacts }
 }

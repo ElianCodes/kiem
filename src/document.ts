@@ -2,7 +2,7 @@ import { lstatSync, readFileSync, realpathSync } from 'node:fs'
 import { basename, isAbsolute, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Token, Tokens } from 'marked'
-import { parseFragment } from 'parse5'
+import { headingIds, text } from './headings.js'
 import type { Plugin } from 'vite'
 import { parseJson, parseYaml } from './data.js'
 import { issue } from './diagnostic.js'
@@ -72,16 +72,6 @@ function record(value: unknown, file: string) {
   if (!value || typeof value !== 'object' || Array.isArray(value))
     throw issue('DOCUMENT_METADATA', 'parse', 'Expected a metadata object.', { file })
   return value as Record<string, unknown>
-}
-
-function text(tokens: Token[]): string {
-  return tokens.map(token => {
-    if (token.type === 'html') return ''
-    if ('tokens' in token && token.tokens) return text(token.tokens)
-    const value: string = 'text' in token ? token.text : token.raw
-    if (token.type !== 'text' || !value.includes('&')) return value
-    return parseFragment(value.replaceAll('<', '&lt;')).childNodes.map(n => 'value' in n ? n.value : '').join('')
-  }).join('')
 }
 
 function publicHref(href: string, source: string) {
@@ -159,13 +149,7 @@ export async function readDocument(root: string, file: string, options: Options 
 
   const headings: Heading[] = []
   const snippets: Snippet[] = []
-  const explicitIds = new Set<string>()
-  for (const token of tokens) {
-    if (token.type !== 'heading' || token.tokens?.length !== 1) continue
-    const part = token.tokens[0]
-    if (part.type === 'link' && part.href.startsWith('#')) explicitIds.add(part.href.slice(1))
-  }
-  const taken = new Map<string, number>()
+  const assignHeading = headingIds(tokens, source)
   const edits: { start: number; end: number; value: string }[] = []
   const refs: { token: Tokens.Link | Tokens.Image | Tokens.Def; start: number; href: string }[] = []
   let bodyStart = 0
@@ -178,25 +162,10 @@ export async function readDocument(root: string, file: string, options: Options 
       cursor = start + token.raw.length
       if (outer && token.type === 'heading') {
         const { depth } = token
-        const heading = token as Tokens.Heading
-        const part = heading.tokens.length === 1 ? heading.tokens[0] : undefined
-        const explicit = part?.type === 'link' && part.href.startsWith('#') ? part.href.slice(1) : undefined
-        if (explicit !== undefined) heading.tokens = (part as Tokens.Link).tokens
-        const title = text(heading.tokens).trim()
         const range = span(start, cursor)
         if (article && depth === 1 && token !== opening)
           throw issue('DOCUMENT_TITLE', 'parse', 'Use only one opening H1 in an article or topic.', { file: source, line: range.line })
-        if (explicit !== undefined && (!explicit || /[\s#]/.test(explicit)))
-          throw issue('DOCUMENT_HEADING', 'parse', 'Expected a non-empty heading ID without spaces.', { file: source, line: range.line })
-        const base = explicit ?? (title.toLowerCase().replace(/[^\p{L}\p{N}_-]+/gu, '-').replace(/^-|-$/g, '') || 'section')
-        let id = base
-        if (explicit && taken.has(base))
-          throw issue('DOCUMENT_HEADING', 'parse', `Duplicate heading #${base}.`, {
-            file: source, line: range.line, related: [{ file: source, line: taken.get(id), message: 'First heading.' }],
-          })
-        for (let i = 2; taken.has(id) || (!explicit && explicitIds.has(id)); i++) id = base + '-' + i
-        taken.set(id, range.line)
-        Object.assign(token, { anchorId: id })
+        const { id, title } = assignHeading(token as Tokens.Heading, range.line)
         headings.push({ ...range, depth, title, id, anchor: '#' + id })
         if (token === opening) bodyStart = cursor
       }

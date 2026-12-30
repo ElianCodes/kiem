@@ -1,0 +1,35 @@
+name: Starter and example rehearsal
+
+on:
+  pull_request:
+    paths:
+      - 'package.json'
+      - 'scripts/examples/**'
+      - '.github/workflows/example-check.yml'
+      - '.github/workflows/update-examples.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  rehearse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [examples, starters]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Pack the proposed Kiem packages
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run release:pack
+      - name: Exercise public projects with those archives
+        run: node scripts/examples/rehearse.mjs ${{ matrix.group }}

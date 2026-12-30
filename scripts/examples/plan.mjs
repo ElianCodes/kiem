@@ -87,6 +87,9 @@ function update(manifest, config, version) {
   return next
 }
 
+// Use the same selection rules when rehearsing unpublished archives.
+export { folders as projectFolders, update as projectDependencies }
+
 function install(cwd, home, offlineCache) {
   execFileSync('npm', [
     'install', '--package-lock-only', '--ignore-scripts', '--no-audit', '--no-fund',

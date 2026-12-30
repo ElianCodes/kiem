@@ -791,6 +791,7 @@ export function render(
   trace?: ClientTrace,
   onPreservedElement?: (node: TemplateElement) => void,
   onOmission?: (error: DiagnosticError) => void,
+  localize?: (node: TemplateElement, file: string) => TemplateElement,
 ): string {
   const recovery = onOmission && { ids: new Set<string>(), omit: onOmission }
   type Slot = (name?: string, state?: string) => string | undefined
@@ -821,6 +822,7 @@ export function render(
       if (node.when && !lookup(locals, node.when, t.file, parent, true)) return ''
       if (node.tag === 'slot' && stack.length) return slot?.(node.outlet, parent) ?? block(node.children, locals, parent)
       if (onPreservedElement && node.attrs.some(a => a.location)) onPreservedElement(node)
+      if (localize) node = localize(node, t.file)
       if (node.literalStart) {
         return node.literalStart + block(node.children, locals, parent) + node.end
       }

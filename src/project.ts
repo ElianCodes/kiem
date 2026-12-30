@@ -3,6 +3,8 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { bindingDiagnostics, contentBindings } from './content-bindings.js'
 import { readData } from './data.js'
+import { prepareMessages } from './messages.js'
+import { localeMarkup } from './localized-content.js'
 import { collectArtifacts, contentProviders } from './content-providers.js'
 import { loadMarkdown } from './markdown.js'
 import { resolveFeature } from './feature-packages.js'
@@ -134,7 +136,9 @@ export async function discoverProject(root: string, loadModule: (file: string) =
   const content = config.markdown ? await loadMarkdown(root, config.markdownHeadingIds) : undefined
   // CSS is built later, but every route needs its provider before any loader runs.
   if (config.tailwind) resolveFeature(root, 'tailwind')
-  const preserve = config.experimental?.motion ? motionAttributes : undefined
+  const messages = config.i18n && prepareMessages(root, config.i18n)
+  const motion = config.experimental?.motion ? motionAttributes : undefined
+  const preserve = messages ? [...motion ?? [], 'data-i18n'] : motion
   const source = (file: string) => readFileSync(join(root, file), 'utf8')
   const all = new Map<string, Template>()
   const layouts = new Set<string>()
@@ -228,7 +232,7 @@ export async function discoverProject(root: string, loadModule: (file: string) =
   const references = new Map<string, DiagnosticError>()
   const pending = pages.map(page => {
     const resolved = graph(page.template, all, page.pattern, references)
-    const motionPlan = preserve ? planMotion([page.template, ...Object.values(resolved.components)], motionPath) : undefined
+    const motionPlan = motion ? planMotion([page.template, ...Object.values(resolved.components)], motionPath) : undefined
     return { ...page, ...resolved, motionPlan }
   })
   failIfAny([...references.values()])
@@ -348,7 +352,11 @@ export async function discoverProject(root: string, loadModule: (file: string) =
     if (mode === 'static' && !planned && !pattern.includes('['))
       bindings.set(pattern, bind(template.file, pattern, {}, config.trailingSlash, undefined, ['/404', '/500'].includes(pattern)))
     for (const output of paths) claimOutput(output, planned ? bindings.get(output)?.sources[0] ?? where.file : where.file)
+    const locales = config.i18n
     routes.push({ ...page, bindings, methods, bodyLimit,
+      ...(messages && locales && { translate: messages.element, defaultLocale: locales.default }),
+      ...(planned && locales && { localize: (html: string, binding: Binding) =>
+        binding.data?.i18n ? localeMarkup(html, binding, locales, site) : html }),
       ...(mode === 'static' && config.data && { sharedData: shared.data }), tailwind: config.tailwind, mod, mode, paths,
       generator: config.generator === true ? `Kiem v${version}` : config.generator === 'name' ? 'Kiem' : undefined,
       ...(mode === 'static' && content ? { markdown: content.markdown } : {}) })
@@ -369,7 +377,7 @@ export async function discoverProject(root: string, loadModule: (file: string) =
     for (const item of provider.artifacts ?? []) claimOutput(item.path, item.sources[0] ?? 'kiem.config.json')
   }
   routes.sort((a, b) => a.pattern.split('[').length - b.pattern.split('[').length)
-  return { routes, artifacts }
+  return { routes, artifacts, aliases: generated.aliases }
 }
 
 // Both adapters consume an identical dispatch table. A static page action

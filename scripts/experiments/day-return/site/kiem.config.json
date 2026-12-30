@@ -1,0 +1,59 @@
+{
+  "site": "https://dayreturn.example",
+  "node": true,
+  "trailingSlash": "always",
+  "redirects": [
+    {
+      "from": "/home",
+      "to": "/nl/thuis/",
+      "status": 301
+    },
+    {
+      "from": "/thuis",
+      "to": "/nl/thuis/",
+      "status": 301
+    },
+    {
+      "from": "/gent",
+      "to": "/nl/steden/gent/",
+      "status": 301
+    }
+  ],
+  "docs": {
+    "fields": [
+      "minutes",
+      "priceLabel",
+      "date",
+      "dateLabel"
+    ],
+    "navigation": {
+      "Day Return": [
+        "gent",
+        "brugge"
+      ]
+    }
+  },
+  "i18n": {
+    "default": "nl",
+    "locales": [
+      "nl",
+      "fr",
+      "en"
+    ],
+    "prefix": "always",
+    "bases": {
+      "docs": {
+        "nl": "/steden",
+        "fr": "/villes",
+        "en": "/cities"
+      }
+    },
+    "indexes": {
+      "docs": {
+        "nl": "/nl/thuis",
+        "fr": "/fr/accueil",
+        "en": "/en/home"
+      }
+    }
+  }
+}

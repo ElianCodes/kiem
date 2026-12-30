@@ -1,6 +1,9 @@
 // Shared by the directory and future retrieval checks. IDs are independent
 // of the site's URL format. A null result means no documented match.
 export const queries = [
+  ['i18n', 'routing#languages'],
+  ['data-i18n', 'routing#languages'],
+  ['hreflang', 'routing#languages'],
   ['Build with AI', 'build-with-ai#connect'],
   ['Codex MCP', 'build-with-ai#connect'],
   ['claude code', 'build-with-ai#connect'],

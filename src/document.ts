@@ -16,6 +16,7 @@ import type { Destination, Heading, MarkdownDocument, Resolve, Snippet, Span } f
 export type { MarkdownDocument } from './document-types.js'
 
 interface Options {
+  edition?: { stem: string; locale: string }
   sourceRoot?: string
   mode?: 'article' | 'docs' | 'fragment'
   snippets?: Record<string, string>
@@ -111,9 +112,11 @@ export async function readDocument(root: string, file: string, options: Options 
     if (value !== undefined && (key === 'draft' ? typeof value !== 'boolean' : typeof value !== 'string' || !value.trim()))
       throw issue('DOCUMENT_METADATA', 'parse', `Invalid "${key}" metadata.`, { file: Object.hasOwn(fields, key) ? sidecar : source })
   }
-  const id = (metadata.id as string | undefined) ?? relative(dir, path).slice(0, -3).split(sep).join('/')
-  const slug = (metadata.slug as string | undefined) ?? basename(path, '.md').toLowerCase()
-  const locale = (metadata.locale as string | undefined) ?? null
+  const id = (metadata.id as string | undefined) ?? options.edition?.stem ?? relative(dir, path).slice(0, -3).split(sep).join('/')
+  const slug = (metadata.slug as string | undefined) ?? basename(options.edition?.stem ?? path, '.md').toLowerCase()
+  const locale = options.edition?.locale ?? (metadata.locale as string | undefined) ?? null
+  if (options.edition && metadata.locale && String(metadata.locale).toLowerCase() !== locale?.toLowerCase())
+    throw issue('I18N_LOCALE', 'project', 'The locale metadata must match the configured filename suffix.', { file: source })
   const markdown = raw.slice(header.length).replace(/\r\n?/g, '\n')
   const tokens = provider.tokenize(markdown)
   const first = tokens.find(token => token.type !== 'space')
@@ -242,7 +245,8 @@ export function documentPlugin(root: string): Plugin {
       const file = id.split(/[?#]/, 1)[0]
       if (!options?.ssr && /\.(?:json|ya?ml)$/i.test(file)) {
         const config = readConfig(root)
-        if (dataSources(config.data).some(path => resolve(root, path) === file) ||
+        if (config.i18n && file.startsWith(resolve(root, 'src/locales') + sep) ||
+            dataSources(config.data).some(path => resolve(root, path) === file) ||
             (config.markdown && /\.json$/i.test(file) && existsSync(file.slice(0, -5) + '.md')))
           throw issue('DOCUMENT_CLIENT', 'client', 'Declared data and Markdown sidecars are build-only.', {
             hint: 'Render only the public fields in a static template.',

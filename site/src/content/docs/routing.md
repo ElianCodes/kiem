@@ -100,6 +100,53 @@ Enable Markdown in the project and [render the fragment](/docs/styling/#fragment
 
 For optional Open Graph social cards, run `npm ci --prefix examples/images` and enable `examples/blog/src/cards.json` in the checkout. Run `node examples/run.mjs blog check --links` and `node examples/run.mjs blog build`. The project writes a default 1200×630 PNG and one per published slug. Set the site origin for absolute image links. Update the font revision when changing local fonts. No image library is required for the default blog.
 
+## [Publish translations of a blog or docs site](#languages)
+
+This feature needs a development checkout after alpha.11. Keep an existing English article at `src/content/blog/sowing.md` and add a Dutch edition at `src/content/blog/sowing.nl.md`. Both files represent the same article. Only configured suffixes count. Preview which filenames would change before enabling this convention.
+
+```shell Terminal
+npm run kiem -- i18n init --locales en,nl,fr
+npm run kiem -- i18n init --locales en,nl,fr --write
+```
+
+The first locale is the default. Keep your existing blog or docs settings and edit the new section. For example, the following configuration publishes English without a prefix and uses a different collection URL in Dutch.
+
+```json kiem.config.json
+{
+  "site": "https://example.org",
+  "blog": { "rss": true },
+  "i18n": {
+    "default": "en",
+    "locales": ["en", "nl", "fr"],
+    "prefix": "except-default",
+    "bases": { "blog": { "nl": "/artikels" } },
+    "shared": ["date", "author"]
+  }
+}
+```
+
+Give the Dutch file its own title, body and optional slug. With `slug: basilicum-zaaien`, its URL is `/nl/artikels/basilicum-zaaien/`. Only the selected fields can come from the published default. Withdrawing the English post means the Dutch file needs its own date. Each edition decides whether it is a draft. No French file means no French URL for this article.
+
+Add a language switch to the detail template. Kiem supplies published destinations in configured order, sets the language and direction and emits canonical and reciprocal alternate links when the site has an origin. This needs no client script.
+
+```html src/pages/blog/[slug].kiem
+<nav aria-label="Languages">
+  <a data-each="language of translations"
+     data-bind-href="language.href"
+     data-bind-hreflang="language.locale"
+     data-bind-aria-current="language.current">{{ language.name }}</a>
+</nav>
+```
+
+For docs, use `bases.docs` with the same locale keys. A relative Markdown link such as `[Routes](./routes.md#files)` resolves to the current edition and checks its heading. Pin `docs.version` for one version per build and inspect the published route with `kiem inspect /docs/start/ --locale nl --docs-version v1`.
+
+### Translate short labels
+
+Mark a text-only element with `<span data-i18n="nav.home">Home</span>`. Run `kiem i18n extract` to preview additions. Use `kiem i18n extract --write` to add missing keys. Enter translations in `src/locales/nl.json` and review each label with `kiem i18n review --locale nl --key nav.home --write`. Translation strings render as escaped text. A missing label keeps its original language and text.
+
+Use `kiem i18n status --json` to see unavailable pages and the source ranges for missing, stale or unreviewed labels. `kiem check --i18n` makes message warnings fail a check. It never requires a missing article to be published.
+
+
 ## [Publish a static RSS feed](#rss)
 
 Starting with alpha.10, set `"site": "https://example.org"` and `"blog": { "rss": "/blog.xml" }`. The preset uses the same published records for HTML and RSS. It regenerates the feed on dev requests and during a build. Keep the existing URL or set `guid` on migrated entries. An existing public file with the same name is a conflict.

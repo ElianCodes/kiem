@@ -1,7 +1,7 @@
 import { blogTemplates } from './content-bindings.js'
 import { articleMetadata, markdownArticle, metadataTitle, type BlogMetadata } from './blog-metadata.js'
 import { isPathSegment } from './path-segments.js'
-import { readCollection } from './content-files.js'
+import { readCollection, type Collection } from './content-files.js'
 import { issue } from './diagnostic.js'
 import { metadataLocation, type MarkdownDocument } from './document.js'
 import { escape } from './markup.js'
@@ -86,10 +86,11 @@ function years(posts: Summary[]) {
 }
 
 export async function blogProvider(
-  root: string, config: true | Record<string, unknown>, site?: string, slash?: RedirectConfig['trailingSlash'],
+  root: string, config: true | Record<string, unknown>, site?: string, slash?: RedirectConfig['trailingSlash'], collection?: Collection,
 ): Promise<Provider> {
   const options = settings(config, 'blog', ['source', 'base', 'title', 'dateField', 'tags', 'rss', 'markdown',
     'readingTime', 'related', 'pageSize', 'excludeTemplates', 'socialImage', 'headingIds', 'metadata'])
+  const local = collection?.local
   const { base = '/blog', source = 'src/content/blog', title = 'Blog', dateField = 'date' } = options
   if (typeof base !== 'string' || typeof source !== 'string' || typeof title !== 'string' || !title.trim() ||
       typeof dateField !== 'string' || !dateField) invalid('Use strings for blog.base, source, title and dateField.')
@@ -109,10 +110,13 @@ export async function blogProvider(
     if (field === 'categories' ? typeof value !== 'boolean' : typeof value !== 'string' || !value.trim())
       invalid('Invalid blog.rss.' + field + '.')
   }
-  if (feed?.link !== undefined && feed.link !== '/' && feed.link !== base)
+  if (feed?.link !== undefined && feed.link !== '/' && feed.link !== base && !local)
     invalid('Use the site root "/" or the blog base for blog.rss.link.')
-  const rss = feed ? feed.path ?? base + '.xml'
+  const requested = feed ? feed.path ?? base + '.xml'
     : options.rss === true ? base + '.xml' : options.rss === false ? undefined : options.rss
+  const rss = local && typeof requested === 'string'
+    ? local.output('rss', (feed?.path || typeof options.rss === 'string' ? local.prefix : '') + requested)
+    : requested
   if (rss !== undefined && (typeof rss !== 'string' || !/^\/(?:[\w-]+\/)*[\w-]+\.xml$/.test(rss) || !site))
     invalid('RSS requires a site origin and a local XML path such as "/blog.xml".')
   const markdown = settings(options.markdown === false ? undefined : options.markdown, 'blog.markdown', ['preamble'])
@@ -123,7 +127,7 @@ export async function blogProvider(
   for (const [key, value] of Object.entries(fields))
     if (key === 'plainTitle' ? typeof value !== 'boolean' : typeof value !== 'string' || !value.trim())
       invalid('Invalid blog.metadata.' + key + '.')
-  const details = fields as BlogMetadata
+  const details = (local ? { ...fields, language: local.locale } : fields) as BlogMetadata
   if (details.authorId && (!details.authorId.startsWith('/') || details.authorId.startsWith('//') ||
       /[\\?\s]/.test(details.authorId))) invalid('Use a local path such as "/#person" for blog.metadata.authorId.')
   if ((options.metadata || markdown.preamble) && !site)
@@ -163,7 +167,7 @@ export async function blogProvider(
   }
   const records = new Map<string, ReturnType<typeof metadata>>()
   const items = await readCollection(root, source, base, 'article', slash, {
-    headingIds: options.headingIds, validate: doc => records.set(doc.id, metadata(doc)),
+    collection, headingIds: options.headingIds, validate: doc => records.set(doc.id, metadata(doc)),
   })
   items.sort((a, b) => records.get(b.doc.id)!.time - records.get(a.doc.id)!.time || order(a.doc.id, b.doc.id))
   const sources = [...new Set(items.flatMap(item => item.sources))]
@@ -181,7 +185,7 @@ export async function blogProvider(
     allTags.set(key, { key, label, href: options.tags ? href(tagPath(key)) : null,
       count: [...counts.values()].reduce((a, b) => a + b, 0) })
   }
-  const format = new Intl.DateTimeFormat('en', { dateStyle: 'long', timeZone: 'UTC' })
+  const format = new Intl.DateTimeFormat(local?.format ?? 'en', { dateStyle: 'long', timeZone: 'UTC' })
   const posts: Summary[] = items.map(({ doc, href }) => {
     const { date, time, names } = records.get(doc.id)!
     return { id: doc.id, title: doc.title, summary: doc.summary, slug: doc.slug, href,
@@ -192,14 +196,14 @@ export async function blogProvider(
   const artifacts: NonNullable<Provider['artifacts']> = []
   const meta = (path: string, title: string, description = '', noindex = false) =>
     ({ title, description, noindex, canonical: canonical(path), rss: rss ?? null, socialImage: null, graph: null })
-  const pagePath = (page: number) => page === 1 ? base : base + '/page/' + page
+  const pagePath = (page: number) => page === 1 ? local?.index ?? base : base + '/page/' + page
   const total = Math.max(1, Math.ceil(posts.length / pageSize))
   for (let page = 1; page <= total; page++) {
     const path = pagePath(page)
     const list = posts.slice((page - 1) * pageSize, page * pageSize)
     const pagination = options.pageSize ? { page, total, previous: page > 1 ? href(pagePath(page - 1)) : null,
       next: page < total ? href(pagePath(page + 1)) : null } : null
-    entries.push({ template: index, edition: { sourceSet: 'blog-index', id: String(page), locale: null, version: null },
+    entries.push({ template: index, edition: { sourceSet: 'blog-index', id: String(page), locale: local?.locale ?? null, version: null },
       params: {}, path, sources, data: { meta: meta(path, title), posts: list, years: years(list), empty: !list.length,
         tags: [...allTags.values()], pagination } })
   }
@@ -224,7 +228,7 @@ export async function blogProvider(
     }
     const alternate = options.markdown ? linkFor(path + '.md', 'never') : null
     const extra = options.metadata
-      ? articleMetadata(article, details, { title, url: canonical(base)! }, image, alternate, rate)
+      ? articleMetadata(article, details, { title, url: canonical(local?.index ?? base)! }, image, alternate, rate)
       : { graph, properties: [], markdown: markdown.preamble ? alternate : null }
     const edition = { sourceSet: 'blog', id: doc.id, locale: doc.locale, version: null }
     entries.push({ template: detail, document: doc, edition,
@@ -239,7 +243,7 @@ export async function blogProvider(
     const path = tagPath(tag.key)
     const members = posts.filter(post => post.tags.includes(tag))
     const noindex = members.length < threshold
-    entries.push({ template: archive, edition: { sourceSet: 'blog-tags', id: tag.key, locale: null, version: null },
+    entries.push({ template: archive, edition: { sourceSet: 'blog-tags', id: tag.key, locale: local?.locale ?? null, version: null },
       path, sources, params: { tag: tag.key },
       data: { meta: meta(path, tag.label, '', noindex), tag, posts: members, years: years(members), noindex } })
   }
@@ -248,19 +252,25 @@ export async function blogProvider(
     const content = [
       '<?xml version="1.0" encoding="UTF-8"?>', '<rss version="2.0"><channel>',
       '<title>' + escape(feed?.title ?? title) + '</title><link>' +
-        escape(feed?.link === '/' ? new URL(site).origin : canonical(base)) + '</link>',
+        escape(feed?.link === '/' ? new URL(site).origin : canonical(local?.index ?? base)) + '</link>',
       '<description>' + escape(feed?.description ?? title) + '</description>',
-      ...(feed?.language ? ['<language>' + escape(feed.language) + '</language>'] : []),
+      ...(local || feed?.language ? ['<language>' + escape(local?.locale ?? feed?.language) + '</language>'] : []),
       ...posts.map((post, i) => {
         const { time, guid } = records.get(post.id)!
         const link = new URL(post.href, site).href
-        const id = guid ?? link
+        // Preserve the usual pre-i18n permalink for existing default posts.
+        // Derive it from stable identity, not from a possibly renamed slug.
+        const original = local && local.locale === local.config.default && isPathSegment(post.id)
+          ? canonical(local.originalBase + '/' + post.id.toLowerCase()) : undefined
+        const id = guid ?? original ?? (local
+          ? new URL('/#kiem-blog-' + encodeURIComponent(local.locale) + '/' + encodeURIComponent(post.id), site).href
+          : link)
         // Syndicate original spellings, independently of archive aliases and labels.
         const categories = feed?.categories ? (items[i].doc.metadata.tags ?? []) as string[] : []
         if (ids.has(id)) throw issue('BLOG_GUID', 'project', 'Duplicate RSS identifier.', { file: items[i].doc.source })
         ids.add(id)
         return '<item><title>' + escape(post.title) + '</title><link>' + escape(link) + '</link>' +
-          '<guid isPermaLink="' + String(!guid) + '">' + escape(id) + '</guid><pubDate>' + new Date(time).toUTCString() +
+          '<guid isPermaLink="' + String(!guid && id === link) + '">' + escape(id) + '</guid><pubDate>' + new Date(time).toUTCString() +
           '</pubDate><description>' + escape(post.summary) + '</description>' +
           categories.map(tag => '<category>' + escape(tag) + '</category>').join('') +
           (feed?.author ? '<author>' + escape(feed.author) + '</author>' : '') + '</item>'

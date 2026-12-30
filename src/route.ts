@@ -30,6 +30,7 @@ export interface ProjectConfig extends RedirectConfig {
   vercel?: boolean
   cloudflareDomain?: string
   cloudflareBindings?: CloudflareBindings
+  i18n?: import('./locales.js').I18nConfig
   data?: import('./data.js').DataConfig
   blog?: boolean | (Record<string, unknown> & {
     headingIds?: 'github'
@@ -107,6 +108,9 @@ export interface Page {
   clientSources: string[]
   clientScript?: string
   generator?: string
+  translate?: (node: import('./template.js').TemplateElement, file: string, locale: string) => import('./template.js').TemplateElement
+  defaultLocale?: string
+  localize?: (html: string, binding: import('./publication.js').Binding) => string
   traceGenerator?: (report: GeneratorReport) => void
   motionHref?: string
   motionTrace?: MotionTrace
@@ -158,7 +162,10 @@ export async function documentFor(
   // Keep the flag local, since concurrent requests share the same Page.
   let motionHref: string | undefined
   const visit = page.motionHref ? () => { motionHref = page.motionHref } : page.motionTrace?.visit
-  let html = render(page.template, data, page.components, trace, visit, onOmission)
+  const translate = page.translate
+  const locale = page.binding?.edition?.locale ?? page.defaultLocale
+  let html = render(page.template, data, page.components, trace, visit, onOmission,
+    translate && locale ? (node, file) => translate(node, file, locale) : undefined)
   if (!isDocument(html)) {
     const meta = page.binding?.data?.meta as Data | undefined
     const title = escape(meta?.title ?? (page.pattern.replace(/^\//, '') || 'Home'))
@@ -170,6 +177,7 @@ export async function documentFor(
     ].filter(Boolean).join('')
     html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title>${head}</head><body>${html}</body></html>`
   }
+  if (page.localize && page.binding) html = page.localize(html, page.binding)
   const tailwindHref = page.tailwindHref ?? (page.tailwind ? '/_kiem/tailwind.css' : undefined)
   if (tailwindHref) {
     const link = `<link rel="stylesheet" href="${tailwindHref}">`

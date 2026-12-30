@@ -1,0 +1,24 @@
+<Guide data-bind-meta="meta" data-bind-i18n="i18n" data-bind-translations="translations">
+  <template slot="head">
+    <title data-each="item of translations" data-if="item.current">{{ page.title }} · Day Return · {{ item.name }}</title>
+    <meta name="description" data-bind-content="page.summary">
+    <meta property="og:title" data-each="item of translations" data-if="item.current" content="{{ page.title }} · Day Return · {{ item.name }}">
+    <meta property="og:description" data-bind-content="page.summary">
+    <meta property="og:image" content="https://dayreturn.example/{{ page.id }}.svg">
+  </template>
+  <a class="back" data-bind-href="i18n.index">← <span data-i18n="back">Alle steden</span></a>
+  <article>
+    <img src="/{{ page.id }}.svg" alt="" width="760" height="490">
+    <div>
+      <h1>{{ page.title }}</h1>
+      <p class="lead">{{ page.summary }}</p>
+      <div data-markdown="page.body"></div>
+      <dl>
+        <dt data-i18n="date">Volgende wandeling</dt><dd><time data-bind-datetime="page.metadata.date">{{ page.metadata.dateLabel }}</time></dd>
+        <dt data-i18n="duration">Duur</dt><dd>{{ page.metadata.minutes }} <span data-i18n="min">minuten</span></dd>
+        <dt data-i18n="price">Per persoon</dt><dd>{{ page.metadata.priceLabel }}</dd>
+      </dl>
+      <p data-if="i18n.partial" data-i18n="unavailable">Deze wandeling is nog niet beschikbaar in alle talen.</p>
+    </div>
+  </article>
+</Guide>

@@ -7,7 +7,9 @@ const links = { ...flag, description: 'Include local links in generated static H
 const denyWarnings = { ...flag, description: 'Deny lint warnings, or SEO warnings when checking with seo.' }
 const maxJs = { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER,
   description: 'Maximum direct uncompressed JavaScript bytes per page. Excludes imports and runtime additions.' }
-const inputs: Record<string, typeof flag> = { route, static: flag, links, seo: flag, denyWarnings, maxJs, server: flag }
+const locale = { type: 'string', maxLength: 80, description: 'Select a published sibling by exact locale.' }
+const docsVersion = { type: 'string', maxLength: 80, description: 'Require this exact documentation version.' }
+const inputs: Record<string, typeof flag> = { route, locale, docsVersion, static: flag, links, seo: flag, denyWarnings, maxJs, server: flag }
 const runLoaders = 'Requires trust. Runs site-wide static loaders. They can write files or contact services.'
 const local = 'Requires trust. Runs the installed CLI without executing page loaders.'
 
@@ -24,7 +26,7 @@ export const tools = [
     ['route', 'static', 'links', 'seo', 'denyWarnings', 'maxJs']),
   tool('list_routes', 'List routes and rendering modes. ' + runLoaders),
   tool('inspect_route', 'Inspect sources, dependencies and optional link or server evidence. ' + runLoaders,
-    ['route', 'server', 'links'], ['route']),
+    ['route', 'server', 'links', 'locale', 'docsVersion'], ['route']),
   tool('explain_javascript', 'Explain direct JS. Request routes show possibilities, never a simulated response. ' + runLoaders,
     ['route'], ['route']),
 ]
@@ -39,6 +41,9 @@ export function command(name: string, args: Args) {
     if (!Object.hasOwn(schema.properties, key)) return
     if (key === 'route') {
       if (typeof value !== 'string' || value.length > route.maxLength || /[?#]/.test(value) || !decodePathname(value)) return
+    } else if (key === 'locale' || key === 'docsVersion') {
+      if (typeof value !== 'string' || value.length > 80 ||
+          !(key === 'locale' ? /^[a-zA-Z0-9]+(?:-[a-zA-Z0-9]+)*$/ : /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/).test(value)) return
     } else if (key === 'maxJs') {
       if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) return
     } else if (typeof value !== 'boolean') return
@@ -55,7 +60,9 @@ export function command(name: string, args: Args) {
       return ['check', ...path, ...(args.static ? ['--static'] : []), ...linkCheck,
         ...(args.seo ? ['--seo'] : []), ...warnings, ...(args.maxJs === undefined ? [] : ['--max-js', String(args.maxJs)])]
     case 'list_routes': return ['routes']
-    case 'inspect_route': return ['inspect', ...path, ...(args.server ? ['--server'] : []), ...linkCheck]
+    case 'inspect_route': return ['inspect', ...path, ...(args.server ? ['--server'] : []), ...linkCheck,
+      ...(args.locale ? ['--locale', String(args.locale)] : []),
+      ...(args.docsVersion ? ['--docs-version', String(args.docsVersion)] : [])]
     case 'explain_javascript': return ['why', ...path, '--js']
   }
 }

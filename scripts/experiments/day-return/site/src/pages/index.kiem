@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Belgium · Day Return · English</title>
+    <meta name="description" content="Choose your language for a walk in Belgium.">
+    <link rel="canonical" href="https://dayreturn.example/">
+    <meta property="og:url" content="https://dayreturn.example/">
+    <meta property="og:title" content="Belgium · Day Return · English">
+    <meta property="og:description" content="Choose your language for a walk in Belgium.">
+    <meta property="og:image" content="https://dayreturn.example/gent.svg">
+    <meta property="og:type" content="website">
+    <link rel="stylesheet" href="/style.css">
+    <link rel="alternate" hreflang="nl" href="https://dayreturn.example/nl/thuis/">
+    <link rel="alternate" hreflang="fr" href="https://dayreturn.example/fr/accueil/">
+    <link rel="alternate" hreflang="en" href="https://dayreturn.example/en/home/">
+    <link rel="alternate" hreflang="x-default" href="https://dayreturn.example/">
+  </head>
+  <body>
+    <a class="skip" href="#walks">Skip to content</a>
+    <header>
+      <a class="logo" href="/en/home/">Day Return</a>
+      <nav aria-label="Language">
+        <a lang="nl" href="/nl/thuis/" aria-label="Nederlands">nl</a>
+        <a lang="fr" href="/fr/accueil/" aria-label="Français">fr</a>
+        <a lang="en" href="/en/home/" aria-label="English">en</a>
+      </nav>
+    </header>
+    <main id="walks">
+      <div class="chooser">
+        <img src="/gent.svg" width="760" height="490" alt="">
+        <div>
+          <h1>Belgium<br>on foot</h1>
+          <a lang="nl" href="/nl/thuis/">Nederlands ↗</a>
+          <a lang="fr" href="/fr/accueil/">Français ↗</a>
+          <a lang="en" href="/en/home/">English ↗</a>
+        </div>
+      </div>
+    </main>
+    <footer><span>Fictional walking guide to Belgium</span><a href="/">NL / FR / EN</a></footer>
+  </body>
+</html>

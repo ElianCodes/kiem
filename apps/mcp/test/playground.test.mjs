@@ -7,6 +7,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { decodeShare, encodeShare } from '../../playground/browser/share.js'
 import { examples } from '../../playground/browser/examples.js'
+import { currentBuild, defaults as active, previousBuild } from '../../playground/browser/builds.js'
 
 const origin = 'https://play.kiem.build/'
 const legacy = project => '#code=1.' + Buffer.from(JSON.stringify(project)).toString('base64url')
@@ -55,10 +56,10 @@ test('the bundled MCP tools exchange browser fragments as untrusted text with no
     const result = await read(link.url)
     for (const item of [link, result]) {
       assert.equal(item.target, origin)
-      assert.equal(item.selection, 'active-playground')
+      assert.equal(item.selection, 'pinned')
       assert.equal(item.formatVersion, Number(new URL(link.url).hash[6]))
-      assert.equal(item.compiler, null)
-      assert.equal(item.previewRuntime, null)
+      assert.deepEqual(item.compiler, currentBuild)
+      assert.deepEqual(item.previewRuntime, currentBuild)
       assert.equal(item.untrusted, true)
       assert.equal(item.sourceBytes, Buffer.byteLength(project.template + project.data + project.css))
       assert.deepEqual(item.diagnostics.map(d => d.code), code ? [code] : [])
@@ -77,14 +78,23 @@ test('the bundled MCP tools exchange browser fragments as untrusted text with no
   const link = await roundtrip(broken, 'INVALID_JSON')
   const browser = await read(encodeShare(broken))
   const previous = await read(legacy(broken))
-  assert.deepEqual(previous, { ...browser, formatVersion: 1 })
+  assert.deepEqual(previous, { ...browser, formatVersion: 1, selection: 'legacy', compiler: null, previewRuntime: null })
+  const oldCompressed = await read(compressed(JSON.stringify(broken)))
+  assert.deepEqual(oldCompressed, { ...previous, formatVersion: 2 })
+  const mixed = await read(encodeShare(broken, { ...active, compiler: previousBuild.version }))
+  assert.deepEqual(mixed.compiler, previousBuild)
+  assert.deepEqual(mixed.previewRuntime, currentBuild)
+  const absent = await read(encodeShare(broken, { ...active, previewRuntime: '0.0.1-alpha.1' }))
+  assert.equal(absent.selection, 'unavailable')
+  assert.deepEqual(absent.previewRuntime, { version: '0.0.1-alpha.1', revision: null })
+  assert.equal(absent.data, broken.data)
   assert.equal(browser.data, broken.data)
   assert.equal(browser.template, broken.template)
   assert.equal(browser.motion, true)
   assert.equal(browser.css, broken.css)
   await roundtrip({ template: '', data: '[1, 2]', css: '' }, 'INVALID_DATA')
   const defaults = await read((await create({ template: '<hr>' })).url)
-  assert.equal(defaults.formatVersion, 1)
+  assert.equal(defaults.formatVersion, 2)
   assert.equal(defaults.data, '{}')
   assert.equal(defaults.css, '')
   const object = await read((await create({ template, data: { title: 'Water 🌱' } })).url)
@@ -98,7 +108,8 @@ test('the bundled MCP tools exchange browser fragments as untrusted text with no
     [origin + '#code=1.e30', 'invalid_fragment'],
     [origin + '#code=2.e30', 'invalid_fragment'],
     [compressed('not-for-diagnostics'), 'invalid_fragment'],
-    [compressed(' '.repeat(240129)), 'project_too_large'],
+    [compressed(' '.repeat(240257)), 'project_too_large'],
+    [legacy({ ...broken, ...active, compiler: 'https://other.invalid/script.js' }), 'invalid_fragment'],
     [link.url.slice(0, -6), 'invalid_fragment'],
     ['#code=1.' + 'x'.repeat(325000), 'fragment_too_large'],
   ]) await read(url, error)

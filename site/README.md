@@ -86,8 +86,9 @@ The Playground reports `UNKNOWN_PROPERTY` until the reader changes
 The [share codec](../apps/playground/browser/share.js) uses compressed
 `#code=2.` fragments when shorter and keeps `#code=1.` links readable.
 It limits the combined template, JSON and CSS to 40,000 UTF-8 bytes.
-The link opens the deployed compiler. It cannot pin a framework
-release. Include only public example data and keep loaders, partial edits
+New links pin the compiler and preview runtime from the
+[retained builds](../apps/playground/README.md#replay-a-shared-build).
+Include only public example data and keep loaders, partial edits
 and multi-file projects in the local instructions.
 
 After changing a fixture, run `npm run build` and

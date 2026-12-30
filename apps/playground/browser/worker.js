@@ -1,54 +1,9 @@
-import { compile, render, validate } from 'kiem/template'
+import * as current from 'replay/current'
+import * as previous from 'replay/previous'
+import { currentBuild, previousBuild } from './builds.js'
+import { compileSnippet, problem, readFixture, renderSnippet } from './snippet.js'
 import { parseFragment } from 'parse5'
-import { emptyMotion, isMotionAttribute, planMotion } from '../../../lib/motion.js'
-
-function problem(code, message, hint, file = 'index.kiem', location) {
-  throw { diagnostic: { code, phase: 'validate', file, ...location, message, hint, severity: 'error' } }
-}
-
-// JSON.parse messages differ across engines. Only infer a position when one is available.
-function jsonLocation(data, message) {
-  const pair = /line (\d+) column (\d+)/i.exec(message)
-  if (pair) return { line: Number(pair[1]), column: Number(pair[2]) }
-  const offset = /at position (\d+)/i.exec(message)?.[1]
-  if (!offset && !/unexpected end of JSON/i.test(message)) return
-  const lines = data.slice(0, offset === undefined ? data.length : Number(offset)).split(/\r\n?|\n/)
-  return { line: lines.length, column: lines.at(-1).length + 1 }
-}
-
-// Keep shared examples bounded even when a short loop nests another loop.
-// Only plain JSON data is accepted. No project imports, handlers or loaders.
-function limit(plan, data) {
-  let remaining = 12000
-  let bytes = 1000000
-  function lookup(scope, path) {
-    return path.split('.').reduce((value, key) => value != null && Object.hasOwn(value, key) ? value[key] : undefined, scope)
-  }
-  function visit(nodes, scope, depth) {
-    for (const node of nodes) {
-      if (--remaining < 0 || depth > 80 || bytes < 0)
-        problem('PREVIEW_LIMIT', 'This example is too large to preview.', 'Reduce the data or nesting of the loops.')
-      if (typeof node === 'string') { bytes -= node.length; continue }
-      if (node.path) { bytes -= String(lookup(scope, node.path) ?? '').length; continue }
-      const walk = local => {
-        if (--remaining < 0 || bytes < 0)
-          problem('PREVIEW_LIMIT', 'Too many repetitions.', 'Try a smaller list.')
-        if (node.text) bytes -= String(lookup(local, node.text.path) ?? '').length
-        for (const attr of node.attrs) for (const part of attr.value)
-          bytes -= typeof part === 'string' ? part.length : String(lookup(local, part.path) ?? '').length
-        visit(node.children, local, depth + 1)
-      }
-      const list = node.each && lookup(scope, node.each.path)
-      if (Array.isArray(list)) for (const item of list) walk({ ...scope, [node.each.alias]: item })
-      else walk(scope)
-    }
-  }
-  visit(plan.body, data, 0)
-}
-
-function checkSize(html) {
-  if (html.length > 1000000) problem('PREVIEW_LIMIT', 'Output exceeds the preview limit.', 'Reduce this example.')
-}
+import { emptyMotion, isMotionAttribute, planMotion } from 'replay/motion'
 
 function previewPolicy(html) {
   function check(node) {
@@ -64,23 +19,16 @@ function previewPolicy(html) {
   check(parseFragment(html))
 }
 
-self.onmessage = ({ data: { template, data, revision, motion } }) => {
+self.onmessage = ({ data: { template, data, revision, motion, version } }) => {
   let ast
   try {
-    let values
-    try { values = JSON.parse(data) } catch (error) {
-      problem('INVALID_JSON', error.message, 'Check quotes, commas and braces in the Data tab.', 'data.json', jsonLocation(data, error.message))
-    }
-    if (!values || typeof values !== 'object' || Array.isArray(values))
-      problem('INVALID_DATA', 'Data must be a JSON object.', 'Try { "title": "Welcome" }.', 'data.json')
+    const compiler = version === currentBuild.version ? current : version === previousBuild.version ? previous : null
+    if (!compiler) problem('BUILD_UNAVAILABLE', 'This compiler is unavailable.', 'Choose a retained release.')
+    const values = readFixture(data)
     const enabled = motion === true
-    ast = compile(template, 'index.kiem', { kind: 'page', preserve: enabled ? isMotionAttribute : undefined })
-    limit(ast, values)
+    ast = compileSnippet(compiler, template, { preserve: enabled ? isMotionAttribute : undefined })
     const trace = enabled ? planMotion([ast])?.('static') : undefined
-    let html = render(ast, values, {}, undefined, trace?.visit)
-    checkSize(html)
-    html = validate(html, 'index.kiem', { template: ast, components: {} })
-    checkSize(html)
+    const html = renderSnippet(compiler, ast, values, { visit: trace?.visit })
     previewPolicy(html)
     const sheet = trace?.finish()
     const { bytes, presets } = sheet?.report ?? emptyMotion()

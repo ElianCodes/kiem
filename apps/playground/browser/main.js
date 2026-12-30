@@ -1,6 +1,7 @@
 import { tokenize } from 'kiem/highlight'
 import { examples } from './examples.js'
-import { encodeShare, decodeShare, sourceBytes, sourceLimit } from './share.js'
+import { encodeShare, readShare, sourceBytes, sourceLimit } from './share.js'
+import { builds, defaults, supported } from './builds.js'
 import { setupReview } from './report.js'
 
 const byId = id => document.getElementById('play-' + id)
@@ -21,7 +22,37 @@ let current = 'template'
 let output = 'preview'
 let response
 let revision = 0
-const review = setupReview(byId, () => ({ draft, response }))
+let running = defaults
+const review = setupReview(byId, () => ({ draft, response, running, requested: shared?.requested }))
+
+function chooseBuild(pair) {
+  running = supported(pair) ? pair : null
+  const requested = shared?.requested
+  byId('requested').hidden = !shared
+  byId('requested').textContent = requested
+    ? 'Requested compiler ' + requested.compiler + ' · Preview runtime ' + requested.previewRuntime
+    : 'Original compiler and preview runtime unknown. This older link opens on the current release.'
+  byId('retry').hidden = !!running
+  byId('builds').hidden = !running
+  if (!running) return
+  byId('compiler').value = running.compiler
+  byId('runtime').value = running.previewRuntime
+  byId('running').textContent = 'Running compiler ' + running.compiler + ' · Preview runtime ' + running.previewRuntime
+}
+
+for (const id of ['compiler', 'runtime']) {
+  const select = byId(id)
+  for (const { version } of builds) select.add(new Option(version, version))
+  select.onchange = () => {
+    chooseBuild({ compiler: byId('compiler').value, previewRuntime: byId('runtime').value })
+    compile()
+  }
+}
+byId('retry').onclick = () => {
+  chooseBuild(defaults)
+  compile()
+  byId('running').focus()
+}
 
 function paint(code, text, language) {
   // Keep the editor a plain textarea, with an inert token layer underneath.
@@ -198,6 +229,8 @@ function compile(delay = 0) {
 }
 
 function send(id) {
+  if (!running)
+    return failure('BUILD_UNAVAILABLE', 'The requested compiler or preview runtime is unavailable. Choose Retry on current to run these inputs on the current release.')
   if (sourceBytes(draft) > sourceLimit)
     return failure('SOURCE_LIMIT', 'Keep the three source files below 40 KB in total.')
   try {
@@ -219,7 +252,7 @@ function send(id) {
     clearTimeout(watchdog)
     display(data)
   }
-  active.postMessage({ template: draft.template, data: draft.data, motion: draft.motion, revision: id })
+  active.postMessage({ template: draft.template, data: draft.data, motion: draft.motion, revision: id, version: running.compiler })
 }
 
 function refreshOutput(view) {
@@ -239,6 +272,7 @@ function load(state) {
   initial = state.initial
   draft = state.draft
   byId('branch').hidden = !shared
+  if (!shared) chooseBuild(defaults)
   if (shared) {
     const fork = shared.view === 'fork'
     byId('fork').textContent = fork ? 'View original' : shared.fork ? 'Return to fork' : 'Fork example'
@@ -313,11 +347,12 @@ if (location.protocol === 'file:') byId('share').lastChild.textContent = ' Copy 
 
 function openHash() {
   try {
-    const source = decodeShare(location.hash)
+    const source = readShare(location.hash)
     if (source) {
       if (!menu.querySelector('[value="shared"]')) menu.add(new Option('Shared example', 'shared'))
       menu.value = 'shared'
-      shared = { hash: location.hash, original: example(source) }
+      shared = { hash: location.hash, original: example(source.inputs), requested: source.requested }
+      chooseBuild(source.requested ?? defaults)
       showSide('original')
       return
     }
@@ -342,7 +377,7 @@ async function copy(text, success = 'Copied to clipboard') {
 
 byId('share').onclick = async () => {
   try {
-    const hash = encodeShare(draft)
+    const hash = encodeShare(draft, running ?? shared.requested)
     const side = shared?.[shared.view]
     const inputs = { ...draft }
     if (!side) {

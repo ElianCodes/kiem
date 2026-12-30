@@ -22,7 +22,7 @@ test('public docs over stateless Streamable HTTP', async t => {
   await client.connect(new StreamableHTTPClientTransport(url))
   try {
     const { tools } = await client.listTools()
-    assert.deepEqual(tools.map(x => x.name).sort(), ['create_playground', 'get_docs', 'read_playground', 'search_docs'])
+    assert.deepEqual(tools.map(x => x.name).sort(), ['create_playground', 'get_docs', 'read_playground', 'search_docs', 'validate_template'])
     assert.ok(tools.every(x => x.annotations.readOnlyHint))
     async function call(name, args, error = false) {
       const r = await client.callTool({ name, arguments: args })

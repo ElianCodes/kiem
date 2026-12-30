@@ -1,6 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js'
 import { readRequestBody } from '@modelcontextprotocol/sdk/server/requestBody.js'
+import { validateTemplate } from './validate.js'
 import { createPlayground, readPlayground } from './playground.js'
 import { z } from 'zod'
 import { catalog } from './catalog.js'
@@ -19,6 +20,9 @@ const playgroundLimit = 336 * 1024
 function isPlaygroundCall(message) {
   return message?.jsonrpc === '2.0' && message.method === 'tools/call' &&
     ['create_playground', 'read_playground'].includes(message.params?.name)
+}
+function isSnippetCall(message) {
+  return message?.jsonrpc === '2.0' && message.method === 'tools/call' && message.params?.name === 'validate_template'
 }
 function result(data, limit = 65536) {
   const text = JSON.stringify(data)
@@ -58,13 +62,15 @@ export default {
       if (large && !playground) return reject(413)
       // Keep public source exchange separate from documentation lookups.
       // The SDK validates the complete message before dispatching any tool.
-      if (Array.isArray(message) && message.some(isPlaygroundCall)) return reject(400)
+      if (Array.isArray(message) && message.some(m => Array.isArray(m) || isPlaygroundCall(m) || isSnippetCall(m))) return reject(400)
+      const snippet = isSnippetCall(message)
+      if (snippet && typeof message.id === 'string' && message.id.length > 128) return reject(400)
       const response = await handle(request, message)
       const out = new Headers(response.headers)
       for (const [name, value] of Object.entries(headers)) out.set(name, value)
       if (!response.body) return new Response(null, { status: response.status, headers: out })
       const body = await response.arrayBuffer()
-      if (body.byteLength > (playground ? playgroundLimit : 128 * 1024)) return reject(413)
+      if (body.byteLength > (playground ? playgroundLimit : snippet ? 8192 : 128 * 1024)) return reject(413)
       return new Response(body, { status: response.status, headers: out })
     } catch {
       return reject(503, { 'Retry-After': '60' })
@@ -87,6 +93,14 @@ async function handle(request, parsedBody) {
       section: z.string().max(64).regex(/^[a-z][a-z0-9-]*$/).optional(), ...selection,
     }),
   }, args => result(lookup('get_docs', args)))
+  server.registerTool('validate_template', {
+    description: 'Send only an explicitly selected public snippet to this remote tool. Keep private projects and secrets local. Compile one template, or supply a JSON object or JSON text (including {} for a counter) to render and validate it. Up to 8 KiB combined. No imports, script execution, loaders, requests or source storage. Use kiem check locally for complete projects.',
+    annotations, inputSchema: z.strictObject({
+      template: z.string(), data: z.union([z.string(), z.record(z.string(), z.unknown())]).optional(),
+      version: z.string().max(64).optional().describe('Exact installed compiler release. No default docs version or fallback.'),
+      revision: z.string().regex(/^[0-9a-f]{40}$/).optional().describe('Optional exact compiler revision, independent of docs.'),
+    }, { error: 'Use a single public template with optional JSON fixture data. Check other files locally.' }),
+  }, async args => result(await validateTemplate(args), 4096))
   server.registerTool('create_playground', {
     description: 'Send only an explicitly selected public example to this remote tool. Anyone with the link can read it. Keep secrets and private files out. One template, JSON data and CSS, up to 40,000 UTF-8 bytes. No multi-file projects or loaders. No code is run or stored.',
     annotations, inputSchema: z.strictObject({

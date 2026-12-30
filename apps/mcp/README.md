@@ -23,7 +23,7 @@ The SDK reads each request stream once with a 336 KiB cap. Only a single
 including for the HTTP response. This accommodates escaped JSON and long
 versioned fragments within the Playground's 40,000-byte source limit.
 Send each Playground call separately. Batches with a Playground call are
-rejected. All other requests keep the 16 KiB request and 128 KiB
+rejected. Documentation calls keep the 16 KiB request and 128 KiB
 response limits. Docs answers have a 64 KiB tool text limit. Use a section
 for a large page. Searches return up to 10 results.
 
@@ -40,7 +40,7 @@ Search for `kiem add motion` to find the opt-in command. Earlier snapshots
 An optional `v` prefix is accepted.
 Development docs require `"version":"main"`. Other versions return the supported list.
 
-Every successful result reports the requested version, resolved version,
+Every successful documentation lookup reports the requested version, resolved version,
 revision and `selection` (`default-release`, `explicit-release` or `development`).
 Pass the resolved version and revision to the next call. A newer default can
 otherwise select another document between search and retrieval. The optional
@@ -48,6 +48,31 @@ otherwise select another document between search and retrieval. The optional
 For example, the published alpha.4 counted inline JSON-LD toward the script
 budget. A later review build had the same package version and different
 behavior. The pinned Markdown remains unchanged.
+
+## Validate a public snippet
+
+Read [Build with AI](../../docs/build-with-ai.md) before sending any source.
+`validate_template` receives one explicitly selected public template and an optional
+JSON object or raw JSON text. A call without data compiles only. Pass `{}` to
+render and validate. The npm alias `kiem-snippet/template` pins the same compiler
+entry point as the Playground. The release identity travels independently of the
+docs indexes. During promotion, the installed package version must match the pin.
+
+Send individual requests under 16 KiB, including JSON-RPC framing. The combined
+template and fixture may use up to 8 KiB of UTF-8. Objects are counted after
+compact JSON serialization. The input guards accept at most 256 markup
+delimiters, 256 interpolations, 1,024 fixture values, 16 nested fixture levels
+and 256 members per container. Before rendering, the Worker counts escaped text,
+attributes, script data, loop scopes and repeated markup against 4,096 work
+units, 24 dynamic levels, 1,024 markup delimiters and 48 KiB of estimated output.
+It rechecks output before and after Kiem validation. Tool text is limited to
+4 KiB and the HTTP response to 8 KiB. Batches containing the tool are rejected.
+
+The Worker yields between phases and rejects a check if more than 250 ms have
+elapsed at a checkpoint. JavaScript cannot interrupt a synchronous compiler call
+mid-phase. The host enforces its existing invocation CPU limit. Budget checks
+before compilation and expansion apply independently of elapsed time. All
+other tools keep their existing limits and share the existing rate limiter.
 
 ## Verify the artifacts
 

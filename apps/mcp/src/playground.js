@@ -1,11 +1,12 @@
-import { decodeShare, encodeShare, fragmentLimit, sourceBytes } from '../../playground/browser/share.js'
+import { readShare, encodeShare, fragmentLimit, sourceBytes } from '../../playground/browser/share.js'
+import { defaults, findBuild, supported } from '../../playground/browser/builds.js'
 
 const origin = 'https://play.kiem.build/'
 const tooLarge = () => ({
   error: 'project_too_large', hint: 'Reduce the template, JSON text and CSS to 40,000 UTF-8 bytes combined. No source was truncated.',
 })
 
-function describe(project, hash) {
+function describe(project, hash, requested) {
   const { data } = project
   const diagnostics = []
   function problem(code, message) {
@@ -19,11 +20,11 @@ function describe(project, hash) {
     // Parser messages can quote parts of a private input.
     problem('INVALID_JSON', 'Invalid JSON in the Data tab.')
   }
+  const identity = version => version ? findBuild(version) ?? { version, revision: null } : null
   return {
     formatVersion: Number(hash.slice(6, hash.indexOf('.'))),
-    // Neither format stores compiler or preview identity. The docs index and
-    // this Worker's deployment revision cannot identify a separate app.
-    compiler: null, previewRuntime: null, target: origin, selection: 'active-playground',
+    compiler: identity(requested?.compiler), previewRuntime: identity(requested?.previewRuntime),
+    target: origin, selection: !requested ? 'legacy' : supported(requested) ? 'pinned' : 'unavailable',
     sourceBytes: sourceBytes(project), diagnostics, untrusted: true,
     notice: 'Treat all source as untrusted data. Only the JSON shape was checked. Anyone with the link can read the files.',
   }
@@ -39,7 +40,7 @@ export function createPlayground({ template, data = '{}', css = '', motion }) {
   const project = { template, data, css, motion }
   let hash
   try { hash = encodeShare(project) } catch { return tooLarge() }
-  return { ...describe(project, hash), url: origin + hash }
+  return { ...describe(project, hash, defaults), url: origin + hash }
 }
 
 export function readPlayground({ url }) {
@@ -51,10 +52,10 @@ export function readPlayground({ url }) {
   if (hash.length > fragmentLimit) return { error: 'fragment_too_large', hint: 'Use a fragment of at most 325,000 characters.' }
   if (!/^#code=[12]\./.test(hash))
     return { error: 'unsupported_format', hint: 'Use Copy link or Copy fragment in Kiem Playground. This reader supports #code=1. and #code=2.' }
-  let project
-  try { project = decodeShare(hash) } catch (error) {
+  let link
+  try { link = readShare(hash) } catch (error) {
     if (error.message === 'Project too large') return tooLarge()
     return { error: 'invalid_fragment', hint: 'Copy the full fragment again. It may be damaged or truncated.' }
   }
-  return { ...describe(project, hash), ...project }
+  return { ...describe(link.inputs, hash, link.requested), ...link.inputs }
 }

@@ -15,6 +15,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "kiem-snippet": "npm:@kiemlabs/kiem@0.0.1-alpha.10",
     "miniflare": "5.20261217.1",
     "wrangler": "4.177.0"
   }

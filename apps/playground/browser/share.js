@@ -1,4 +1,5 @@
 import { zlibSync, unzlibSync } from 'fflate/browser'
+import { defaults } from './builds.js'
 
 // Versioned UTF-8 fragments. Source text stays in the browser until a user shares a link.
 export const sourceLimit = 40000
@@ -19,7 +20,7 @@ function project(value) {
 
 // Up to six bytes for a single escaped control character, plus the keys.
 // The extra byte lets us distinguish overflow from a full valid buffer.
-const jsonLimit = 6 * sourceLimit + 128
+const jsonLimit = 6 * sourceLimit + 256
 const compressedLimit = 50000
 
 function base64url(bytes) {
@@ -28,8 +29,17 @@ function base64url(bytes) {
   return btoa(text).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
 }
 
-export function encodeShare(draft) {
-  const bytes = new TextEncoder().encode(JSON.stringify(project(draft)))
+// Keep the release request independent of the compression format. Unknown
+// releases remain inspectable, but only the local release list can run.
+function releases({ compiler, previewRuntime }) {
+  const version = value => typeof value === 'string' && value.length <= 48 &&
+    /^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/.test(value)
+  if (!version(compiler) || !version(previewRuntime)) throw new Error('Invalid release request')
+  return { compiler, previewRuntime }
+}
+
+export function encodeShare(draft, builds = defaults) {
+  const bytes = new TextEncoder().encode(JSON.stringify({ ...project(draft), ...releases(builds) }))
   const zipped = zlibSync(bytes)
   return zipped.length < bytes.length && zipped.length <= compressedLimit
     ? '#code=2.' + base64url(zipped)
@@ -52,7 +62,7 @@ function unpack(bytes) {
   return text
 }
 
-export function decodeShare(hash) {
+export function readShare(hash) {
   if (!hash.startsWith('#code=')) return null
   if (hash.length > fragmentLimit || !/^#code=[12]\.[\w-]+$/.test(hash)) throw new Error('Invalid share link')
   const payload = hash.slice(8)
@@ -61,5 +71,12 @@ export function decodeShare(hash) {
   const bytes = Uint8Array.from(atob(payload.replaceAll('-', '+').replaceAll('_', '/')), c => c.charCodeAt(0))
   if (compressed && base64url(bytes) !== payload) throw new Error('Invalid share link')
   const json = compressed ? unpack(bytes) : bytes
-  return project(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(json)))
+  const value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(json))
+  const inputs = project(value)
+  const requested = Object.hasOwn(value, 'compiler') || Object.hasOwn(value, 'previewRuntime') ? releases(value) : null
+  return { inputs, requested }
+}
+
+export function decodeShare(hash) {
+  return readShare(hash)?.inputs ?? null
 }

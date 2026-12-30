@@ -1,0 +1,9 @@
+{
+  "name": "kiem-playground-replay",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "kiem-replay-9": "npm:@kiemlabs/kiem@0.0.1-alpha.9",
+    "kiem-replay-10": "npm:@kiemlabs/kiem@0.0.1-alpha.10"
+  }
+}

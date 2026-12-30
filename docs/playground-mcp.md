@@ -64,9 +64,14 @@ links and interaction to be checked separately.
 
 - `formatVersion` describes the fragment. Version 1 carries the original UTF-8
   project JSON. Version 2 compresses that JSON with zlib when it saves space.
-  Both versions leave `compiler` and `previewRuntime` set to `null`.
-  The `active-playground` selection uses the build available when you open
-  the link. Record the observed build separately when reporting a bug.
+- With `selection: "pinned"`, `compiler` and `previewRuntime` each carry a
+  release `version` and source `revision`. New links request the two current
+  defaults. The tools report the requested releases without executing them.
+  The playground can [compare retained versions](../apps/playground/README.md#replay-a-shared-build).
+- With `selection: "legacy"`, both identities are `null`. The original
+  versions are unknown. With `selection: "unavailable"`, the missing release
+  keeps its requested version and a `null` revision. The playground waits for
+  **Retry on current** before running the example.
 - `sourceBytes` counts the combined UTF-8 bytes of the three files. The
   maximum is 40,000 bytes. The reader also bounds the encoded fragment at
   325,000 characters. The version 2 decoder limits compressed input to

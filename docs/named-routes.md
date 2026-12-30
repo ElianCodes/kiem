@@ -22,7 +22,9 @@ Move `src/pages/home.kiem` and its matching loader to `thuis.kiem` and
 ```ts
 // src/shared/links.ts
 export const links = { home: '/thuis/' } as const
+```
 
+```ts
 // src/pages/thuis.page.ts
 import { links } from '../shared/links'
 export function load() { return { home: links.home } }

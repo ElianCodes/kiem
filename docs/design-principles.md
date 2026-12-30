@@ -37,6 +37,12 @@ Keep shared web behavior in core. A form should keep its method, validation and 
 
 Before creating a package, identify the dependency or platform behavior it isolates. Test a plain project, an upgraded project and a project that removes the feature. See the [package RFC](rfcs/modular-packages.md) for the proposed boundaries.
 
+## Design for runtime portability
+
+Keep the compiler and shared runtime independent of platform APIs wherever practical. Pass source text and a source URL to the compiler. Let the CLI read files and watch directories. Use web standards such as `Request` and `Response` for shared handlers and let each adapter connect them to its host.
+
+Test each boundary with the same fixture. A successful build tells us which runtime can run the build tools. Serving a request tells us which host can run the output. Document those results separately, including any platform requirements.
+
 ## Keep behavior visible in the markup
 
 ```html

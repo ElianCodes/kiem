@@ -9,13 +9,23 @@ test('a late retry cannot promote an older snapshot or leak main', () => {
   const lookup = catalog([...indexes].reverse())
   const args = { query: 'data-show' }
   const latest = lookup('search_docs', args)
-  assert.equal(latest.version, '0.0.1-alpha.9')
+  assert.equal(latest.version, '0.0.1-alpha.10')
+  const alpha9 = lookup('get_docs', { topic: 'routing#collection', version: 'v0.0.1-alpha.9' })
+  assert.equal(alpha9.version, '0.0.1-alpha.9')
+  assert.doesNotMatch(alpha9.markdown, /kiem add blog/)
+  assert.equal(lookup('search_docs', { query: 'data-json', version: alpha9.version }).status, 'no_documented_match')
+  const collection = lookup('get_docs', { topic: 'routing#collection', revision: latest.revision })
+  assert.match(collection.markdown, /kiem add blog/)
+  assert.match(collection.markdown, /kiem add docs/)
+  assert.match(collection.scope, /presets/)
   for (const query of ['kiem list', 'kiem update', 'kiem remove', '@kiemlabs/markdown', '@kiemlabs/netlify'])
     assert.equal(lookup('search_docs', { query }).results[0]?.id, 'cli#extend', query)
   const alpha8 = lookup('get_docs', { topic: 'cli', section: 'extend', version: '0.0.1-alpha.8' })
   assert.equal(alpha8.version, '0.0.1-alpha.8')
   assert.doesNotMatch(alpha8.markdown, /kiem update/)
   for (const [query, id] of [
+    ['kiem add blog', 'routing#collection'], ['kiem add docs', 'routing#collection'],
+    ['GitHub starter', 'cli#create'], ['data-json', 'templates#bindings'],
     ['generator', 'deployment#generator'], ['generate social cards', 'routing#collection'],
     ['POST JSON body', 'forms#json'], ['boolean props', 'templates#props'],
     ['kiem add motion', 'cli#motion'], ['data-scroll', 'styling#presets'],

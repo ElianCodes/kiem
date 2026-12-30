@@ -34,7 +34,7 @@ for a large page. Searches return up to 10 results.
    A search miss means no documented match. The online URL follows the live site.
    The GitHub source link points to the exact commit.
 
-The default is the newest indexed release (currently 0.0.1-alpha.9).
+The default is the newest indexed release (currently 0.0.1-alpha.10).
 Search for `kiem add motion` to find the opt-in command. Earlier snapshots
 (`0.0.1-alpha.4`, `0.0.1-alpha.5` and `0.0.1-alpha.6`) predate Motion.
 An optional `v` prefix is accepted.
@@ -58,6 +58,9 @@ Alpha.4 and alpha.5 share frozen navigation and search vocabulary. Alpha.6, alph
 and alpha.8 each have their own copy. Alpha.7 pins the search term limit to 25.
 Alpha.8 pins it to 21 and adds vocabulary for bindings, host actions and local form tests.
 Alpha.9 uses 20 terms and indexes package names, list, update and remove under Extend a project.
+Alpha.10 keeps the 20-term budget and adds search terms for the blog and docs
+presets, GitHub starters and `data-json`. Its scope notes distinguish the
+presets from the standalone blog example.
 Keep those inputs and hashes fixed. Investigate any drift before adding a release.
 For a new published version, verify its tag against the publication commit,
 review the generated docs and vocabulary separately, then add its pin and tests.

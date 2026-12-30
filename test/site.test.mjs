@@ -10,6 +10,7 @@ import { analyze, buildSite } from '../lib/build.js'
 import { createApp } from '../lib/http.js'
 import { add, create, make } from '../lib/scaffold.js'
 import { decodeShare } from '../apps/playground/browser/share.js'
+import { compile, render } from '../lib/template.js'
 import { excerpts } from '../scripts/docs/gallery.mjs'
 import { motionExamples } from '../scripts/docs/motion-examples.mjs'
 import { motionCatalog } from '../scripts/docs/motion.mjs'
@@ -140,6 +141,31 @@ test('kiem.build uses the local Kiem compiler, route budgets and Cloudflare adap
   for (const url of sources) assert.ok(collection.querySelector('a[href="' + url + '"]'))
   assert.equal(collection.querySelector('pre[aria-label="src/pages/blog/[slug].page.ts"] code').textContent,
     readFileSync(new URL('../examples/blog/src/pages/blog/[slug].page.ts', import.meta.url), 'utf8').trimEnd())
+  const tutorial = pages.get('/guide/')
+  const guideLinks = [...tutorial.querySelectorAll('a[href^="https://play.kiem.build/#code="]')]
+  assert.deepEqual(guideLinks.map(a => a.closest('section').id), ['state', 'fixes'])
+  assert.equal(tutorial.querySelector('#server a[href^="https://play.kiem.build/"]'), null)
+  for (const link of guideLinks) {
+    assert.equal(link.textContent, 'Open in Playground')
+    assert.match(link.hash, /^#code=1\./)
+  }
+  const [counter, broken] = guideLinks.map(link => decodeShare(link.hash))
+  assert.equal(counter.template, readFileSync(new URL('../starter/src/components/Counter.kiem', import.meta.url), 'utf8').trim())
+  assert.equal(counter.template, tutorial.querySelector('#state pre code').textContent)
+  assert.deepEqual(JSON.parse(counter.data), {})
+  assert.match(counter.css, /\.counter output\s*\{/)
+  assert.match(counter.css, /--mono:/)
+  assert.match(counter.css, /@media [^{]+\{ \.counter \{/)
+  const compileDraft = draft => render(compile(draft.template, 'index.kiem', { kind: 'page' }), JSON.parse(draft.data))
+  assert.match(compileDraft(counter), /data-on-click="count\+\+"/)
+  assert.match(tutorial.querySelector('#fixes').textContent, /Intentionally broken example/)
+  assert.equal(broken.template, pages.get('/docs/diagnostics/').querySelector('#scope pre code').textContent)
+  assert.equal(broken.template, tutorial.querySelector('#fixes pre code').textContent)
+  assert.deepEqual(JSON.parse(broken.data), { posts: [{ title: 'Sow basil' }] })
+  assert.equal(broken.css, '')
+  assert.throws(() => compileDraft(broken), ({ diagnostic: d }) =>
+    d.code === 'UNKNOWN_PROPERTY' && d.line === 2 && d.column === 10 && d.edit.after === 'post.title')
+  assert.match(compileDraft({ ...broken, template: broken.template.replace('posts.title', 'post.title') }), /<h2>Sow basil<\/h2>/)
   const gallery = pages.get('/examples/')
   assert.deepEqual(routes.find(route => route.path === '/examples').clientSources, ['src/components/GuestPass.kiem'])
   assert.equal(gallery.querySelectorAll('.gallery-cost').length, 34)
@@ -183,7 +209,7 @@ test('kiem.build uses the local Kiem compiler, route budgets and Cloudflare adap
     assert.equal(doc.querySelector('nav.primary a[href="https://play.kiem.build/"]').textContent, 'Playground')
     assert.equal(doc.querySelector('script[src*="play.js"],#playground'), null)
     for (const link of doc.links) {
-      if (galleryLinks.has(link) || link === migrationExample) continue
+      if (galleryLinks.has(link) || guideLinks.includes(link) || link === migrationExample) continue
       if (motionLinks.has(link.href) || link === imageExample || link === migration || external.includes(link.href) || (collection.contains(link) && sources.includes(link.href))) continue
       const target = pages.get(link.pathname)
       assert.ok(target, link.href)

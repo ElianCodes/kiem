@@ -47,3 +47,21 @@ test('the site and Worker agree on main, malformed sources fail closed', () => {
   assert.throws(() => checkText(new Response('', { headers: { 'content-type': 'text/html' } }),
     text, index.revision, 'main'), /plain-text/)
 })
+
+test('MCP main and text exports carry the guide examples while releases keep their original guide', () => {
+  const guide = version => indexes.find(index => index.version === version).pages.find(p => p.id === 'guide')
+  const current = guide('main')
+  const original = guide('0.0.1-alpha.9')
+  for (const id of ['guide#state', 'guide#fixes']) {
+    const section = current.sections.find(s => s.id === id)
+    const previous = original.sections.find(s => s.id === id)
+    assert.match(section.markdown, /Open in Playground/)
+    assert.doesNotMatch(previous.markdown, /Open in Playground/)
+    if (id === 'guide#fixes') {
+      assert.equal(section.kind, 'intentional-failure')
+      assert.match(section.markdown, /<h2>{{ posts.title }}<\/h2>/)
+      assert.equal(previous.examples.length, 0)
+      assert.equal(previous.kind, 'reference')
+    }
+  }
+})

@@ -1,0 +1,134 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { Miniflare } from 'miniflare'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { decodeShare, encodeShare } from '../../playground/browser/share.js'
+import { examples } from '../../playground/browser/examples.js'
+
+const origin = 'https://play.kiem.build/'
+
+test('the bundled MCP tools exchange browser fragments as untrusted text with no outbound requests', async t => {
+  let requests = 0
+  const manifest = { mainModule: 'worker.js', modules: {
+    'worker.js': { type: 'esm', contents: readFileSync('dist/worker.js', 'utf8') },
+  } }
+  const mf = new Miniflare({ workers: [{
+    config: { name: 'playground', manifest, compatibilityDate: '2026-12-01',
+      env: { DOCS_LIMIT: { type: 'rate-limit', namespace: '23090', simple: { limit: 120, period: 60 } } } },
+    dev: { outboundService: { type: 'fetcher', handler() { requests++; return new Response(null, { status: 403 }) } } },
+  }], host: '127.0.0.1', port: 0 })
+  t.after(() => mf.dispose())
+  const endpoint = new URL('/mcp', await mf.ready)
+  const client = new Client({ name: 'playground-reader', version: '1' })
+  await client.connect(new StreamableHTTPClientTransport(endpoint))
+  t.after(() => client.close())
+  const { tools } = await client.listTools()
+  for (const name of ['create_playground', 'read_playground']) {
+    const tool = tools.find(t => t.name === name)
+    assert.match(tool.description, /explicitly.*remote/)
+    assert.equal(tool.annotations.openWorldHint, false)
+    assert.equal(tool.annotations.readOnlyHint, true)
+    assert.equal(tool.inputSchema.additionalProperties, false)
+  }
+  async function call(name, args, expectedError) {
+    const result = await client.callTool({ name, arguments: args })
+    const payload = JSON.parse(result.content[0].text)
+    assert.equal(!!result.isError, !!expectedError)
+    if (expectedError) {
+      assert.equal(payload.error, expectedError)
+      assert.ok(payload.hint)
+      assert.ok(!result.content[0].text.includes('not-for-diagnostics'))
+    }
+    return payload
+  }
+  const create = (project, error) => call('create_playground', project, error)
+  const read = (url, error) => call('read_playground', { url }, error)
+  async function roundtrip(project, code) {
+    const link = await create(project)
+    assert.equal(link.url, origin + encodeShare(project))
+    assert.deepEqual(decodeShare(new URL(link.url).hash), project)
+    const result = await read(link.url)
+    for (const item of [link, result]) {
+      assert.equal(item.target, origin)
+      assert.equal(item.selection, 'active-playground')
+      assert.equal(item.formatVersion, 1)
+      assert.equal(item.compiler, null)
+      assert.equal(item.previewRuntime, null)
+      assert.equal(item.untrusted, true)
+      assert.equal(item.sourceBytes, Buffer.byteLength(project.template + project.data + project.css))
+      assert.deepEqual(item.diagnostics.map(d => d.code), code ? [code] : [])
+      assert.ok(!JSON.stringify(item.diagnostics).includes('not-for-diagnostics'))
+    }
+    for (const [key, value] of Object.entries(project)) assert.equal(result[key], value)
+    return link
+  }
+  const { template, data, css } = examples[0]
+  await roundtrip({ template, data, css })
+  const broken = {
+    template: '<h1>{{ posts.title }}</h1>\r\n<!-- 🌱 -->\n<script>fetch("https://example.invalid/")</script>',
+    data: ' \n {"bad": "not-for-diagnostics", "é": "🌱", } \n',
+    css: '\n/* café & 森 */ @import "https://example.invalid/";\n', motion: true,
+  }
+  const link = await roundtrip(broken, 'INVALID_JSON')
+  const browser = await read(encodeShare(broken))
+  assert.equal(browser.data, broken.data)
+  assert.equal(browser.template, broken.template)
+  assert.equal(browser.motion, true)
+  assert.equal(browser.css, broken.css)
+  await roundtrip({ template: '', data: '[1, 2]', css: '' }, 'INVALID_DATA')
+  const defaults = await read((await create({ template: '<hr>' })).url)
+  assert.equal(defaults.data, '{}')
+  assert.equal(defaults.css, '')
+  const object = await read((await create({ template, data: { title: 'Water 🌱' } })).url)
+  assert.equal(object.data, '{"title":"Water 🌱"}')
+  for (const [url, error] of [
+    ['http://play.kiem.build/#code=1.e30', 'invalid_origin'],
+    ['https://play.kiem.build.invalid/#code=1.e30', 'invalid_origin'],
+    ['https://play.kiem.build@example.invalid/#code=1.e30', 'invalid_origin'],
+    [origin + '?private=not-for-diagnostics#code=1.e30', 'invalid_origin'],
+    [origin + '#code=999.a', 'unsupported_format'],
+    [origin + '#code=1.e30', 'invalid_fragment'],
+    [link.url.slice(0, -6), 'invalid_fragment'],
+    ['#code=1.' + 'x'.repeat(325000), 'fragment_too_large'],
+  ]) await read(url, error)
+  const multi = await client.callTool({ name: 'create_playground',
+    arguments: { files: [{ path: 'index.kiem', content: 'not-for-diagnostics' }] } })
+  assert.ok(multi.isError)
+  assert.match(multi.content[0].text, /Multi-file projects/)
+  assert.ok(!JSON.stringify(multi.content).includes('not-for-diagnostics'))
+
+  // Exercise the HTTP envelope, the browser codec and the decoded size separately.
+  const boundary = { template: '🌱'.repeat(9999), data: '{}', css: 'é' }
+  const large = await roundtrip(boundary)
+  assert.equal(large.sourceBytes, 40000)
+  const over = { ...boundary, css: 'é!' }
+  await create(over, 'project_too_large')
+  const forged = '#code=1.' + Buffer.from(JSON.stringify(over)).toString('base64url')
+  await read(forged, 'project_too_large')
+  const escaped = await roundtrip({ template: '\0'.repeat(39998), data: '{}', css: '' })
+  assert.ok(escaped.url.length > 320000)
+
+  const send = body => fetch(endpoint, { method: 'POST', body,
+    headers: { Accept: 'application/json, text/event-stream', 'Content-Type': 'application/json' } })
+  const rpc = (name, args) => ({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } })
+  const valid = rpc('read_playground', { url: large.url })
+  for (const body of [rpc('search_docs', { query: large.url }), [valid], rpc('search_docs', { nested: valid }),
+    rpc('read_playground', { url: 'x'.repeat(345000) })]) {
+    const response = await send(JSON.stringify(body))
+    assert.equal(response.status, 413)
+    assert.equal(await response.text(), '')
+  }
+  const single = rpc('read_playground', { url: link.url })
+  for (const batch of [[single], [[single]], [rpc('search_docs', { query: 'case' }), single]]) {
+    const reply = await send(JSON.stringify(batch))
+    assert.equal(reply.status, 400)
+    assert.ok(!(await reply.text()).includes('not-for-diagnostics'))
+  }
+  const response = await send(JSON.stringify(valid))
+  assert.equal(response.status, 200)
+  assert.equal(response.headers.get('cache-control'), 'no-store')
+  await response.arrayBuffer()
+  assert.equal(requests, 0)
+})

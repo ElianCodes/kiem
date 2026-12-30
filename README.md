@@ -291,6 +291,8 @@ Remove `--check` to format files. Add `--fix` to lint to apply fixes. Use `kiem 
 
 ### Diagnostics for people and agents
 
+To share a small public reproduction, [create or read a Playground link through MCP](docs/playground-mcp.md). Both tools receive the source remotely. Keep private data in your local project.
+
 Run `npm run kiem -- check` to see the error code, file and highlighted range. For example, if `UNKNOWN_PROPERTY` underlines `posts.title` inside `data-each="post of posts"`, use `post.title` to read the current item.
 
 Run `npm run --silent kiem -- check --json` for one JSON object on stdout. A failed check exits with 1. Read every entry in `diagnostics` when `diagnosticsVersion` is 1. Follow `related` locations to inspect the loader or template. A passing check exits with 0 and an empty array. A successful `lint --json` can still contain warnings. The `fmt` and `lint` reports list selected files in `files` and actual writes in `changed`.

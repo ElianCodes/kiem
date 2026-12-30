@@ -11,10 +11,21 @@ npm run dev --prefix apps/mcp
 ```
 
 Connect a Streamable HTTP client to the local Wrangler origin at `/mcp`.
-The SDK uses one stateless server per POST. The Worker reads bundled public docs only.
-The only binding is a rate limiter. No project inspection or payload logging.
-Requests are limited to 16 KiB, answers to 64 KiB of tool text, searches to 10 results.
-The HTTP response cap is 128 KiB. Use a section for a large page. A different browser origin is rejected except for kiem.build.
+The SDK uses one stateless server per POST. The Worker reads bundled public docs
+and exchanges explicitly supplied public examples through the
+[Playground tools](../../docs/playground-mcp.md). A remote call sends the
+source or readable fragment to the Worker. Keep private data out. The only
+binding is a rate limiter. No project inspection, code execution or payload
+logging occurs. A different browser origin is rejected except for kiem.build.
+
+The SDK reads each request stream once with a 336 KiB cap. Only a single
+`create_playground` or `read_playground` call can use that full envelope,
+including for the HTTP response. This accommodates escaped JSON and long
+versioned fragments within the Playground's 40,000-byte source limit.
+Send each Playground call separately. Batches with a Playground call are
+rejected. All other requests keep the 16 KiB request and 128 KiB
+response limits. Docs answers have a 64 KiB tool text limit. Use a section
+for a large page. Searches return up to 10 results.
 
 1. Call `search_docs` with `{"query":"data-show","limit":1}`.
 2. Call `get_docs` with the returned ID as `topic` (e.g. `state#visibility`).
@@ -133,8 +144,8 @@ with the zone owner. Never replace another service. The route in wrangler.jsonc
 is the only intended binding. Cloudflare provisions DNS and TLS on deployment.
 
 After deployment the smoke job checks DNS, negotiated HTTPS and the revision
-header, then initializes the SDK, lists both tools and resolves data-show on
-both channels. For a manual recheck from the deployed checkout run
+header, then initializes the SDK, lists all four tools, round-trips a fixed
+public playground example and resolves data-show on both docs channels. For a manual recheck from the deployed checkout run
 
 ```sh
 npm run smoke --prefix apps/mcp -- "$(git rev-parse HEAD)"

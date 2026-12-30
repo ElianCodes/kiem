@@ -2,8 +2,27 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { compile, render, validate } from '../lib/template.js'
+import { examples } from './fixtures/highlight.mjs'
 
 const read = path => JSON.parse(readFileSync(new URL('../packages/vscode/' + path, import.meta.url), 'utf8'))
+
+test('the editor patterns recognize shared display examples without claiming ordinary attributes', () => {
+  const { repository, injections } = read('syntaxes/kiem.tmLanguage.json')
+  const state = injections['L:text.html.kiem meta.attribute.directive.state string.quoted - meta.binding']
+  const keys = state.patterns.find(p => p.name === 'support.type.property-name.kiem')
+  const number = state.patterns.find(p => p.name === 'constant.numeric.kiem')
+  const matches = (text, pattern) => text.match(new RegExp(pattern, 'g')) ?? []
+  for (const { source, tags = [], directives = [], tokens } of examples) {
+    // VS Code delegates comments to the HTML grammar before injecting directives.
+    const markup = source.replace(/<!--[\s\S]*?-->/g, '')
+    assert.deepEqual(matches(markup, repository.component.begin).map(tag => tag.replace(/^<\/?/, '')), tags)
+    assert.deepEqual(matches(markup, repository.directive.begin), directives)
+    if (directives.includes('data-state')) {
+      assert.deepEqual(matches(markup, keys.match), tokens.attr.filter(attr => !directives.includes(attr)))
+      assert.deepEqual(matches(markup, number.match), tokens.number?.slice(0, 1) ?? [])
+    }
+  }
+})
 
 test('the Kiem language provides a file icon for both light and dark themes', () => {
   const language = read('package.json').contributes.languages.find(language => language.id === 'kiem')

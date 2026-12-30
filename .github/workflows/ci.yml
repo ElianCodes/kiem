@@ -46,7 +46,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
-          node-version: ${{ matrix.runtime == 'node' && matrix.version || '24' }}
+          node-version: ${{ matrix.runtime == 'node' && matrix.version != '24' && matrix.version || '24.24.0' }}
           cache: npm
       - uses: oven-sh/setup-bun@v2
         if: matrix.runtime == 'bun'
@@ -58,7 +58,10 @@ jobs:
           deno-version: v${{ matrix.version }}
       - run: npm ci
       - run: ${{ matrix.task }} build
-      - run: ${{ matrix.suite }} test/*.test.mjs
+      - name: Compare packed starter with Node (${{ matrix.runtime == 'node' && 'required' || 'experimental' }})
+        continue-on-error: ${{ matrix.runtime != 'node' }}
+        run: node scripts/packed-runtime.mjs ${{ matrix.runtime }} ${{ matrix.version }}
+      - run: ${{ matrix.suite }} ./test/*.test.mjs
       - run: ${{ matrix.run }} scripts/runtime-smoke.mjs ${{ matrix.runtime }}
       - run: ${{ matrix.run }} scripts/live-smoke.mjs
         timeout-minutes: 2

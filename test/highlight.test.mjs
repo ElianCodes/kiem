@@ -2,6 +2,29 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { tokenize } from '../lib/highlight.js'
 import { highlight } from '../lib/template.js'
+import { JSDOM } from 'jsdom'
+import { assertHighlight, examples } from './fixtures/highlight.mjs'
+
+test('documentation highlights the shared examples and every partial edit round-trips', () => {
+  for (const fixture of examples) {
+    assertHighlight(JSDOM.fragment(highlight(fixture.source, 'kiem')), fixture)
+    for (let i = 0; i <= fixture.source.length; i++) example('kiem', fixture.source.slice(0, i))
+  }
+})
+
+test('literal and encoded state strings keep escaped quotes, bindings and apparent literals intact', () => {
+  for (const quote of ['"', '&quot;', '&QUOT;', '&#034;', '&#x22;', '&#X022;']) {
+    const outer = quote === '"' ? "'" : '"'
+    const key = name => quote + name + quote
+    const value = key('1 false \\' + quote + ' {{ name }}')
+    const json = '{' + key('text') + ':' + value + ',' + key('valid') + ':true}'
+    const parts = example('kiem', '<p data-state=' + outer + json + outer + ' data-id="n of items">')
+    assert.deepEqual(parts('attr'), ['data-state', key('text'), key('valid'), 'data-id'])
+    assert.deepEqual(parts('number'), [])
+    assert.deepEqual(parts('keyword'), ['true'])
+    assert.deepEqual(parts('binding'), ['{{ name }}'])
+  }
+})
 
 function example(language, source) {
   const tokens = tokenize(source, language)

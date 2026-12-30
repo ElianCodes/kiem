@@ -9,7 +9,7 @@ import { build, createServer, type InlineConfig } from './vite.js'
 import { contextualize, issue, type Diagnostic } from './diagnostic.js'
 import { checkFormControls } from './lint.js'
 import { fixLoaderStack } from './reporter.js'
-import { tailwind, tailwindPath } from './tailwind.js'
+import { tailwindAsset } from './tailwind.js'
 import { traceLinks, type LocalLink } from './links.js'
 import { emptyMotion, type MotionReport, type MotionTrace } from './motion.js'
 import { includeInSitemap, type SeoAudit } from './seo.js'
@@ -226,7 +226,8 @@ async function prepare(root: string, { links, seo, warnings, providers, inspect 
     const redirects = planRedirects(config, routes, publicFiles, site)
     if (redirects?.executor === 'cloudflare-assets' && redirects.rules.length)
       assets.set('/_redirects', Buffer.from(assetRedirects(redirects)))
-    if (config.tailwind) assets.set(tailwindPath, Buffer.from(await tailwind(root)))
+    const tailwind = config.tailwind ? await tailwindAsset(root) : undefined
+    if (tailwind) assets.set(tailwind.source, tailwind.bytes)
     const clientFor = clientBundles(features => bundleClient(root, features))
     function emitMotion(trace?: MotionTrace) {
       const sheet = trace?.finish()
@@ -327,6 +328,7 @@ async function prepare(root: string, { links, seo, warnings, providers, inspect 
         })
         continue
       }
+      route.tailwindHref = tailwind?.source
       for (const path of route.paths) {
         if (route.mode === 'static') {
           if (limit === 1) publish(await renderStatic(route, path))
@@ -350,14 +352,13 @@ async function prepare(root: string, { links, seo, warnings, providers, inspect 
           /<script\b|\son[a-z]+\s*=|javascript:/i.test(readFileSync(join(root, t.file), 'utf8')),
         )
         const jsBytes = client?.bytes.byteLength ?? 0
-        const sheet = assets.get(tailwindPath)
         reports.push({
           ...meta, generator: requestGenerator(route),
           ...(script && { clientFeatures: [...features].sort() }),
           scripts: script ? [{ source: script, bytes: jsBytes }] : [],
           ...(motion && { motion }),
           stylesheets: [
-            ...(sheet ? [{ source: tailwindPath, bytes: sheet.byteLength }] : []),
+            ...(tailwind ? [{ source: tailwind.source, bytes: tailwind.bytes.byteLength }] : []),
             ...(motion?.source ? [{ source: motion.source, bytes: motion.bytes }] : []),
           ],
           jsBytes,

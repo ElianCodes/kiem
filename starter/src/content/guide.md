@@ -618,7 +618,7 @@ npm run kiem -- add tailwind markdown
 
 Choose either feature or both. The first command previews the changes to `kiem.config.json`. The second applies them. Running it again leaves enabled features alone.
 
-**Tailwind v4** scans `src/` for complete class names and adds `/_kiem/tailwind.css` to each page. Try `class="text-3xl font-bold"` on the meetup heading. Put custom theme rules in `src/styles/tailwind.css`. Kiem handles the base import.
+**Tailwind v4** scans `src/` for complete class names and links a generated stylesheet on each page. Builds use `/_kiem/tailwind-<hash>.css` so a CSS change gives browsers a new URL. Try `class="text-3xl font-bold"` on the meetup heading. Put custom theme rules in `src/styles/tailwind.css`. Kiem handles the base import.
 
 **Markdown** turns `src/pages/notes.md` into `/notes/`. Start it with `# Meetup notes`. Use trusted content because Markdown can include raw HTML.
 

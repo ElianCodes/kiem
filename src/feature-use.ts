@@ -6,6 +6,7 @@ import { featuresList } from './feature-packages.js'
 import { isMotionAttribute } from './motion.js'
 import { files, isEndpointFile, isPageFile, routePattern } from './route-files.js'
 import { inspectServer } from './server-requirements.js'
+import { isTailwindPath } from './tailwind.js'
 
 export type Use = { file: string; reason: string; route?: string; line?: number }
 
@@ -52,7 +53,7 @@ export async function inspectUses(root: string, project?: string) {
       if ('attrs' in node) {
         for (const { name, value } of node.attrs) {
           const key = name === 'data-markdown' ? 'markdown' : isMotionAttribute(name) ? 'motion'
-            : name === 'href' && value === '/_kiem/tailwind.css' ? 'tailwind' : undefined
+            : name === 'href' && isTailwindPath(value) ? 'tailwind' : undefined
           if (key) uses[key].push({ file, reason: name, line: node.sourceCodeLocation?.attrs?.[name]?.startLine })
         }
         if ('content' in node) visit(node.content)

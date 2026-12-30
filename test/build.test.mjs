@@ -68,7 +68,9 @@ test('the demo adds one working counter and can enable Tailwind at creation', as
   t.after(() => ui.window.close())
   const doc = ui.window.document
   assertDocsLinks(doc)
-  for (const href of ['/style.css', '/_kiem/tailwind.css']) {
+  const tailwind = home.stylesheets.find(item => item.source.startsWith('/_kiem/tailwind-'))
+  assert.match(tailwind.source, /^\/_kiem\/tailwind-[0-9a-f]{12}\.css$/)
+  for (const href of ['/style.css', tailwind.source]) {
     assert.ok(doc.querySelector(`link[rel="stylesheet"][href="${href}"]`))
     assert.ok(text(join(dir, href)).length > 0)
   }

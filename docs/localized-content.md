@@ -62,12 +62,34 @@ Each file supplies its own title, body, slug and publication status. Only a publ
 | --- | --- |
 | `prefix` | `always` includes the default tag, `except-default` leaves it out, `never` uses each section base directly. |
 | `bases.blog` or `bases.docs` | A map of locale to section path, before prefixing. |
+| `titles.blog` or `titles.docs` | Optional collection titles by language, available on main after alpha.12. |
 | `indexes.docs` or `indexes.blog` | A map of locale to a complete index path. Use `"/nl/thuis"` for a home separate from `"/nl/steden"`. |
 | `outputs.rss`, `outputs.search`, `outputs.llms`, `outputs.llmsFull` | Maps to complete file paths. Set distinct paths when an unprefixed export would collide. |
 | `formats` | Override the formatting locale, for example `{ "en": "en-GB" }`. Blog dates use UTC. |
 | `directions` | Override the script direction per locale using `ltr` or `rtl`. |
 
 A slug is one decoded segment. To move beyond the section, set `path` to a complete local path. To retain an old URL, set `aliases: [/nl/artikels/zaaien/]` on the published edition and enable a [redirect adapter](redirects.md). Aliases and complete paths already include the desired prefix. Use the spelling the old site actually published. The host can normalize slash variants differently. Keep the old `guid` in frontmatter when migrating a custom feed ID, nested source or nonstandard slug. New translated GUIDs derive from identity, independent of the current slug.
+
+## Translate the collection title
+
+On main after alpha.12, add `titles` to the existing `i18n` settings. Keep the title of each article or topic in its own Markdown file.
+
+```json
+{
+  "i18n": {
+    "default": "en",
+    "locales": ["en", "nl"],
+    "titles": {
+      "blog": { "nl": "Nieuws uit Gent 🌱" },
+      "docs": { "nl": "Handleiding & tips" }
+    }
+  }
+}
+```
+
+The Dutch blog index and its RSS feed use **Nieuws uit Gent 🌱**. The Dutch docs index, default navigation group and heading of `/nl/llms.txt` use **Handleiding & tips**. The generated templates already read these values. No loader or client script is required.
+
+Use a nonempty, single-line title for a locale you have configured. A localized title takes precedence over a shared feed title. Without an override, Kiem keeps the existing preset and feed settings. Custom navigation group names and explicit feed descriptions keep their authored text. A title alone never publishes a page or feed.
 
 ## Render a language switch
 

@@ -91,9 +91,10 @@ export async function blogProvider(
   const options = settings(config, 'blog', ['source', 'base', 'title', 'dateField', 'tags', 'rss', 'markdown',
     'readingTime', 'related', 'pageSize', 'excludeTemplates', 'socialImage', 'headingIds', 'metadata'])
   const local = collection?.local
-  const { base = '/blog', source = 'src/content/blog', title = 'Blog', dateField = 'date' } = options
-  if (typeof base !== 'string' || typeof source !== 'string' || typeof title !== 'string' || !title.trim() ||
+  const { base = '/blog', source = 'src/content/blog', title: fallbackTitle = 'Blog', dateField = 'date' } = options
+  if (typeof base !== 'string' || typeof source !== 'string' || typeof fallbackTitle !== 'string' || !fallbackTitle.trim() ||
       typeof dateField !== 'string' || !dateField) invalid('Use strings for blog.base, source, title and dateField.')
+  const title = local?.title ?? fallbackTitle
   const tags = settings(options.tags === false ? undefined : options.tags, 'blog.tags', ['aliases', 'labels', 'indexFrom'])
   const aliases = dictionary(tags.aliases, 'blog.tags.aliases')
   const labels = dictionary(tags.labels, 'blog.tags.labels')
@@ -251,7 +252,7 @@ export async function blogProvider(
     const ids = new Set<string>()
     const content = [
       '<?xml version="1.0" encoding="UTF-8"?>', '<rss version="2.0"><channel>',
-      '<title>' + escape(feed?.title ?? title) + '</title><link>' +
+      '<title>' + escape(local?.title ?? feed?.title ?? fallbackTitle) + '</title><link>' +
         escape(feed?.link === '/' ? new URL(site).origin : canonical(local?.index ?? base)) + '</link>',
       '<description>' + escape(feed?.description ?? title) + '</description>',
       ...(local || feed?.language ? ['<language>' + escape(local?.locale ?? feed?.language) + '</language>'] : []),

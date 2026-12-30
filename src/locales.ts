@@ -10,6 +10,7 @@ export interface I18nConfig {
   prefix?: 'always' | 'except-default' | 'never'
   bases?: Partial<Record<Preset, ByLocale>>
   indexes?: Partial<Record<Preset, ByLocale>>
+  titles?: Partial<Record<Preset, ByLocale>>
   outputs?: Partial<Record<Outputs, ByLocale>>
   directions?: Record<string, 'ltr' | 'rtl'>
   formats?: ByLocale
@@ -51,7 +52,7 @@ export function localPath(value: unknown, file: string): string {
 export function parseLocales(input: unknown): I18nConfig {
   const raw = object(input, 'settings')
   for (const key of Object.keys(raw)) {
-    if (!['locales', 'default', 'prefix', 'bases', 'indexes', 'outputs', 'shared', 'directions', 'formats', 'xDefault'].includes(key))
+    if (!['locales', 'default', 'prefix', 'bases', 'indexes', 'titles', 'outputs', 'shared', 'directions', 'formats', 'xDefault'].includes(key))
       invalid('Unknown i18n.' + key + '.')
   }
   if (!Array.isArray(raw.locales) || !raw.locales.length) invalid('Declare at least one locale in i18n.locales.')
@@ -88,20 +89,26 @@ export function parseLocales(input: unknown): I18nConfig {
     return s
   }) as I18nConfig['directions']
   if (raw.formats !== undefined) config.formats = values(raw.formats, 'formats', localeTag)
-  for (const key of ['bases', 'indexes', 'outputs'] as const) {
+  for (const key of ['bases', 'indexes', 'titles', 'outputs'] as const) {
     if (raw[key] === undefined) continue
     const maps: Record<string, ByLocale> = {}
     for (const [name, value] of Object.entries(object(raw[key], key))) {
       const output = key === 'outputs'
       if (!(output ? ['rss', 'search', 'llms', 'llmsFull'] : ['blog', 'docs']).includes(name))
         invalid('Unknown i18n.' + key + '.' + name + '.')
-      maps[name] = values(value, key + '.' + name, path => {
+      maps[name] = values(value, key + '.' + name, text => {
+        if (key === 'titles') {
+          // A title can also occupy a single heading line in llms.txt or an XML element.
+          if (!text.trim() || /[\p{Cc}\p{Cs}\u2028\u2029\uFFFE\uFFFF]/u.test(text))
+            invalid('Use a nonempty, single-line title in i18n.titles.' + name + '.')
+          return text
+        }
         if (output) {
           const ext = name === 'rss' ? '.xml' : name === 'search' ? '.json' : '.txt'
-          if (!/^\/(?:[\w-]+\/)*[\w-]+\.[a-z]+$/.test(path) || !path.endsWith(ext)) invalid('Invalid ' + name + ' output.')
-          return path
+          if (!/^\/(?:[\w-]+\/)*[\w-]+\.[a-z]+$/.test(text) || !text.endsWith(ext)) invalid('Invalid ' + name + ' output.')
+          return text
         }
-        const base = localPath(path, 'kiem.config.json')
+        const base = localPath(text, 'kiem.config.json')
         if (key === 'bases' && base === '/') invalid('Use a section base with at least one segment.')
         return base
       })
@@ -118,7 +125,7 @@ export function localEdition(config: I18nConfig, locale: string, name: Preset, b
   const dir = config.directions?.[locale] ?? (script && ['Arab', 'Hebr', 'Thaa', 'Nkoo', 'Adlm', 'Syrc', 'Rohg'].includes(script) ? 'rtl' : 'ltr')
   return {
     config, locale, prefix, originalBase: base, base: section, index: config.indexes?.[name]?.[locale] ?? section,
-    dir, format: config.formats?.[locale] ?? locale,
+    dir, format: config.formats?.[locale] ?? locale, title: config.titles?.[name]?.[locale],
     output: (name: Outputs, path: string) => config.outputs?.[name]?.[locale] ?? path,
   }
 }

@@ -5,8 +5,10 @@ import { dirname, join } from 'node:path'
 import test from 'node:test'
 import { JSDOM } from 'jsdom'
 import { analyze, buildSite } from '../lib/build.js'
+import { contentTemplates } from '../lib/content-templates.js'
 import { classify, parseLocales } from '../lib/locales.js'
 import { discoverProject } from '../lib/project.js'
+import { add, readConfig } from '../lib/scaffold.js'
 
 const locales = { default: 'en', locales: ['nl', 'en', 'fr'], shared: ['date', 'author'],
   bases: { blog: { nl: '/artikels' }, docs: { nl: '/gids' } } }
@@ -40,6 +42,87 @@ test('filename convention is opt-in and only declared suffixes have meaning', ()
   for (const settings of [{ locales: ['EN', 'en'] }, { default: 'de' }, { locales: ['en', 'nl_BE'] },
     { shared: ['draft'] }, { shared: ['title'] }, { bases: { blog: { en: '/%2f' } } }, { prefix: 'guess' }])
     assert.throws(() => parseLocales({ ...locales, ...settings }), e => e.diagnostic.code.startsWith('I18N_'))
+})
+
+test('collection titles require declared, unique locale tags and one line of text', t => {
+  const { root, configure } = project(t, {})
+  const titles = { blog: { 'nl-be': 'Buiten 🌿' }, docs: { EN: 'Reference' } }
+  configure({ default: 'en', locales: ['en', 'nl-BE'], titles })
+  add(root, ['motion'])
+  assert.deepEqual(JSON.parse(readFileSync(join(root, 'kiem.config.json'))).i18n.titles, titles)
+  const { i18n } = readConfig(root)
+  assert.equal(i18n.titles.blog['nl-BE'], 'Buiten 🌿')
+  assert.equal(i18n.titles.docs.en, 'Reference')
+  assert.deepEqual(parseLocales(JSON.parse(JSON.stringify(i18n))), i18n)
+
+  const invalid = titles => assert.throws(() => parseLocales({ ...locales, titles }),
+    ({ diagnostic: d }) => d.code === 'I18N_CONFIG' && d.phase === 'config' && d.file === 'kiem.config.json')
+  for (const map of [null, [], { store: {} }, { blog: [] }, { docs: { nl_BE: 'Gids' } },
+    { docs: { de: 'Hilfe' } }, { blog: { NL: 'A', nl: 'B' } }]) invalid(map)
+  for (const title of [false, null, 2, {}, '', '  ', 'A\n# Extra', 'A\rB', 'A\u0085B', 'A\u2028B', 'A\u2029B', 'A\0B'])
+    invalid({ docs: { en: title } })
+})
+
+test('localized collection titles reach HTML, navigation, breadcrumbs and exports only for published editions', async t => {
+  const settings = { blog: { title: 'Journal', rss: { title: 'News feed' }, metadata: true, pageSize: 1 },
+    docs: { title: 'Manual', version: 'v1', search: true, llms: true } }
+  const { root, put, page, read, configure } = project(t, settings)
+  for (const name of ['blog/index.kiem', 'blog/[slug].kiem', 'docs/index.kiem', 'docs/[topic].kiem'])
+    put('src/pages/' + name, contentTemplates[name])
+  put('src/content/blog/notes.md', '---\ndate: 2026-01-03\n---\n# Notes')
+  put('src/content/blog/notes.nl.md', '# Notities')
+  put('src/content/blog/older.nl.md', '---\ndate: 2026-01-02\n---\n# Eerder')
+  put('src/content/blog/notes.fr.md', '---\ndraft: true\n---\n# Secret')
+  put('src/content/docs/start.md', '# Start')
+  put('src/content/docs/start.nl.md', '# Begin\n\n## Details\n\nTekst')
+  const blog = 'Nieuws & <tips>'
+  const docs = 'Gids & hulp'
+  const titles = { blog: { nl: blog, fr: 'Brouillon' }, docs: { nl: docs, fr: 'Absent' } }
+  configure({ ...locales, titles })
+  await buildSite(root)
+  for (const [path, title] of [['/blog', 'Journal'], ['/docs', 'Manual'], ['/nl/artikels', blog],
+    ['/nl/artikels/page/2', blog], ['/nl/gids', docs]]) {
+    const index = page(path)
+    assert.equal(index.title, title)
+    assert.equal(index.querySelector('h1').textContent, title)
+  }
+  const post = page('/nl/artikels/notes')
+  assert.equal(post.title, 'Notities')
+  const graph = JSON.parse(post.querySelector('script[type="application/ld+json"]').textContent)
+  assert.equal(graph.find(node => node['@type'] === 'BreadcrumbList').itemListElement[1].name, blog)
+  const feed = path => new JSDOM(read(path), { contentType: 'text/xml' }).window.document.querySelector('channel')
+  assert.equal(feed('/blog.xml').querySelector('title').textContent, 'News feed')
+  const nl = feed('/nl/artikels.xml')
+  assert.equal(nl.querySelector('title').textContent, blog)
+  assert.equal(nl.querySelector('description').textContent, blog)
+  assert.equal(nl.querySelector('item title').textContent, 'Notities')
+  assert.equal(page('/nl/gids').querySelector('h2').textContent, docs)
+  const topic = page('/nl/gids/start')
+  assert.equal(topic.querySelector('nav h2').textContent, docs)
+  assert.equal(topic.title, 'Begin')
+  assert.equal(read('/nl/llms.txt').split('\n')[0], '# ' + docs)
+  assert.equal(read('/llms.txt').split('\n')[0], '# Manual')
+  assert.match(read('/nl/llms-full.txt'), /^# Begin\n/)
+  assert.equal(JSON.parse(read('/nl/gids/search.json'))[0].title, 'Begin')
+  assert.equal(existsSync(join(root, 'dist/client/fr')), false)
+
+  const english = () => ['blog/index.html', 'blog.xml', 'docs/index.html', 'llms.txt'].map(read)
+  const originals = english()
+  configure(locales)
+  await buildSite(root)
+  assert.deepEqual(english(), originals)
+  assert.equal(page('/nl/artikels').title, 'Journal')
+  assert.equal(feed('/nl/artikels.xml').querySelector('title').textContent, 'News feed')
+  assert.equal(page('/nl/gids').querySelector('h2').textContent, 'Manual')
+
+  settings.docs.navigation = { Basics: ['start'] }
+  settings.blog.rss.description = 'About the garden'
+  configure({ ...locales, titles: { blog: titles.blog, docs: { en: 'Reference' } } })
+  await buildSite(root)
+  assert.equal(page('/docs').title, 'Reference')
+  assert.equal(page('/nl/gids').title, 'Manual')
+  assert.equal(page('/docs').querySelector('h2').textContent, 'Basics')
+  assert.equal(feed('/nl/artikels.xml').querySelector('description').textContent, 'About the garden')
 })
 
 test('blog publication scopes feeds, shares only approved fields and removes withdrawn siblings', async t => {

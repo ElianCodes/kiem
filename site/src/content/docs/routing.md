@@ -140,6 +140,8 @@ Add a language switch to the detail template. Kiem supplies published destinatio
 
 For docs, use `bases.docs` with the same locale keys. A relative Markdown link such as `[Routes](./routes.md#files)` resolves to the current edition and checks its heading. Pin `docs.version` for one version per build and inspect the published route with `kiem inspect /docs/start/ --locale nl --docs-version v1`.
 
+On main after alpha.12, use `"titles": { "blog": { "nl": "Nieuws" }, "docs": { "nl": "Handleiding" } }` inside `i18n` to [translate a collection title](https://github.com/Kiemlabs/kiem/blob/main/docs/localized-content.md#translate-the-collection-title). The same titles appear in the Dutch RSS feed and docs text index. Keep individual article and topic titles in Markdown.
+
 ### Translate short labels
 
 Mark a text-only element with `<span data-i18n="nav.home">Home</span>`. Run `kiem i18n extract` to preview additions. Use `kiem i18n extract --write` to add missing keys. Enter translations in `src/locales/nl.json` and review each label with `kiem i18n review --locale nl --key nav.home --write`. Translation strings render as escaped text. A missing label keeps its original language and text.

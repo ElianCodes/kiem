@@ -26,6 +26,15 @@ npm run site:preview
 
 Open `site/dist/preview.html` to try the combined tour without a server. Measure the separate production pages in `site/dist/client/`. All routes must build as static HTML. The guide and individual reference articles ship 0 B of JavaScript. The homepage has a 5,000 B budget for its counter. The docs index uses a small local search script. Press / to focus search, Escape to clear and Enter to open the first result.
 
+The [offline browser check](../scripts/compatibility/lab/tour.mjs) opens this exact file in a fresh Chromium session with the network disabled. It visits each page and several nested anchors with JavaScript off and on. Each visit must show one matching content panel, navigation, skip link and footer. After `npm run site:build`, run these commands from the repository root. Set `CHROMIUM` to an installed browser executable to skip the browser download.
+
+```sh
+lab=scripts/compatibility/lab
+npm ci --prefix "$lab/tools" --ignore-scripts
+if [ -z "$CHROMIUM" ]; then "$lab/tools/node_modules/.bin/playwright" install --only-shell chromium; fi
+node "$lab/tour.mjs"
+```
+
 ## What to edit
 
 | What | Source |

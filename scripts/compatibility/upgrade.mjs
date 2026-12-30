@@ -25,6 +25,10 @@ const checksums = new Map([
     'NK2lfZbNaK3s/15CCddMwzB0/lVv5+WaUpCDi505BMLnPegOOHejVQDf+OKUf0Zl75pfjAX3DL+NDYYR0gNhTA==',
     'dIwrIAYSBpZhqznPlsAN1cWRS2rlH463JjrV/Ys7f1IKPbY4IH/EOqmqlxtdWzVRWbCnED8WPYwp+wbh79g5kw==',
   ]],
+  ['0.0.1-alpha.12', [
+    'jACNC/YDU0SLgbiY6VKFdcxlnzfDXujY5Xr4VNl1KGyTRLVqZMTmwomacr+Gw/7PkzTUpNJAQGjH9OClbDiGPg==',
+    'uVpMNCONL8Dj2+Y95CGvqWYFXoIKsHcKarzRee5jKS848bjF7gMi6nXlAoV9Yy3ZGaoC1oJXW79aX23++7TgoQ==',
+  ]],
 ])
 const baselines = [...checksums.keys()].filter(v => existsSync(join(baseline, archiveName('create-kiem', v))))
 assert.equal(baselines.length, 1, 'Expected one known published installer')

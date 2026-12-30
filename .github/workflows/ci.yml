@@ -67,6 +67,11 @@ jobs:
         timeout-minutes: 2
       - run: ${{ matrix.task }} site:check
       - run: ${{ matrix.task }} site:build
+      - name: Check the entire offline tour in Chromium, with and without JavaScript
+        if: matrix.runtime == 'node' && matrix.version == '24'
+        run: |
+          npm ci --prefix scripts/compatibility/lab/tools --ignore-scripts --no-audit --no-fund
+          CHROMIUM="$(command -v google-chrome)" node scripts/compatibility/lab/tour.mjs
       - name: Verify portfolio cards across edits and withdrawal
         if: matrix.runtime == 'node' && matrix.version == '24'
         run: |

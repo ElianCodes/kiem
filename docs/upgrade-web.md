@@ -6,7 +6,7 @@
 
 ## Alpha.11 to the alpha.12 candidate
 
-The [pull request check](../.github/workflows/upgrade-check.yml) downloads the published alpha.11 installer and framework, verifies both SHA-512 digests and packs the checkout. If the checkout still uses the baseline version, the job bumps its disposable copy to the next alpha so npm can perform an upgrade. It never publishes packages. The seven-day artifact records both revisions, archive digests, environment, CLI results, performance samples, automated accessibility results and screenshots.
+For this comparison the [pull request check](../.github/workflows/upgrade-check.yml) downloaded the published alpha.11 installer and framework, verified both SHA-512 digests and packed the checkout. If the checkout still uses the baseline version, the job bumps its disposable copy to the next alpha so npm can perform an upgrade. It never publishes packages. The seven-day artifact records both revisions, archive digests, environment, CLI results, performance samples, automated accessibility results and screenshots.
 
 We ran the lab locally against [proposal f731868](https://github.com/Kiemlabs/kiem/commit/f73186833932c43b348b3d592425fab44442a57b). Its core integrity was `sha512-dpJCv75sB7d14+ULAPyWAoTplt0EFVjF1D4mxsVRkK5RUXgS6n57O5qriBkr3Zf0GlAksIL6zTGKPt8tCKr7cA==`. Both starters upgraded in place with unchanged routes, output apart from the generator version, and line-2 `UNKNOWN_COMPONENT` diagnostics. Minimal kept 0 B and demo 2,359 B direct JS. The content fixture retained the three route budgets and rendered data below.
 
@@ -37,18 +37,20 @@ See the separate [Orca speech check](screen-reader.md) for the actual screen rea
 
 ## Reproduce the upgrade
 
+The current check starts from the published alpha.12 installer and framework. Both digests are [pinned alongside the previous baselines](../scripts/compatibility/upgrade.mjs). To reproduce the earlier alpha.11 to alpha.12 trial, use the [alpha.12 checkout](https://github.com/Kiemlabs/kiem/tree/v0.0.1-alpha.12) and the commands in that revision.
+
 In a disposable checkout, run `npm ci --ignore-scripts` and `npm ci --prefix scripts/compatibility/lab/tools --ignore-scripts`. Install Chromium separately or use the pinned Playwright installer from the workflow. Prepare the npm cache and archives once with network access. The site, Node and Worker examples passed with the installed candidate and its matching integration packages. The workflow tests these separately using local handlers.
 
 ```sh
 mkdir -p .kiem/baseline
 npm pack --ignore-scripts --pack-destination .kiem/baseline \
-  @kiemlabs/kiem@0.0.1-alpha.11 create-kiem@0.0.1-alpha.11
+  @kiemlabs/kiem@0.0.1-alpha.12 create-kiem@0.0.1-alpha.12
 # Only if package.json still matches the published baseline.
-if [ "$(node -p "require('./package.json').version")" = 0.0.1-alpha.11 ]; then
+if [ "$(node -p "require('./package.json').version")" = 0.0.1-alpha.12 ]; then
   npm run release:version -- alpha
 fi
 npm run release:pack
-OLD="$PWD/.kiem/baseline/kiemlabs-kiem-0.0.1-alpha.11.tgz"
+OLD="$PWD/.kiem/baseline/kiemlabs-kiem-0.0.1-alpha.12.tgz"
 NEW="$PWD/.kiem/artifacts/kiemlabs-kiem-$(node -p "require('./package.json').version").tgz"
 npm install --prefix .kiem/warm --ignore-scripts --no-audit --no-fund \
   "baseline@file:$OLD" "candidate@file:$NEW"

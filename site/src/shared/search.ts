@@ -34,7 +34,7 @@ const tasks: Record<string, string> = {
   'forms#json': 'send submit post json request body existing endpoint contact fetch',
   'cli#help': 'kiem help --help -h',
   'cli#create': '--template --add --yes -y --dry-run --install --git',
-  'cli#extend': 'kiem make add new component activate enable feature integration',
+  'cli#extend': 'kiem make add new component activate enable feature integration list update remove providers packages kiemlabs markdown tailwind node cloudflare netlify vercel',
   'cli#motion': 'kiem add motion experimental.motion upgrade enable install',
   'cli#serve': 'kiem dev build preview --port -p --root',
   'cli#format': 'kiem fmt --check',
@@ -82,7 +82,7 @@ const filler = new Set(('the and with are for from use run src this your can its
 // Freeze the term budget alongside tasks and scope in release vocabularies.
 // The original snapshots used 30 terms before this was configurable.
 export function searchIndex(tutorial: ReturnType<typeof guide>['tutorial'], topics: ReturnType<typeof reference>['topics'],
-  vocabulary: { tasks: typeof tasks; scope: typeof scope; termLimit?: number } = { tasks, scope, termLimit: 21 }) {
+  vocabulary: { tasks: typeof tasks; scope: typeof scope; termLimit?: number } = { tasks, scope, termLimit: 20 }) {
   const pages = [...topics, {
     slug: 'guide', title: 'Meetup guide', href: '/guide/', description: '',
     sections: [...tutorial.steps, ...tutorial.further],

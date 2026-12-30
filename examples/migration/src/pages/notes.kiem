@@ -1,0 +1,10 @@
+<Notebook data-bind-page="page">
+  <template slot="head">
+    <meta name="description" data-bind-content="description">
+  </template>
+  <article>
+    <h1>{{ page.title }}</h1>
+    <p>The first two leaves are round. Wait for a second pair to appear. They look and smell like basil.</p>
+    <a href="/">All observations</a>
+  </article>
+</Notebook>

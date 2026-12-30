@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ props.page.title }}</title>
+    <link rel="canonical" data-bind-href="props.page.canonical">
+    <meta data-if="props.page.noindex" name="robots" content="noindex">
+    <link rel="stylesheet" href="/notebook.css">
+    <slot name="head" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header>
+      <a href="/"><img src="/mark.svg" width="36" height="36" alt="Field notebook"></a>
+      <nav aria-label="Main">
+        <details open>
+          <summary>Menu</summary>
+          <a data-each="link of props.page.links" data-bind-href="link.href"
+             data-bind-aria-current="link.current">{{ link.label }}</a>
+        </details>
+      </nav>
+    </header>
+    <main id="main"><slot /></main>
+  </body>
+</html>

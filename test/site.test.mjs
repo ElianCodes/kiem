@@ -130,7 +130,9 @@ test('kiem.build uses the local Kiem compiler, route budgets and Cloudflare adap
   assert.ok(migration)
   assert.match(readFileSync(new URL('../docs/redirects.md', import.meta.url), 'utf8'), /^## Verify the migration fixture$/m)
   const collection = pages.get('/docs/routing/').getElementById('collection')
+  assert.ok(existsSync(new URL('../docs/content-publishing.md', import.meta.url)))
   const sources = ['https://github.com/Kiemlabs/kiem/tree/main/examples/blog',
+    'https://github.com/Kiemlabs/kiem/blob/main/docs/content-publishing.md',
     'https://github.com/Kiemlabs/kiem/blob/main/examples/blog/src/posts.ts']
   for (const url of sources) assert.ok(collection.querySelector('a[href="' + url + '"]'))
   assert.equal(collection.querySelector('pre[aria-label="src/pages/blog/[slug].page.ts"] code').textContent,

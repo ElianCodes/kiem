@@ -74,7 +74,7 @@ export async function docsProvider(
 ): Promise<Provider> {
   const local = collection?.local
   const options = config === true ? {} : config
-  const { base = '/docs', source = 'src/content/docs', title = 'Documentation' } = options
+  const { base = '/docs', source = 'src/content/docs', title: fallbackTitle = 'Documentation' } = options
   const version = options.version ?? null
   if (version !== null && (typeof version !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(version)))
     invalid('Use one fixed documentation version for this source directory.')
@@ -83,8 +83,9 @@ export async function docsProvider(
       ['constructor', 'prototype'].includes(field))) invalid('List public metadata keys under docs.fields.')
   const allowed = ['fields', 'version', 'base', 'source', 'title', 'navigation', 'snippets', 'search', 'llms', 'excludeTemplates']
   for (const key of Object.keys(options)) if (!allowed.includes(key)) invalid(`Unknown option docs.${key}.`)
-  if (typeof title !== 'string' || !title.trim() || typeof source !== 'string' || typeof base !== 'string')
+  if (typeof fallbackTitle !== 'string' || !fallbackTitle.trim() || typeof source !== 'string' || typeof base !== 'string')
     invalid('Use strings for docs.title, docs.source and docs.base.')
+  const title = local?.title ?? fallbackTitle
   for (const key of ['search', 'llms']) {
     if (options[key] !== undefined && typeof options[key] !== 'boolean') invalid(`Use true or false for docs.${key}.`)
   }

@@ -4,11 +4,15 @@ const contactFiles = ['kiem.config.json', 'src/layouts/Shell.kiem', 'src/pages/c
 
 // Release snapshots read the docs and examples from their own revision.
 // Older releases have an inline contact form and no contact directory.
-export function formSnippets(read, source) {
+export function formSources(source) {
   const snippets = {}
-  for (const file of formFiles) snippets['src/' + file] = read('examples/forms/src/' + file).trimEnd()
+  for (const file of formFiles) snippets['src/' + file] = 'examples/forms/src/' + file
   for (const file of contactFiles) {
-    if (source.includes('@' + file)) snippets[file] = read('examples/contact/' + file).trimEnd()
+    if (source.includes('@' + file)) snippets[file] = 'examples/contact/' + file
   }
   return snippets
+}
+
+export function formSnippets(read, source) {
+  return Object.fromEntries(Object.entries(formSources(source)).map(([name, file]) => [name, read(file).trimEnd()]))
 }

@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { deflateSync } from 'node:zlib'
 import { Miniflare } from 'miniflare'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
@@ -8,6 +9,8 @@ import { decodeShare, encodeShare } from '../../playground/browser/share.js'
 import { examples } from '../../playground/browser/examples.js'
 
 const origin = 'https://play.kiem.build/'
+const legacy = project => '#code=1.' + Buffer.from(JSON.stringify(project)).toString('base64url')
+const compressed = text => '#code=2.' + deflateSync(text).toString('base64url')
 
 test('the bundled MCP tools exchange browser fragments as untrusted text with no outbound requests', async t => {
   let requests = 0
@@ -53,7 +56,7 @@ test('the bundled MCP tools exchange browser fragments as untrusted text with no
     for (const item of [link, result]) {
       assert.equal(item.target, origin)
       assert.equal(item.selection, 'active-playground')
-      assert.equal(item.formatVersion, 1)
+      assert.equal(item.formatVersion, Number(new URL(link.url).hash[6]))
       assert.equal(item.compiler, null)
       assert.equal(item.previewRuntime, null)
       assert.equal(item.untrusted, true)
@@ -65,7 +68,7 @@ test('the bundled MCP tools exchange browser fragments as untrusted text with no
     return link
   }
   const { template, data, css } = examples[0]
-  await roundtrip({ template, data, css })
+  assert.equal((await roundtrip({ template, data, css })).formatVersion, 2)
   const broken = {
     template: '<h1>{{ posts.title }}</h1>\r\n<!-- 🌱 -->\n<script>fetch("https://example.invalid/")</script>',
     data: ' \n {"bad": "not-for-diagnostics", "é": "🌱", } \n',
@@ -73,12 +76,15 @@ test('the bundled MCP tools exchange browser fragments as untrusted text with no
   }
   const link = await roundtrip(broken, 'INVALID_JSON')
   const browser = await read(encodeShare(broken))
+  const previous = await read(legacy(broken))
+  assert.deepEqual(previous, { ...browser, formatVersion: 1 })
   assert.equal(browser.data, broken.data)
   assert.equal(browser.template, broken.template)
   assert.equal(browser.motion, true)
   assert.equal(browser.css, broken.css)
   await roundtrip({ template: '', data: '[1, 2]', css: '' }, 'INVALID_DATA')
   const defaults = await read((await create({ template: '<hr>' })).url)
+  assert.equal(defaults.formatVersion, 1)
   assert.equal(defaults.data, '{}')
   assert.equal(defaults.css, '')
   const object = await read((await create({ template, data: { title: 'Water 🌱' } })).url)
@@ -90,6 +96,9 @@ test('the bundled MCP tools exchange browser fragments as untrusted text with no
     [origin + '?private=not-for-diagnostics#code=1.e30', 'invalid_origin'],
     [origin + '#code=999.a', 'unsupported_format'],
     [origin + '#code=1.e30', 'invalid_fragment'],
+    [origin + '#code=2.e30', 'invalid_fragment'],
+    [compressed('not-for-diagnostics'), 'invalid_fragment'],
+    [compressed(' '.repeat(240129)), 'project_too_large'],
     [link.url.slice(0, -6), 'invalid_fragment'],
     ['#code=1.' + 'x'.repeat(325000), 'fragment_too_large'],
   ]) await read(url, error)
@@ -105,16 +114,24 @@ test('the bundled MCP tools exchange browser fragments as untrusted text with no
   assert.equal(large.sourceBytes, 40000)
   const over = { ...boundary, css: 'é!' }
   await create(over, 'project_too_large')
-  const forged = '#code=1.' + Buffer.from(JSON.stringify(over)).toString('base64url')
-  await read(forged, 'project_too_large')
-  const escaped = await roundtrip({ template: '\0'.repeat(39998), data: '{}', css: '' })
-  assert.ok(escaped.url.length > 320000)
+  await read(legacy(over), 'project_too_large')
+  await read(compressed(JSON.stringify(over)), 'project_too_large')
+  const controls = { template: '\0'.repeat(39998), data: '{}', css: '' }
+  const escaped = await roundtrip(controls)
+  const oldURL = origin + legacy(controls)
+  assert.equal(escaped.formatVersion, 2)
+  assert.ok(oldURL.length > 320000 && escaped.url.length < oldURL.length)
+  const restored = await read(oldURL)
+  assert.equal(restored.formatVersion, 1)
+  assert.equal(restored.template, controls.template)
+  assert.equal(restored.sourceBytes, 40000)
 
   const send = body => fetch(endpoint, { method: 'POST', body,
     headers: { Accept: 'application/json, text/event-stream', 'Content-Type': 'application/json' } })
   const rpc = (name, args) => ({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } })
-  const valid = rpc('read_playground', { url: large.url })
-  for (const body of [rpc('search_docs', { query: large.url }), [valid], rpc('search_docs', { nested: valid }),
+  // Keep the large request boundary even when the new encoder compresses this example.
+  const valid = rpc('read_playground', { url: oldURL })
+  for (const body of [rpc('search_docs', { query: oldURL }), [valid], rpc('search_docs', { nested: valid }),
     rpc('read_playground', { url: 'x'.repeat(345000) })]) {
     const response = await send(JSON.stringify(body))
     assert.equal(response.status, 413)

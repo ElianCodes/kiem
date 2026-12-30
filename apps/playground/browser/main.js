@@ -1,6 +1,6 @@
 import { tokenize } from 'kiem/highlight'
 import { examples } from './examples.js'
-import { encodeShare, decodeShare } from './share.js'
+import { encodeShare, decodeShare, sourceBytes, sourceLimit } from './share.js'
 import { setupReview } from './report.js'
 
 const byId = id => document.getElementById('play-' + id)
@@ -198,7 +198,7 @@ function compile(delay = 0) {
 }
 
 function send(id) {
-  if (size(draft.template + draft.data + draft.css) > 40000)
+  if (sourceBytes(draft) > sourceLimit)
     return failure('SOURCE_LIMIT', 'Keep the three source files below 40 KB in total.')
   try {
     if (!worker) worker = new Worker(workerURL)

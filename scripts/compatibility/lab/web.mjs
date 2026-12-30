@@ -115,9 +115,9 @@ async function interact(page, audit) {
   const error = 'Enter a complete email address.'
   assert.equal(await page.locator('#error').innerText(), error)
   assert.equal(await page.getByRole('alert').count(), 0)
-  assert.equal(await page.locator('#email').getAttribute('aria-describedby'), 'error')
-  assert.equal(await page.locator('#email').evaluate(el => el.ariaDescribedByElements[0].textContent), error)
-  assert.equal(await page.getByRole('textbox', { name: 'Reply email', description: error }).count(), 1)
+  assert.equal(await page.locator('#email').getAttribute('aria-errormessage'), 'error')
+  assert.equal(await page.locator('#email').evaluate(el => el.ariaErrorMessageElements[0].textContent), error)
+  assert.equal(await page.getByRole('textbox', { name: 'Reply email' }).count(), 1)
   await page.waitForFunction(() => window.lab.submits[0]?.twoFramesMs)
   if (audit) await audit('error')
   await page.keyboard.type('reader@example.test')

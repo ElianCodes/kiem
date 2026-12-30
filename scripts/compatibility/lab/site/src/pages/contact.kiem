@@ -8,7 +8,7 @@
   <p>Check an address locally. No message will be sent.</p>
   <form novalidate>
     <label for="email">Reply email</label>
-    <input id="email" type="email" required autocomplete="email" aria-describedby="error">
+    <input id="email" type="email" required autocomplete="email" aria-errormessage="error">
     <p id="error"></p>
     <button type="submit">Check address</button>
     <p role="status"></p>

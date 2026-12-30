@@ -103,6 +103,8 @@ def exercise():
     key("Return")
     time.sleep(6)
     focus(BUTTON)
+    key("Tab")
+    focus("Dark mode")
 
 
 def main(root):
@@ -128,8 +130,11 @@ def main(root):
                         "toolkit-accessibility", "true"], check=True)
         subprocess.run(["pulseaudio", "--start", "--exit-idle-time=-1"], check=True)
         subprocess.run(["speech-dispatcher", "-d"], check=True)
-        orca = launch("orca", "--enable=speech", "--disable=braille",
-                      f"--debug-file={trace}")
+        # A regular debug file can retain the final utterances in a Python
+        # buffer when Orca exits. A private terminal line-buffers each record.
+        orca = launch("script", "--quiet", "--flush", "--return", "--command",
+                      "exec orca --enable=speech --disable=braille --debug-file=/dev/tty",
+                      str(trace))
 
         def speech_ready():
             if orca.poll() is not None:
@@ -149,7 +154,7 @@ def main(root):
             if orca.poll() is not None:
                 raise RuntimeError("Orca stopped during the keyboard check")
         finally:
-            stop(orca)  # Flush the private debug file before checking it.
+            stop(orca)
             log = trace.read_text(errors="replace") if trace.exists() else ""
             observed = announcements(log)
             print("Orca spoke the error", observed.count(ERROR), "time(s) and success",

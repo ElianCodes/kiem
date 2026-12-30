@@ -31,7 +31,7 @@ I stepped through the installed candidate’s contact page with individual keybo
 
 Space on the theme button switched to dark mode. Shift+Tab twice returned to the input. Submitting an incomplete address showed the error and yellow focus outline. Replacing the value and pressing Enter restored the success message. The fixture checks the address locally. This was an agent-driven visual review, with no person or assistive technology involved in this particular pass.
 
-The [first Orca run](https://github.com/Kiemlabs/kiem/actions/runs/52786264811/job/163387688179) with Chrome 158 and Orca 46.1 recorded the error three times despite the clean automated scans. The contact fixture combined an alert with a description and a focus change. The revised fixture keeps the message as the input's visible description, returns focus to the invalid field and reserves a separate status for success. CSS still reserves error space. The transfer figures above describe the original fixture.
+The [first Orca run](https://github.com/Kiemlabs/kiem/actions/runs/52786264811/job/163387688179) with Chrome 158 and Orca 46.1 recorded the error three times despite the clean automated scans. The contact fixture combined an alert with a description and a focus change. Removing the alert alone [still gave two error announcements](https://github.com/Kiemlabs/kiem/actions/runs/52786807863). The revised fixture links the visible message to the invalid input with `aria-errormessage`, returns focus there and reserves a separate status for success. CSS still reserves error space. The transfer figures above describe the original fixture.
 
 See the separate [Orca speech check](screen-reader.md) for the actual screen reader output.
 

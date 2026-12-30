@@ -2,9 +2,9 @@
 
 The [pull request workflow](../.github/workflows/screen-reader.yml) builds a fresh copy of the [web compatibility fixture](../scripts/compatibility/lab/site) with the checkout's Kiem CLI. It serves the static output on loopback. The form checks a synthetic address locally and sends no email.
 
-The Ubuntu job starts a separate Xvfb desktop, D-Bus session, Orca, Speech Dispatcher and Chrome with a fresh profile. [The driver](../scripts/compatibility/lab/orca-check.py) uses keyboard events from xdotool and checks actual focus through AT-SPI. It follows the skip link, tabs through **Reply email** to **Check address**, then submits an empty form. Focus must return to the input. It types a valid test address and submits again. Focus must remain on the button.
+The Ubuntu job starts a separate Xvfb desktop, D-Bus session, Orca, Speech Dispatcher and Chrome with a fresh profile. [The driver](../scripts/compatibility/lab/orca-check.py) uses keyboard events from xdotool and checks actual focus through AT-SPI. It follows the skip link, tabs through **Reply email** to **Check address**, then submits an empty form. Focus must return to the input. It types a valid test address and submits again. Focus must remain on the button until Tab reaches **Dark mode**.
 
-The check requires Orca’s speech server and reads the screen reader’s own speech output records. It expects exactly one “Enter a complete email address” followed by exactly one “Address checked”. It counts repetitions, including any duplicate caused by a live alert and the input’s description. Browser events and accessible text alone cannot pass this check.
+The check requires Orca’s speech server and reads the screen reader’s own speech output records from a private, line-buffered terminal. It expects exactly one “Enter a complete email address” followed by exactly one “Address checked”. It counts repetitions, including any duplicate caused by a live alert and the input’s description. Browser events and accessible text alone cannot pass this check.
 
 ## Reproducing the check
 

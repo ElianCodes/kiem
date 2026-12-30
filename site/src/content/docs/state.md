@@ -4,7 +4,7 @@ Add browser behavior to one part of a page. Each instance has its own state and 
 
 ## [Start a scope](#scope)
 
-`data-state` holds a flat JSON object of strings, booleans and finite numbers. Each binding reads the closest `data-state` scope. After alpha.11, Kiem writes the initial text and field defaults into the HTML. State wins if the preview markup disagrees. On alpha.11, put matching initial text and form values in the markup so visitors see them before JavaScript loads.
+`data-state` holds a flat JSON object of strings, booleans and finite numbers. Each binding reads the closest `data-state` scope. Starting in alpha.12, Kiem writes the initial text and field defaults into the HTML. State wins if the preview markup disagrees. On alpha.11, put matching initial text and form values in the markup so visitors see them before JavaScript loads.
 
 ```kiem src/components/Counter.kiem
 <div data-state='{"count":0}'>
@@ -16,7 +16,7 @@ Add browser behavior to one part of a page. Each instance has its own state and 
 
 ## [Start from a loader](#loader)
 
-This example needs a version after alpha.11. Return a plain object and bind the whole object to `data-state`. Everything in this object is visible in the page source. Include only public values.
+This example requires alpha.12 or later. Return a plain object and bind the whole object to `data-state`. Everything in this object is visible in the page source. Include only public values.
 
 ```ts src/pages/guest.page.ts
 export function load() {

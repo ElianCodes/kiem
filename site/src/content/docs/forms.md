@@ -78,7 +78,7 @@ Run `npm run kiem -- make api signup`, then replace the generated `GET` with thi
 
 ## [Limit request bodies per route](#body-limit)
 
-Page actions and API routes accept up to **1 MiB (1,048,576 bytes)** by default. In alpha.11 the limit is fixed. On versions after alpha.11, export `bodyLimit` from a server module to change the limit for that route. This example accepts up to 2 MiB and reports the number of bytes received.
+Page actions and API routes accept up to **1 MiB (1,048,576 bytes)** by default. In alpha.11 the limit is fixed. Starting in alpha.12, export `bodyLimit` from a server module to change the limit for that route. This example accepts up to 2 MiB and reports the number of bytes received.
 
 ```ts src/pages/api/upload.ts
 import type { RequestContext } from '@kiemlabs/kiem/types'
@@ -101,7 +101,7 @@ Kiem buffers the whole body in memory, even if your handler reads `request.body`
 
 ## [Test both responses](#verify)
 
-After alpha.11, [`kiem/testing`](https://github.com/Kiemlabs/kiem/blob/main/docs/testing.md) lets you send a Request to a page action in Node’s test runner. Use the browser checks below to cover the native form and the redirect too.
+Starting in alpha.12, [`kiem/testing`](https://github.com/Kiemlabs/kiem/blob/main/docs/testing.md) lets you send a Request to a page action in Node’s test runner. Use the browser checks below to cover the native form and the redirect too.
 
 With the dev server running, inspect a redirect, a validation error and a JSON result in a second terminal. Substitute the host and port that Vite printed.
 

@@ -1,6 +1,6 @@
 # Publish a portfolio, blog or reference site
 
-These features are available in the development checkout targeting alpha.10. The alpha.9 recipe in [examples/blog](../examples/blog) remains available. Use a matching framework and Markdown package when testing from archives.
+Kiem introduced the blog and docs presets in alpha.10. The alpha.9 recipe in [examples/blog](../examples/blog) remains available. Use a matching framework and Markdown package when testing from archives.
 
 ## Start with an article
 
@@ -168,9 +168,9 @@ Give one template its own loader with `"excludeTemplates": ["blog/index.kiem"]` 
 
 - All preset views expose `meta.title`, `meta.description` and `meta.canonical`. Use the generated head or supply the corresponding tags in your own layout. Article templates can render `meta.graph` as JSON-LD. With a configured origin, use `"socialImage": "/cards/{slug}.png"` for existing cards or set the path on one post. Image creation remains an optional [separate step](../examples/images).
 - For static loaders see [public paths](static-paths.md). The generated sitemap uses the rendered HTML. Pages marked `noindex` or `none`, multiple canonical tags and canonicals other than the exact absolute public URL are excluded. Pages without a canonical remain eligible. Only concrete static pages qualify. Request pages, error documents and redirect sources do not. User-owned sitemap and robots files win.
-- RSS requires an explicit origin. Preserve an existing GUID in `guid` when changing the URL. The default is the absolute post URL. Public Markdown uses the article path with a `.md` suffix, the title and the resolved body. Neither output dumps frontmatter.
+- RSS requires an explicit origin. Preserve an existing GUID in `guid` when changing the URL. Without localization the default is the absolute post URL. Translated editions use a stable ID based on the locale and document ID. Public Markdown uses the article path with a `.md` suffix, the title and the resolved body. Neither output dumps frontmatter.
 - Dev re-reads declared sources when handling a page or generated file. Check validates the plan without writing public files. A successful build replaces owned output, including deleted entries. A failed build leaves the last successful output intact. Glob membership changes use conservative re-discovery. No implicit user preparation script runs.
-- The internal plan carries separate document, language and version keys. Public locale routing and message catalogs are tracked separately in #197 and #198. A language-looking filename has no special meaning yet.
+- Starting in alpha.12, opt into [localized editions](localized-content.md) and [interface catalogs](messages.md). A suffix such as `.nl.md` selects a language only when `nl` is configured. Preview the affected files with `kiem i18n preview --locales en,nl`.
 
 Check the site with `kiem check --links --static --max-js 0`, build it and test the actual response types in preview. An external host can use different header rules.
 
@@ -191,7 +191,7 @@ The second report lists affected pages and exports under `outputs`. A conservati
 
 ### Verify a public export
 
-A Markdown file belongs to its article edition. RSS belongs to the first blog index, and search and text exports belong to the docs index. Each owner is identified internally by source set, document ID, locale and version. Withdrawing one edition invalidates its export even if another locale or a pinned release remains public. Keep one publishing scope per preset for now. Cross-language navigation and feed selection belong to #197.
+A Markdown file belongs to its article edition. RSS belongs to the first blog index, and search and text exports belong to the docs index. Each owner is identified internally by source set, document ID, locale and version. Withdrawing one edition invalidates its export even if another locale or a pinned release remains public. For a localized site, check each language’s feed or exports separately. An empty locale has no public collection index.
 
 | Target | Check before publishing |
 | --- | --- |

@@ -1,6 +1,6 @@
 # Publish one article in another language
 
-Use a checkout after alpha.11. Start with a Kiem project that has the blog or docs preset. The examples below use the blog preset. Run `kiem add blog` if you need it.
+Start with Kiem alpha.12 or later and the blog or docs preset. The examples below use the blog preset. Run `kiem add blog` if you need it.
 
 ## Preview the file convention
 

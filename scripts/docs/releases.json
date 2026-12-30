@@ -30,5 +30,9 @@
   "0.0.1-alpha.11": {
     "revision": "1fd61c10707d86d85b768e5bea5778032370f1fb",
     "sha256": "ad4d35ca8d468846b08298acae6384456359396663bd0bdba6f0f07345046f9c"
+  },
+  "0.0.1-alpha.12": {
+    "revision": "57aa488005960d4e0bc1399826ba33679774fff2",
+    "sha256": "695931480797c1f96f017a789005cf4c5dce6a7c2c305d5405dfb56152feed1e"
   }
 }

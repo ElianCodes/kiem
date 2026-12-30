@@ -17,7 +17,7 @@ function previewPolicy(html) {
 
 // The host supplies its compiler catalog and matching Motion implementation.
 // Every preview follows the same checks, independent of the bundle resolver.
-export function createPreviewWorker(compilerFor, { emptyMotion, isMotionAttribute, planMotion }) {
+export function createPreviewWorker(compilerFor, { emptyMotion, isMotionAttribute, planMotion }, legacyStateCompilers = []) {
   return ({ template, data, revision, motion, version }) => {
     let ast
     try {
@@ -27,7 +27,9 @@ export function createPreviewWorker(compilerFor, { emptyMotion, isMotionAttribut
       const enabled = motion === true
       ast = compileSnippet(compiler, template, { preserve: enabled ? isMotionAttribute : undefined })
       const trace = enabled ? planMotion([ast])?.('static') : undefined
-      const html = renderSnippet(compiler, ast, values, { visit: trace?.visit })
+      const html = renderSnippet(compiler, ast, values, {
+        visit: trace?.visit, legacyState: legacyStateCompilers.includes(compiler),
+      })
       previewPolicy(html)
       const sheet = trace?.finish()
       const { bytes, presets } = sheet?.report ?? emptyMotion()

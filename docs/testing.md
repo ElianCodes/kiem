@@ -1,7 +1,7 @@
 # Test a component or a request
 
-Available on main after alpha.11. In a generated project, import from
-`kiem/testing`. Use `@kiemlabs/kiem/testing` when installed under its scoped name.
+Starting in alpha.12, import the test helpers from
+`kiem/testing` in a generated project. Use `@kiemlabs/kiem/testing` for the scoped package.
 Save the following as `test/notes.test.mjs` and run `node --test test/notes.test.mjs`.
 
 ```js

@@ -36,7 +36,7 @@ for a large page. Searches return up to 10 results.
 
 `explain_error({ code, phase?, version?, revision? })` uses the same release selection. Send identifiers only. Ambiguous codes return version-specific choices. A registered phase includes a source link even when there is no reviewed explanation. Read the [diagnostic workflow](../../docs/build-with-ai.md#explain-one-diagnostic-locally-or-by-code) before applying local fixes.
 
-The default is the newest indexed release (currently 0.0.1-alpha.11).
+The default is the newest indexed release (currently 0.0.1-alpha.12).
 Search for `kiem add motion` to find the opt-in command. Earlier snapshots
 (`0.0.1-alpha.4`, `0.0.1-alpha.5` and `0.0.1-alpha.6`) predate Motion.
 An optional `v` prefix is accepted.
@@ -127,6 +127,8 @@ Alpha.9 uses 20 terms and indexes package names, list, update and remove under E
 Alpha.10 keeps the 20-term budget and adds search terms for the blog and docs
 presets, GitHub starters and `data-json`. Its scope notes distinguish the
 presets from the standalone blog example.
+Alpha.11 and alpha.12 use 15 terms. Alpha.12 adds search vocabulary for
+translations and the empty-list fallback.
 Keep those inputs and hashes fixed. Investigate any drift before adding a release.
 For a new published version, verify its tag against the publication commit,
 review the generated docs and vocabulary separately, then add its pin and tests.

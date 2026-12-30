@@ -31,6 +31,18 @@ export async function smoke(url, revision) {
     assert.equal(restored.formatVersion, link.formatVersion)
     assert.equal(restored.diagnostics.length, 0)
     const latest = Object.keys(releases).sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))[0]
+    assert.deepEqual(checked.compiler, { version: latest, revision: releases[latest].revision })
+    const state = await call('validate_template', {
+      version: latest, revision: releases[latest].revision,
+      template: '<div data-bind-data-state="initial"><output data-value="count"></output></div>',
+      data: JSON.stringify({ initial: { count: 7 } }),
+    })
+    assert.ok(state.rendered && state.validated)
+    assert.equal(state.diagnostics.length, 0)
+    const translations = await call('search_docs', { query: 'i18n translations', limit: 1 })
+    assert.equal(translations.results[0]?.id, 'routing#languages')
+    assert.equal(translations.revision, releases[latest].revision)
+    console.log('Verified', latest, 'state binding and translated routing lookup')
     for (const version of [undefined, 'main']) {
       const found = await call('search_docs', { query: 'data-show', version, limit: 1 })
       assert.equal(found.version, version ?? latest)

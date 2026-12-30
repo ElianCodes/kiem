@@ -46,7 +46,7 @@ The [package](../package.json) is ESM and requires Node 22.18.0 or newer for the
 | `kiem/cli` | `main(args)` runs the CLI with process-level output and exit status. |
 | `kiem/diagnostics.schema.json` | JSON Schema for the common diagnostic report. |
 | `kiem/template` | Compile source with a file label, then `render` or `validate` using the matching package. |
-| [`kiem/testing`](testing.md) | Render a component or exercise a request page with fixtures in Node (main after alpha.11). |
+| [`kiem/testing`](testing.md) | Render a component or exercise a request page with fixtures in Node (since alpha.12). |
 | `kiem/highlight` | `tokenize(source, language)` preserves the input as token text. |
 | `kiem/client` | `mount(root)` and the state, condition and action parsers. |
 
@@ -109,6 +109,14 @@ npm run kiem -- build
 ## Changes in alpha.11
 
 [Alpha.11](https://github.com/Kiemlabs/kiem/compare/v0.0.1-alpha.10...1fd61c10707d86d85b768e5bea5778032370f1fb) adds content inspection (`--bindings`, `--locale` and affected outputs), optional diagnostic `edition` context, `create --agents` and local `mcp`. An edition carries `sourceSet`, `id`, nullable `locale` and nullable `version`. This remains diagnostics v1. The [packed checks](../scripts/compatibility/packed.mjs) validated 15 success and six failure reports on both alpha.10 and the alpha.11 candidate. No edits to existing template syntax are required for these additions.
+
+## Changes in alpha.12
+
+Kiem now writes initial text and field defaults from [local state](../site/src/content/docs/state.md) into the HTML. Check the first render if your markup and state disagree. Bind a flat object with `data-bind-data-state="initial"` or keep an existing JSON string. If you run `lint --deny-warnings`, review bare `data-else` attributes. Use a separate `data-if` for the fallback.
+
+[Localized editions](localized-content.md) and [concurrent static rendering](static-paths.md#limit-concurrent-static-renders) are opt-in. Existing builds keep serial rendering by default.
+
+For [redirects and slash rules](redirects.md), remove `redirectsInWorker: true` if the build emits no Cloudflare Worker. Remove `redirectsInWorker: false` when an API or action already requires Worker-first routing.
 
 ## Decisions for beta
 

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 // These reviewed examples are public. The links in the guide are the inputs to
 // both suites so a changed report, fixture or proposed correction fails the test.
 export const release = {
-  version: '0.0.1-alpha.11', revision: '1fd61c10707d86d85b768e5bea5778032370f1fb',
+  version: '0.0.1-alpha.12', revision: '57aa488005960d4e0bc1399826ba33679774fff2',
 }
 export const reports = [
   {

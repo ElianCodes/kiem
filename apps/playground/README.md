@@ -17,7 +17,7 @@ Edit a template, its JSON data and CSS. Select **Fix a binding** and use the sug
 
 Each new link records the compiler and preview runtime releases independently. The playground shows the requested versions above the editor. Expand **Running compiler** to change either version and compare the same inputs. **Copy link** captures the running pair and leaves the original link intact. Older links with no release information show the original versions as unknown and open on the current defaults.
 
-The current default is `0.0.1-alpha.11`. The [release list](browser/builds.js) also retains `0.0.1-alpha.10` and `0.0.1-alpha.9` so older pinned reports still open. Try `<script type="application/ld+json">{{ graph }}</script>` with each compiler. Alpha.9 reaches the playground's script restriction. Alpha.10 and alpha.11 reject the literal interpolation during compilation. None of the previews executes the script.
+The current default is `0.0.1-alpha.12`. The [release list](browser/builds.js) also retains `0.0.1-alpha.11`, `0.0.1-alpha.10` and `0.0.1-alpha.9` so older pinned reports still open. Try `<script type="application/ld+json">{{ graph }}</script>` with each compiler. Alpha.9 reaches the playground's script restriction. Alpha.10 through alpha.12 reject the literal interpolation during compilation. None of the previews executes the script.
 
 If either release is missing, the inputs remain editable and the playground pauses before compiling. **Retry on current** explicitly runs both current releases. The report lists any difference between requested and running versions. A saved offline HTML file contains only the releases shipped with that file. It cannot download another release.
 
@@ -56,9 +56,9 @@ Ordinary examples and existing links default to Motion off, even when they conta
 
 Run `npm run play:test` to build and test the app. Open `apps/playground/dist/playground.html` for the self-contained version. The production assets live in `apps/playground/dist/client/` and the generated Cloudflare configuration lives in `apps/playground/dist/wrangler.jsonc`. Building leaves the live host and DNS untouched.
 
-The workspace install also runs `npm ci` in the private [replay directory](replay/package.json). Its own lockfile pins three published releases. The install disables their scripts and executable links, so the workspace CLI still runs from the checkout. If you installed with `--ignore-scripts`, run `npm run postinstall --workspace apps/playground` once before building. The build works offline after installation.
+The workspace install also runs `npm ci` in the private [replay directory](replay/package.json). Its own lockfile pins four published releases. The install disables their scripts and executable links, so the workspace CLI still runs from the checkout. If you installed with `--ignore-scripts`, run `npm run postinstall --workspace apps/playground` once before building. The build works offline after installation.
 
-Keep the current and previous reviewed releases. Alpha.9 also remains available because it reproduces the older script diagnostic. Alpha.10 and alpha.11 share one compiler implementation. The build bundles the worker with each release and compares the emitted bytes, including transitive dependencies. It also checks the shared helpers, Motion and all three preview runtimes. Each version keeps its own revision and can be selected independently for the compiler and runtime.
+Alpha.9 preserves the older script diagnostic. Alpha.10 and alpha.11 share one compiler implementation. Alpha.12 uses a separate compiler for object-valued state bindings and initial HTML. The build bundles the worker with each release and compares the emitted bytes, including transitive dependencies. It also checks the shared helpers, Motion and all four preview runtimes. Each version keeps its own revision and can be selected independently for the compiler and runtime.
 
 When promoting a new default, verify the published archive against the reviewed release. Update the exact npm aliases and replay lockfile, the [revision list](browser/builds.js), [bundle paths](bundle.mjs) and [worker selection](browser/worker.js). Verify each compiler on the same input. A release with a different implementation needs a separate bundled entry. Removing a release makes that version unavailable on the next deployment. No fragment can supply a module or network URL.
 
@@ -74,14 +74,14 @@ Examples are limited to one template, JSON data and CSS (40,000 bytes combined).
 
 The browser, offline build and [MCP tools](../../docs/playground-mcp.md) use the same [codec](browser/share.js). It encodes the UTF-8 project JSON with base64url. It chooses the zlib-compressed `#code=2.` form only when smaller, otherwise it keeps `#code=1.`. Existing links still open. Compression happens locally wherever the codec runs, without a storage service or link shortener.
 
-Run `node apps/playground/measure-links.mjs` from the repository root to reproduce these measurements. Both encodings include the compiler and preview runtime pins for 0.0.1-alpha.11. Values include the full HTTPS URLs in bytes. The GitHub columns include the issue template, both versions, the encoded inner fragment and the steps “Open Data & CSS 🌱”. A diagnostic or more steps change the total.
+Run `node apps/playground/measure-links.mjs` from the repository root to reproduce these measurements. Both encodings include the compiler and preview runtime pins for 0.0.1-alpha.12. Values include the full HTTPS URLs in bytes. The GitHub columns include the issue template, both versions, the encoded inner fragment and the steps “Open Data & CSS 🌱”. A diagnostic or more steps change the total.
 
 | Example | Source bytes | Playground v1 | Playground now | GitHub v1 | GitHub now |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Tiny template | 6 | 168 | 148 | 371 | 351 |
-| Water a seedling | 2,354 | 3,440 | 1,570 | 3,643 | 1,773 |
-| Repeated CSS | 19,006 | 26,168 | 300 | 26,371 | 503 |
-| Distinct Unicode characters in JSON | 39,999 | 53,498 | 36,064 | 53,701 | 36,267 |
+| Tiny template | 6 | 168 | 148 | 399 | 379 |
+| Water a seedling | 2,354 | 3,440 | 1,570 | 3,671 | 1,801 |
+| Repeated CSS | 19,006 | 26,168 | 300 | 26,399 | 531 |
+| Distinct Unicode characters in JSON | 39,999 | 53,498 | 36,064 | 53,729 | 36,295 |
 
 The playground tests its own GitHub prefill budget at 4,096 encoded bytes. The final row exceeds it. Other apps may cut off shorter links. If a link fails or reopens with different text, **copy the source** from each of the Template, Data and CSS tabs into separate code blocks or attachments. Include the Motion setting. Preserve invalid JSON as text. Review each file for private information before sharing.
 

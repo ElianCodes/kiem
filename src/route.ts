@@ -30,6 +30,7 @@ export interface ProjectConfig extends RedirectConfig {
   blog?: boolean | Record<string, unknown>
   docs?: boolean | Record<string, unknown>
   markdown?: boolean
+  markdownHeadingIds?: boolean
   tailwind?: boolean
   site?: string
   /** Exact same-origin POST paths delegated to the host during static link checks. */

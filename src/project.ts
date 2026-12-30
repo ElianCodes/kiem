@@ -98,7 +98,7 @@ export async function discover(root: string, loadModule: (file: string) => Promi
 
 export async function discoverProject(root: string, loadModule: (file: string) => Promise<Loader>, backend?: Compiler, providers: Provider[] = []) {
   const config = readConfig(root)
-  const content = config.markdown ? await loadMarkdown(root) : undefined
+  const content = config.markdown ? await loadMarkdown(root, config.markdownHeadingIds) : undefined
   // CSS is built later, but every route needs its provider before any loader runs.
   if (config.tailwind) resolveFeature(root, 'tailwind')
   const preserve = config.experimental?.motion ? motionAttributes : undefined
@@ -169,7 +169,7 @@ export async function discoverProject(root: string, loadModule: (file: string) =
       let input = source(path)
       if (file.endsWith('.md')) {
         requireMarkdown(config, path)
-        input = content!.page(input)
+        input = content!.page(input, path)
       }
       const template = compileDocument({
         version: 1, source: input, file: path, kind: 'page', layouts: names, preserve,
@@ -206,7 +206,7 @@ export async function discoverProject(root: string, loadModule: (file: string) =
   const allProviders = [...providers, ...generated.providers]
   const publication = planPublication(allProviders, config.trailingSlash)
   const outputsToCheck = [...publication.templates.values()].flatMap(list => list.map(item => item.output))
-  const artifacts = collectArtifacts(allProviders, files(join(root, 'public'), '', true), outputsToCheck, site)
+  const artifacts = collectArtifacts(allProviders, files(join(root, 'public'), '', true), outputsToCheck, site, generated.overrides)
   for (const name of ['blog', 'docs'] as const) {
     const settings = config[name]
     if (!settings || settings === true) continue

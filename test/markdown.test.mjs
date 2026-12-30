@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { JSDOM } from 'jsdom'
-import { buildSite } from '../lib/build.js'
+import { analyze, buildSite } from '../lib/build.js'
 import { add } from '../lib/scaffold.js'
 import { formatDocument } from '../lib/format.js'
 import { compile } from '../lib/template.js'
@@ -116,4 +116,37 @@ test('article sections ignore headings in fences and reject broken anchors or un
   await assert.rejects(build(heading + heading), /topic\.md repeats the anchor #fixed/)
   await assert.rejects(build('## Missing ID'), /topic\.md needs a stable link/)
   await assert.rejects(build(heading + '~~~ts @src/absent.ts\n~~~'), /@src\/absent.ts/)
+})
+
+test('opt-in heading IDs preserve inbound links in pages and loader fragments after edits', async t => {
+  const { root, write, doc } = project(t)
+  const route = 'pages/notes.md'
+  const source = [
+    '# Notes', '', '## Using an *environment* variable', '',
+    '## Café!', '', '## Café', '', '## 東京', '', '[Jump](#%E6%9D%B1%E4%BA%AC)', '',
+    '## Old', '', '## [Custom](#old)', '', '<span id="legacy"></span>', '', '## Legacy',
+    '', '~~~md', '## Not a heading', '~~~',
+  ].join('\n')
+  write(route, source)
+  write('pages/index.kiem', '<a href="/notes/#using-an-environment-variable">Guide</a><article data-markdown="post" />')
+  write('pages/index.page.ts', "import source from './notes.md?raw'\nexport const load = ({ markdown }) => ({ post: markdown(source) })")
+  add(root, ['markdown'])
+  const files = ['index.html', 'notes/index.html']
+  await buildSite(root)
+  for (const page of files) assert.equal(doc(page).querySelector('h2[id]'), null)
+  writeFileSync(join(root, 'kiem.config.json'), '{"markdown":true,"markdownHeadingIds":true}')
+  const problems = async () => (await analyze(root, { links: true })).flatMap(r => r.links.filter(l => l.problem).map(l => l.problem))
+  for (const input of [source, source.replace('Using an *environment* variable', '[Renamed](#using-an-environment-variable)')]) {
+    write(route, input)
+    await buildSite(root)
+    assert.deepEqual(await problems(), [])
+    for (const page of files) {
+      const rendered = doc(page)
+      assert.deepEqual([...rendered.querySelectorAll('h2')].map(h => h.id),
+        ['using-an-environment-variable', 'café', 'café-2', '東京', 'old-2', 'old', 'legacy-2'])
+      assert.equal(rendered.querySelectorAll('#legacy').length, 1)
+    }
+  }
+  write(route, source.replace('Using an *environment* variable', 'Missing'))
+  assert.deepEqual(await problems(), ['missing anchor'])
 })

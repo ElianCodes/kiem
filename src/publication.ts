@@ -21,7 +21,13 @@ export interface PublicationEntry {
   document?: import('./document.js').MarkdownDocument
 }
 
+export function editionKey(edition: EditionKey) {
+  return JSON.stringify([edition.sourceSet, edition.id, edition.locale, edition.version])
+}
+
 export interface Artifact {
+  /** Exact page or aggregate edition that owns this public output. */
+  edition: EditionKey
   owner: string
   path: string
   sources: string[]
@@ -85,7 +91,7 @@ export function planPublication(providers: Provider[], slash?: RedirectConfig['t
       const source = entry.sources[0] ?? file
       if (!provider.templates.includes(entry.template))
         throw issue('CONTENT_OWNER', 'project', 'No provider owns this template.', { file })
-      const key = JSON.stringify([edition.sourceSet, edition.id, edition.locale, edition.version])
+      const key = editionKey(edition)
       const first = editions.get(key)
       if (first) throw issue('CONTENT_DUPLICATE_EDITION', 'project', 'Duplicate edition ' + key, {
         file: source, related: [{ file: first, message: 'First edition.' }],

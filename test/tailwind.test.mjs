@@ -1,5 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { pathToFileURL } from 'node:url'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -36,20 +38,65 @@ test('Tailwind scans Kiem pages, components, Markdown and loader files, excludin
   assert.doesNotMatch(css, /\.italic\{/)
 })
 
-const sheet = '/_kiem/tailwind.css'
+const devSheet = '/_kiem/tailwind.css'
+const sheetName = bytes => '/_kiem/tailwind-' + createHash('sha256').update(bytes).digest('hex').slice(0, 12) + '.css'
 
 test('Tailwind stays opt-in and adds no browser JavaScript', async (t) => {
   const root = await site(t)
   const client = join(root, 'dist/client')
   const html = () => readFile(join(client, 'index.html'), 'utf8')
-  await buildSite(root)
-  assert.ok(!(await html()).includes(sheet))
-  await assert.rejects(readFile(join(client, sheet)), { code: 'ENOENT' })
+  const [plain] = await buildSite(root)
+  assert.doesNotMatch(await html(), /\/_kiem\/tailwind/)
+  assert.deepEqual(plain.stylesheets, [])
   add(root, ['tailwind'])
   const [route] = await buildSite(root)
   assert.equal(route.jsBytes, 0)
+  const sheet = route.stylesheets[0].source
   assert.equal((await html()).split(sheet).length, 2)
+  await assert.rejects(readFile(join(client, devSheet)), { code: 'ENOENT' })
   assert.match(await readFile(join(client, sheet), 'utf8'), /\.font-bold\{/)
+})
+
+test('the final Tailwind bytes determine the URL in static HTML, reports, Node and Worker responses', async t => {
+  const root = await site(t)
+  const client = join(root, 'dist/client')
+  add(root, ['tailwind', 'node', 'cloudflare'])
+  await writeFile(join(root, 'src/pages/live.kiem'), '<h1 class="font-bold">Live</h1>')
+  await writeFile(join(root, 'src/pages/live.page.ts'), "export const render = 'request'")
+  async function check() {
+    const checked = await analyze(root, { links: true })
+    const reports = await buildSite(root)
+    const manifest = JSON.parse(await readFile(join(root, 'dist/kiem-manifest.json'), 'utf8'))
+    const source = reports.find(route => route.path === '/').stylesheets[0].source
+    const bytes = await readFile(join(client, source))
+    assert.equal(source, sheetName(bytes))
+    assert.ok(checked.find(route => route.path === '/').links.some(link => link.target === source && link.kind === 'file'))
+    for (const routes of [checked, reports, manifest.routes]) {
+      assert.equal(routes.length, 2)
+      for (const route of routes) assert.deepEqual(route.stylesheets, [{ source, bytes: bytes.length }])
+    }
+    const load = file => import(pathToFileURL(join(root, 'dist', file)).href + '?build=' + source)
+    const { handler } = await load('server/entry.mjs')
+    const { default: worker } = await load('worker.mjs')
+    const request = new Request('https://kiem.test/live/')
+    for (const html of [
+      await readFile(join(client, 'index.html'), 'utf8'),
+      await (await handler(request)).text(),
+      await (await worker.fetch(request, {})).text(),
+    ]) {
+      assert.ok(html.includes('href="' + source + '"'))
+      assert.equal(html.split('/_kiem/tailwind').length, 2)
+    }
+    return { source, css: bytes.toString() }
+  }
+  const first = await check()
+  assert.match(first.css, /\.p-4\{/)
+  await writeFile(join(root, 'src/pages/index.kiem'), '<div class="p-8"><Card /></div>')
+  const second = await check()
+  assert.match(second.css, /\.p-8\{/)
+  assert.doesNotMatch(second.css, /\.p-4\{/)
+  assert.notEqual(first.source, second.source)
+  await assert.rejects(readFile(join(client, first.source)), { code: 'ENOENT' })
 })
 
 // Use the Vite middleware directly, without a network socket.
@@ -59,7 +106,8 @@ async function get(vite, url) {
   const headers = new Map()
   res.setHeader = (key, value) => headers.set(key, value)
   res.getHeader = (key) => headers.get(key)
-  res.writeHead = (status) => {
+  res.writeHead = (status, values) => {
+    if (url === devSheet) assert.equal(values['Cache-Control'], 'no-store')
     res.statusCode = status
     return res
   }
@@ -74,10 +122,10 @@ test('development styles reflect edited classes without stale utilities', async 
   add(root, ['tailwind'])
   const vite = await createDevServer(root, 5173, true)
   t.after(() => vite.close())
-  assert.ok((await get(vite, '/')).includes(sheet))
-  assert.match(await get(vite, sheet), /\.p-4\{/)
+  assert.ok((await get(vite, '/')).includes(devSheet))
+  assert.match(await get(vite, devSheet), /\.p-4\{/)
   await writeFile(join(root, 'src/pages/index.kiem'), '<p class="p-8">Edited</p>')
-  const css = await get(vite, sheet)
+  const css = await get(vite, devSheet)
   assert.match(css, /\.p-8\{/)
   assert.doesNotMatch(css, /\.p-4\{/)
 })
@@ -85,16 +133,17 @@ test('development styles reflect edited classes without stale utilities', async 
 test('theme changes reach dev and check, and disabling Tailwind leaves the theme intact', async (t) => {
   const root = await site(t)
   const theme = join(root, 'src/styles/tailwind.css')
-  const css = join(root, 'dist/client', sheet)
   const source = '@theme { --color-sprout: #bada55; }'
   await writeFile(join(root, 'src/pages/index.kiem'), '<div class="text-sprout">Hello</div>')
   add(root, ['tailwind'])
   const vite = await createDevServer(root, 5173, true)
   t.after(() => vite.close())
-  assert.doesNotMatch(await get(vite, sheet), /\.text-sprout\{/)
+  assert.doesNotMatch(await get(vite, devSheet), /\.text-sprout\{/)
   await writeFile(theme, source)
-  const edited = await get(vite, sheet)
+  const edited = await get(vite, devSheet)
   assert.match(edited, /\.text-sprout\{/)
+  const sheet = sheetName(edited)
+  const css = join(root, 'dist/client', sheet)
   const [checked] = await analyze(root)
   assert.deepEqual(checked.stylesheets, [{ source: sheet, bytes: Buffer.byteLength(edited) }])
   await assert.rejects(readFile(css), { code: 'ENOENT' })
@@ -111,7 +160,8 @@ test('theme changes reach dev and check, and disabling Tailwind leaves the theme
 test('Tailwind reports a failed theme and a reserved asset without replacing the last build', async (t) => {
   const root = await site(t)
   add(root, ['tailwind'])
-  await buildSite(root)
+  const [report] = await buildSite(root)
+  const sheet = report.stylesheets[0].source
   const css = join(root, 'dist/client', sheet)
   const original = await readFile(css, 'utf8')
   const file = 'src/styles/tailwind.css'

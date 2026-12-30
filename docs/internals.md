@@ -149,7 +149,9 @@ The [website config](../site/kiem.config.json) sets `site` to an HTTP(S) origin.
 
 `kiem add tailwind` sets a boolean in `kiem.config.json`. [The integration](../src/tailwind.ts) loads on demand, imports the Tailwind base stylesheet automatically and appends the optional `src/styles/tailwind.css`. Oxide scans `.kiem`, `.html`, `.md`, `.ts`, `.js` and `.mjs` files under `src`. Spell utility names in full. An expression assembled from pieces such as `bg-` and a color name cannot be inferred reliably.
 
-A single minified `/_kiem/tailwind.css` is linked from static and dynamic pages. The Vite middleware regenerates CSS on request during development. The alpha includes the build dependencies in the framework install even if the feature is off. The disabled path skips loading the compiler, scanning and shipping CSS.
+Kiem hashes the final minified bytes once per build. The first 12 lowercase hexadecimal digits of SHA-256 form `/_kiem/tailwind-<hash>.css`. Static HTML, the Node and Worker request tables, the manifest and `kiem why --css` use that URL. Identical bytes keep the same name. The [Tailwind tests](../test/tailwind.test.mjs) change a utility class and verify the replacement link on both adapters.
+
+During development Vite serves `/_kiem/tailwind.css` with `Cache-Control: no-store`. This lets the same document request the current stylesheet after a source edit. No build emits that alias. Disabling Tailwind skips the compiler, scan and stylesheet.
 
 ## 6. Inspect it yourself
 

@@ -4,6 +4,7 @@ import { describeClient } from './describe-client.js'
 import { describeGenerator } from './generator.js'
 import type { Report } from './build.js'
 import { describeLink, type LocalLink } from './links.js'
+import { isTailwindPath } from './tailwind.js'
 
 type Options = { motion?: boolean; js?: boolean; css?: boolean; server?: boolean; links?: boolean; root?: string }
 type Resource = Report['scripts'][number]
@@ -29,7 +30,7 @@ function cssSize(r: Report) {
 function source(item: Resource) {
   if (runtime(item)) return 'Kiem runtime · ' + item.source
   if (item.bytes === null || !item.source.startsWith('/')) return item.source
-  if (item.source === '/_kiem/tailwind.css') return 'Tailwind · ' + item.source
+  if (isTailwindPath(item.source)) return 'Tailwind · ' + item.source
   if (item.source.startsWith('/_kiem/motion-')) return 'Kiem Motion · ' + item.source
   return 'public' + item.source
 }

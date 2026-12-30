@@ -83,6 +83,15 @@ async function npm(cwd, ...args) {
   return stdout
 }
 
+function builtTailwind(client) {
+  const html = readFileSync(join(client, 'index.html'), 'utf8')
+  const link = html.match(/href="(\/_kiem\/tailwind-([0-9a-f]{12})\.css)"/)
+  assert.ok(link, 'Missing generated Tailwind stylesheet')
+  const css = readFileSync(join(client, link[1]))
+  assert.equal(createHash('sha256').update(css).digest('hex').slice(0, 12), link[2])
+  return css.toString()
+}
+
 // Include source, generated output, lockfiles and installed packages. A read-only
 // command must leave the entire consumer untouched, even when it exits in error.
 function projectDigest(root) {
@@ -463,7 +472,7 @@ try {
   writeFileSync(join(minimal, 'src/pages/hello.md'), '# Hello Kiem')
   writeFileSync(join(minimal, 'src/pages/index.kiem'), '<h1 class="font-bold">Hello</h1>')
   assert.equal((await cli('build')).routes.length, 2)
-  assert.match(readFileSync(join(minimal, 'dist/client/_kiem/tailwind.css'), 'utf8'), /\.font-bold/)
+  assert.match(builtTailwind(join(minimal, 'dist/client')), /\.font-bold/)
   assert.match(readFileSync(join(minimal, 'dist/client/hello/index.html'), 'utf8'), /Hello Kiem/)
   await packageLifecycle(minimal, minimalBin, cli)
   await dev(site, async get => {
@@ -471,7 +480,9 @@ try {
     assert.equal(home.status, 200)
     const html = await home.text()
     assert.ok(html.includes('/@vite/client') && html.includes('data-on-click="count++"'))
-    assert.equal((await get('/_kiem/tailwind.css')).status, 200)
+    const css = await get('/_kiem/tailwind.css')
+    assert.equal(css.status, 200)
+    assert.equal(css.headers.get('cache-control'), 'no-store')
     assert.equal((await get('/guide/')).status, 404)
     console.log('PASS dev counter and Tailwind, no local guide')
   })
@@ -484,10 +495,11 @@ try {
   assert.doesNotMatch(html, /\/_kiem\/motion-/)
   const script = html.match(/src="(\/_kiem\/client-[\w-]+\.js)"/)?.[1]
   assert.ok(script && readFileSync(join(client, script)).length, 'Missing counter runtime')
-  for (const href of ['https://kiem.build/guide/', 'https://kiem.build/docs/cli/', '/_kiem/tailwind.css'])
+  for (const href of ['https://kiem.build/guide/', 'https://kiem.build/docs/cli/'])
     assert.ok(html.includes('href="' + href + '"'), 'Missing link to ' + href)
   assert.ok(!existsSync(join(client, 'guide')))
-  for (const file of ['style.css', '_kiem/tailwind.css']) assert.ok(readFileSync(join(client, file)).length)
+  assert.ok(readFileSync(join(client, 'style.css')).length)
+  assert.ok(builtTailwind(client).length)
   console.log('PASS isolated npm install and production build · Kiem ' + version)
 } finally {
   server.close()

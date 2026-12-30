@@ -98,7 +98,11 @@ Kiem finds presets in templates and standalone Markdown pages. For HTML inserted
 
 ## [Add Tailwind CSS](#tailwind)
 
-Run `kiem add tailwind`. Kiem scans the source tree, compiles Tailwind v4 with Oxide and inserts a link to `/_kiem/tailwind.css`. Write complete utility names so the scanner can find them. A custom theme is optional.
+Run `kiem add tailwind`. Kiem scans the source tree, compiles Tailwind v4 with Oxide and links the same stylesheet from static and request pages. Write complete utility names so the scanner can find them.
+
+A build emits `/_kiem/tailwind-<hash>.css`. The hash changes when the compiled CSS changes. Use `kiem why / --css` to see the generated URL and byte count. Remove any hand-written link to `/_kiem/tailwind.css`. Only the dev server uses that stable URL, recompiling on demand and sending `Cache-Control: no-store`.
+
+For an optional theme, add this file.
 
 ```css src/styles/tailwind.css
 @theme {

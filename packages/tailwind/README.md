@@ -24,7 +24,8 @@ To add a theme, create `src/styles/tailwind.css`. Kiem already imports Tailwind.
 <p class="text-sprout font-bold">First shoots</p>
 ```
 
-Kiem links the generated stylesheet and adds no browser JavaScript. Run
-`npm run kiem -- why / --css` to see the stylesheet and its size.
+Kiem links the generated stylesheet and adds no browser JavaScript. Builds
+use `/_kiem/tailwind-<hash>.css` so the URL changes with the compiled CSS.
+Run `npm run kiem -- why / --css` to see the URL and size.
 Disabling Tailwind removes the generated stylesheet on the next build and
 keeps your theme file.

@@ -46,7 +46,7 @@ test('why lists only the runtime features used by the selected route', () => {
 test('why distinguishes form actions, request rendering and endpoints', () => {
   const form = { ...page, loader: 'src/pages/index.page.ts', methods: ['GET', 'HEAD', 'POST'] }
   const request = { ...interactive, mode: 'request', loader: form.loader, clientPaths: undefined,
-    stylesheets: [{ source: '/_kiem/tailwind.css', bytes: 1300 }] }
+    stylesheets: [{ source: '/_kiem/tailwind-abc123def456.css', bytes: 1300 }] }
   const api = { ...page, file: 'src/pages/api/join.ts', loader: 'src/pages/api/join.ts', methods: ['POST'], mode: 'request' }
   const action = plain([form], { server: true })
   assert.match(action, /static \+ POST/)
@@ -57,7 +57,7 @@ test('why distinguishes form actions, request rendering and endpoints', () => {
   assert.match(report, /No request was made/)
   assert.match(report, /Bindings +src\/components\/Counter.kiem/)
   assert.match(report, /CSS +1,300 B \+ unknown/)
-  assert.match(report, /Tailwind · \/_kiem\/tailwind.css/)
+  assert.match(report, /Tailwind · \/_kiem\/tailwind-abc123def456\.css/)
   const endpoint = plain([api], {})
   assert.match(endpoint, /API · POST\n +Handler +src\/pages\/api\/join.ts/)
   assert.doesNotMatch(endpoint, /0 B|Page|Bindings/)

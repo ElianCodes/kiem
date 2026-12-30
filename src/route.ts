@@ -111,6 +111,7 @@ export interface Page {
   motionHref?: string
   motionTrace?: MotionTrace
   tailwind?: boolean
+  tailwindHref?: string
   markdown?: MarkdownRenderer
   sharedData?: Data
   binding?: import('./publication.js').Binding
@@ -169,8 +170,9 @@ export async function documentFor(
     ].filter(Boolean).join('')
     html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title>${head}</head><body>${html}</body></html>`
   }
-  if (page.tailwind) {
-    const link = '<link rel="stylesheet" href="/_kiem/tailwind.css">'
+  const tailwindHref = page.tailwindHref ?? (page.tailwind ? '/_kiem/tailwind.css' : undefined)
+  if (tailwindHref) {
+    const link = `<link rel="stylesheet" href="${tailwindHref}">`
     const head = /<head(?:\s[^>]*)?>/i
     if (head.test(html)) html = html.replace(head, (tag) => tag + link)
     else html = html.replace(/<html(?:\s[^>]*)?>/i, (tag) => tag + '<head>' + link + '</head>')

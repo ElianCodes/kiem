@@ -53,13 +53,17 @@ try {
     assert.match(await response.text(), /Hello, Eli&amp;an!/)
   })
 
-  await check('examples/cloudflare', async ({ client, entry }) => {
+  await check('examples/cloudflare', async ({ client, entry, routes }) => {
     const { default: worker } = await entry('worker.mjs')
     const env = { ASSETS: { fetch: createApp(client, async () => undefined) } }
     const response = await worker.fetch(request('/plant?seed=Peas%20%26%20beans'), env)
     assert.equal(response.status, 200)
-    assert.match(await response.text(), /Peas &amp; beans is in the ground\./)
-    const css = await worker.fetch(request('/_kiem/tailwind.css'), env)
+    const html = await response.text()
+    assert.match(html, /Peas &amp; beans is in the ground\./)
+    const sheet = routes.find(route => route.path === '/plant').stylesheets[0]
+    assert.match(sheet.source, /^\/_kiem\/tailwind-[0-9a-f]{12}\.css$/)
+    assert.ok(html.includes('href="' + sheet.source + '"'))
+    const css = await worker.fetch(request(sheet.source), env)
     assert.equal(css.status, 200)
     assert.match(await css.text(), /\.text-4xl\b/)
   })

@@ -134,10 +134,13 @@ test('markup checks ignore comments and scripts but protect layouts, components,
   p.write('src/pages/index.kiem', '<!-- data-markdown --><script>let s = "data-scroll"</script>')
   p.write('src/components/Card.kiem', '<p>Read</p>\n<section DATA-MARKDOWN="body"></section>')
   p.write('src/layouts/Page.kiem', '<main data-scroll="fade-up"><slot /></main>')
+  p.write('src/pages/style.kiem', '<link rel="stylesheet" href="/_kiem/tailwind-abc123def456.css">')
   p.write('src/styles/tailwind.css', '@theme {}')
   const names = ['markdown', 'motion', 'tailwind']
   const plan = await p.command('remove', names, true)
-  assert.deepEqual(plan.blockers.map(b => b.file), ['src/components/Card.kiem', 'src/layouts/Page.kiem', 'src/styles/tailwind.css'])
+  assert.deepEqual(plan.blockers.map(b => b.file), [
+    'src/components/Card.kiem', 'src/layouts/Page.kiem', 'src/styles/tailwind.css', 'src/pages/style.kiem',
+  ])
   assert.equal(plan.blockers[0].line, 2)
   await assert.rejects(p.command('remove', names), code('INTEGRATION_IN_USE'))
   assert.equal(p.read('src/styles/tailwind.css'), '@theme {}')

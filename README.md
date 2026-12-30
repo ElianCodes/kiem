@@ -218,7 +218,7 @@ The Cloudflare example submits a plain GET form to `/plant`. Set `"cloudflareDom
 
 ### Tailwind CSS
 
-Run `kiem add tailwind` in a project. Write full utility classes in markup. Kiem scans the source tree, compiles Tailwind v4 and links `/_kiem/tailwind.css`. Put custom `@theme` declarations in `src/styles/tailwind.css`. Kiem handles the base import. See [the example theme](examples/cloudflare/src/styles/tailwind.css).
+Run `kiem add tailwind` in a project. Write full utility classes in markup. Kiem scans the source tree, compiles Tailwind v4 and links `/_kiem/tailwind-<hash>.css` in production. Run `kiem why / --css` to see the generated URL and size. Put custom `@theme` declarations in `src/styles/tailwind.css`. Kiem handles the base import. See [the example theme](examples/cloudflare/src/styles/tailwind.css).
 
 ### Upgrade a project using optional packages
 

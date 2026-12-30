@@ -1,9 +1,9 @@
 /// <reference lib="dom.asynciterable" />
 import { decodePathname } from './path-segments.js'
-import { openAsBlob } from 'node:fs'
+import { staticResponse } from './static-response.js'
 import { realpath, stat } from 'node:fs/promises'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
-import { extname, isAbsolute, join, relative } from 'node:path'
+import { extname, isAbsolute, join, relative, sep } from 'node:path'
 import { Readable } from 'node:stream'
 import { isRead, methodNotAllowed, supported } from './endpoint.js'
 import { pipeline } from 'node:stream/promises'
@@ -42,7 +42,7 @@ const types: Record<string, string> = {
 
 const missing = () => new Response('Not Found', { status: 404 })
 
-async function staticFile(directory: string, pathname: string): Promise<Response> {
+async function staticFile(directory: string, pathname: string, request: Request, fallback = false): Promise<Response> {
   try {
     const root = await realpath(directory)
     let file = join(root, pathname)
@@ -53,17 +53,15 @@ async function staticFile(directory: string, pathname: string): Promise<Response
       if (isAbsolute(part) || part.split(/[\\/]/).some((s, i) => s.startsWith('.') && (i !== 0 || s !== '.well-known'))) {
         return missing()
       }
-      const info = await stat(file)
+      const info = await stat(file, { bigint: true })
       if (info.isFile()) {
         if (part === '.well-known') return missing()
-        const headers = {
-          'Content-Type': part === join('.well-known', 'api-catalog')
-            ? 'application/linkset+json'
-            : types[extname(file).toLowerCase()] ?? 'application/octet-stream',
-          'Content-Length': String(info.size),
-          'X-Content-Type-Options': 'nosniff',
-        }
-        return new Response(await openAsBlob(file), { headers })
+        const type = part === join('.well-known', 'api-catalog')
+          ? 'application/linkset+json'
+          : types[extname(file).toLowerCase()] ?? 'application/octet-stream'
+        // A symlink or directory alias must not inherit another URL's fingerprint.
+        const direct = pathname === '/' + part.split(sep).join('/') ? pathname : undefined
+        return await staticResponse(request, file, direct, type, info, fallback)
       }
       if (!info.isDirectory()) return missing()
       file = join(file, 'index.html')
@@ -85,11 +83,8 @@ export function createApp(directory: string, handler: Handler): (req: Request) =
       if (!response) {
         if (!isRead(request.method)) return methodNotAllowed()
         const file = handler.flatPages?.has(pathname!) ? pathname + '.html' : pathname!
-        response = await staticFile(directory, file)
-        if (response.status === 404) {
-          const fallback = await staticFile(directory, '/404.html')
-          if (fallback.ok) response = new Response(fallback.body, { status: 404, headers: fallback.headers })
-        }
+        response = await staticFile(directory, file, request)
+        if (response.status === 404) response = await staticFile(directory, '/404.html', request, true)
       }
       if (request.method !== 'HEAD') return response
       await response.body?.cancel()

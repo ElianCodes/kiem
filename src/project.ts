@@ -385,7 +385,7 @@ export function serverRoutes(root: string, routes: Route[]) {
     const data = action ? { ...endpoint, actionPaths: route.paths } :
       'template' in route ? {
         ...endpoint, template: route.template, components: route.components,
-        clientSources: route.clientSources, clientScript: route.clientScript, tailwind: route.tailwind,
+        clientSources: route.clientSources, clientScript: route.clientScript, tailwindHref: route.tailwindHref,
         generator: route.generator, motionHref: route.motionHref,
       } : endpoint
     return `[${JSON.stringify(data)}, ${action ? '{ POST: m' + i + ' }' : 'm' + i}]`

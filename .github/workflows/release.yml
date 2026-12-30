@@ -4,7 +4,7 @@ on:
   # environment rules even after merging. Both publishers trust main only.
   push:
     branches: [main]
-    paths: [package.json]
+    paths: [package.json, scripts/examples/refresh.json]
   # Manual runs only build and test. Retry the original push run to publish.
   workflow_dispatch:
 
@@ -29,6 +29,7 @@ jobs:
       tag: ${{ steps.plan.outputs.tag }}
       extension: ${{ steps.plan.outputs.extension }}
       examples: ${{ steps.targets.outputs.repos }}
+      refresh: ${{ steps.refresh.outputs.version }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -50,8 +51,25 @@ jobs:
             node scripts/release.mjs version current
           fi
 
+      - id: refresh
+        name: Validate an explicit refresh against the published release
+        if: github.event_name == 'push' && steps.plan.outputs.publish == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet HEAD^1 HEAD -- scripts/examples/refresh.json; then exit 0; fi
+          node scripts/release.mjs version current
+          version=$(node -p "require('./package.json').version")
+          tag="v$version"
+          commit=$(git rev-parse "$tag^{commit}")
+          git merge-base --is-ancestor "$commit" HEAD
+          jq -e --arg v "$version" --arg sha "$commit" '.version == $v and .revision == $sha' scripts/examples/refresh.json
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" |
+            jq -e --arg sha "$commit" --arg tag "$tag" '.draft == false and .target_commitish == $sha and .tag_name == $tag'
+          test "$(npm view "create-kiem@$version" version)" = "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - id: targets
-        if: github.event_name == 'push' && steps.plan.outputs.publish == 'true'
+        if: github.event_name == 'push' && (steps.plan.outputs.publish == 'true' || steps.refresh.outputs.version != '')
         run: echo "repos=$(node scripts/examples/targets.mjs)" >> "$GITHUB_OUTPUT"
 
       - name: Check the published installation guide from the runner
@@ -214,6 +232,22 @@ jobs:
     with:
       target: ${{ matrix.target }}
       version: ${{ needs.plan.outputs.version }}
+
+  # Recreate example PRs after fixing the updater, without rerunning any publisher.
+  refresh-examples:
+    needs: plan
+    if: github.event_name == 'push' && needs.plan.outputs.publish == 'false' && needs.plan.outputs.refresh != ''
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(needs.plan.outputs.examples) }}
+    uses: ./.github/workflows/update-examples.yml
+    with:
+      target: ${{ matrix.target }}
+      version: ${{ needs.plan.outputs.refresh }}
 
   marketplace:
     if: needs.plan.outputs.extension != ''

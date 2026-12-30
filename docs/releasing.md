@@ -120,6 +120,8 @@ The private **Kiemlabs Example Updates** app needs Contents and Pull requests re
 
 Follow the PR links in the release summary. A fresh runner without app access tests each proposed commit. An example failure leaves the npm release in place. Fix the cause and retry the failed job on the original release run. The app reuses its `automation/kiem` branch, skips current pins and refuses downgrades or manual commits on that branch. Keep manual fixes on a separate branch.
 
+If the updater itself needs a fix, retrying the original run would execute the old code. To request a fresh set of example PRs, change `scripts/examples/refresh.json` in the fix PR. Set `version` and `revision` to the current public version and its exact release commit. Increment `attempt` to repeat for the same version. The push verifies the tag, published GitHub release and installer. Only the example update jobs run for this request. A signed GitHub commit must retain the example app as author and its recorded base as the final parent when GitHub is the committer.
+
 ## Verify or retry
 
 Inspect the `kiem-release` artifact for one npm archive per entry in the release list, the VSIX and `SHA512SUMS`. After a Marketplace update, verify [kiem-build.kiem](https://marketplace.visualstudio.com/items?itemName=kiem-build.kiem) in a clean VS Code profile.

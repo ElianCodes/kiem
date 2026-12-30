@@ -12,6 +12,22 @@ import { nextVersion, releasePackages, versionFiles } from './release.mjs'
 const repo = 'Kiemlabs/kiem'
 const [owner] = repo.split('/')
 const bot = 'github-actions[bot]'
+// Keep existing Actions proposals refreshable during the transition. A
+// renamed App still has the same numeric bot account. Never trust a suffix.
+function trustedAuthor(user, botId) {
+  return user.login === bot || (user.type === 'Bot' && /^[1-9]\d*$/.test(botId) && String(user.id) === botId)
+}
+
+export function proposalIdentity(env, gh) {
+  const { KIEM_RELEASE_APP_CLIENT_ID: client, KIEM_RELEASE_BOT_ID: id, APP_SLUG: slug } = env
+  if (!client && !id && !slug) return
+  assert.ok(client && id && slug && /^[a-z0-9-]+$/.test(slug), 'Incomplete release App configuration')
+  const user = JSON.parse(gh('api', 'users/' + slug + '[bot]'))
+  assert.ok(user.login === slug + '[bot]' && user.login !== bot && trustedAuthor(user, id),
+    'Unexpected release App identity')
+  return id
+}
+
 const branchFor = version => 'release/from-v' + version
 const run = (cwd, command, args) => execFileSync(command, args, { cwd, encoding: 'utf8' }).trim()
 const git = (cwd, ...args) => run(cwd, 'git', args)
@@ -108,7 +124,7 @@ async function mergedPull(sha, gh, wait) {
   assert.fail('No merged PR found for version change at ' + sha + '. Check the merge and retry this run.')
 }
 
-export async function verifyPush(dir, sha, gh, wait = sleep) {
+export async function verifyPush(dir, sha, gh, wait = sleep, botId) {
   assert.equal(git(dir, 'rev-parse', 'HEAD'), sha, 'Checkout does not match the pushed commit')
   const from = versionAt(dir, 'HEAD^1')
   if (versionAt(dir, 'HEAD') === from) return
@@ -116,7 +132,7 @@ export async function verifyPush(dir, sha, gh, wait = sleep) {
   assert.equal(pr.base.repo.full_name, repo)
   assert.equal(pr.base.ref, 'main')
   assert.equal(pr.head.repo.full_name, repo)
-  assert.equal(pr.user.login, bot)
+  assert.ok(trustedAuthor(pr.user, botId), 'Unexpected release PR author')
   assert.equal(pr.head.ref, branchFor(from))
   const release = verifyTree(dir, 'HEAD', from)
   const tag = 'v' + release.version
@@ -124,7 +140,7 @@ export async function verifyPush(dir, sha, gh, wait = sleep) {
   return release
 }
 
-export function prepare(dir, choice, gh) {
+export function prepare(dir, choice, gh, botId) {
   const { version } = versionFiles(dir)
   const tag = 'v' + version
   // The release merge also produces a push. Wait for its tag rather than
@@ -139,7 +155,7 @@ export function prepare(dir, choice, gh) {
   assert.ok(pulls.length <= 1)
   const [pr] = pulls
   if (pr) {
-    assert.equal(pr.user.login, bot, 'Refusing to overwrite a manually managed PR')
+    assert.ok(trustedAuthor(pr.user, botId), 'Refusing to overwrite a manually managed PR')
     assert.equal(pr.head.sha, old, 'Release branch changed during checkout')
   }
   // Reconstruct a pre-transfer proposal only to recover its reviewed bump.
@@ -175,11 +191,11 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   assert.equal(env.GITHUB_REPOSITORY, repo)
   assert.equal(env.GITHUB_REF, 'refs/heads/main')
   if (process.argv[2] === 'prepare') {
-    prepare(dir, process.argv[3] || 'auto', gh)
+    prepare(dir, process.argv[3] || 'auto', gh, proposalIdentity(env, gh))
   } else {
     assert.equal(process.argv[2], 'verify')
     assert.equal(env.GITHUB_EVENT_NAME, 'push')
-    const release = await verifyPush(dir, env.GITHUB_SHA, gh)
+    const release = await verifyPush(dir, env.GITHUB_SHA, gh, sleep, env.KIEM_RELEASE_BOT_ID)
     if (release) {
       const { version, tag, extension } = release
       appendFileSync(env.GITHUB_OUTPUT, `publish=true\nversion=${version}\ntag=${tag}\nextension=${extension ?? ''}\n`)

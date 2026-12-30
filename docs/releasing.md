@@ -6,13 +6,43 @@
 
 1. After a push to `main`, [Prepare version](../.github/workflows/version.yml) collects changes since the current npm version’s Git tag. It maintains one PR from `release/from-v<current-version>`. Further pushes refresh that PR.
 2. Review the changelog, every public npm manifest in the [release list](../scripts/release-packages.json), the generator’s pinned dependency, the lockfile, version badges and installation commands. Check whether `packages/vscode/package.json` has a higher version than at the previous release tag. Only that change schedules a Marketplace update.
-3. Check CI before merging. Approve the bot’s CI run if GitHub prompts you. If the branch is stale, run **Actions → Prepare version** on `main` to refresh it before merging. Keep feature work in separate PRs.
+3. Check CI before merging. With a configured release App, GitHub starts the checks on each proposal automatically. The default Actions bot needs approval when GitHub prompts you. If the branch is stale, run **Actions → Prepare version** on `main` to refresh it before merging. Keep feature work in separate PRs.
 4. Merge when ready. [Release](../.github/workflows/release.yml) runs on the push to `main` that changes `package.json`. Changes that leave the framework version untouched skip publication. For a version change, the workflow looks up the merged PR for the exact commit, checks the bot, source repository and branch, then regenerates the proposed tree from its first parent. A missing PR or a different tree stops the release before either publisher runs.
 5. After testing the merge commit, the workflow publishes each missing archive under the public `candidate` tag. The [release list](../scripts/release-packages.json) puts the framework first, integrations and adapters next, and the installer last. After verifying all immutable versions and archive digests, the workflow moves the installation tags in that order. It checks the registry versions, file integrity and npm tags before creating the Git tag and GitHub release. It then tests the public installation and publishes any scheduled extension update.
 
 Every green push to `main` [deploys the website and docs](../site/README.md) together, independently of package publication. The playground is deployed separately.
 
 The public install command is `npm create kiem my-site`. Until the first stable release, the workflow advances `latest` only after verifying every archive on `alpha`. Once a stable version exists, preview releases use only `alpha`. The unscoped generator pins the corresponding `@kiemlabs/kiem` release under the local alias `kiem`. Existing projects pinned to `@eliancodes/kiem` can keep their lockfiles.
+
+## Start release PR checks automatically
+
+Use a dedicated private GitHub App owned by Kiemlabs. Install it **only on
+Kiemlabs/kiem** with Contents and Pull requests read/write and the required
+metadata access. Disable webhooks. Keep it separate from the example update
+app. No npm, Actions administration, private key or personal token is needed.
+
+[GitHub requires approval for pull requests made with its built-in token](https://docs.github.com/en/actions/concepts/security/github_token).
+Configure [workload federation](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/workload-federation-in-github-apps)
+for the repository and `refs/heads/main`. Limit the policies to these paths.
+
+| Caller | Events | Reusable workflow |
+| --- | --- | --- |
+| `.github/workflows/version.yml` | `push` and `workflow_dispatch` | Direct |
+| `.github/workflows/release.yml` | `push` | `Kiemlabs/kiem/.github/workflows/version.yml@refs/heads/main` as `job_workflow_ref` |
+
+Set two **repository Actions variables**. `KIEM_RELEASE_APP_CLIENT_ID` is
+the App client ID. `KIEM_RELEASE_BOT_ID` is the numeric user ID from
+`gh api 'users/<app-slug>[bot]' --jq .id`, distinct from the App and
+installation IDs. Leave both unset for the built-in bot. A partial setup
+or an unexpected bot stops preparation before it can push.
+
+Run **Prepare version** on `main` after a normal merge. Check the author
+and the two automatic PR workflows. A pre-existing Actions PR keeps its
+original author until it merges. The App token is scoped to the one repo
+and supplies both Git and the PR API. The release verifier accepts only
+the existing Actions bot or the configured numeric bot identity, and still
+checks the entire release tree. This never approves a workflow or merges
+a PR. Keep the bot ID configured until any open App release has finished.
 
 ## Choose a version
 

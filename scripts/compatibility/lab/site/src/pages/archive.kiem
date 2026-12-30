@@ -1,0 +1,4 @@
+<Page title="Archive" summary="Published journal entries.">
+  <template slot="head"><script type="application/json" data-json="entries"></script></template>
+  <ul><li data-each="entry of entries">{{ entry.title }}</li></ul>
+</Page>

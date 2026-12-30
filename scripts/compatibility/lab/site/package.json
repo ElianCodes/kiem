@@ -1,0 +1,9 @@
+{
+  "name": "field-notes",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "prepare:site": "node prepare.mjs",
+    "build": "node prepare.mjs && kiem build --json"
+  }
+}

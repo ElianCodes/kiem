@@ -118,6 +118,9 @@ Motion is [experimental](rfcs/native-motion.md). The [compiler protocol](rfcs/co
 | [Component subdirectories #70](editor-compatibility.md#component-paths) | Defer nested lookup. Use a flat, unique name such as `BlogCard.kiem`. |
 | [Typed props #71](component-contracts.md) | Defer declarations. Type loader data and exercise bindings with populated and empty lists. |
 | [TypeScript browser entries #73](browser-entries.md) | Defer automatic bundling. Link an ordinary module from `public/` and measure imports separately. |
+| [Named routes #79](named-routes.md) | Revise the proposal before adoption. Keep file routes, explicit redirects and ordinary links. |
+
+For a worked upgrade, follow the [starter and server checks](upgrade-alpha11.md) and the [mixed site and browser comparison](upgrade-web.md). The signed-off scope is alpha.11. Beta readiness remains open in [#55](https://github.com/Kiemlabs/kiem/issues/55).
 
 ## Reviewing a break
 

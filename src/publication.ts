@@ -1,0 +1,118 @@
+import { issue } from './diagnostic.js'
+import { pageURL, type RedirectConfig } from './redirects.js'
+import type { Data, Params } from './route.js'
+
+export interface EditionKey {
+  sourceSet: string
+  id: string
+  locale: string | null
+  version: string | null
+}
+
+export interface PublicationEntry {
+  template: string
+  edition: EditionKey
+  params: Params
+  /** Decoded, project-absolute path with no trailing slash. */
+  path: string
+  sources: string[]
+  data: Data
+  draft?: boolean
+}
+
+export interface Artifact {
+  owner: string
+  path: string
+  sources: string[]
+  mediaType: string
+  content: string
+}
+
+export interface Provider {
+  templates: string[]
+  entries: PublicationEntry[]
+  artifacts?: Artifact[]
+}
+
+export interface Binding {
+  readonly routeId: string
+  readonly edition?: Readonly<EditionKey>
+  readonly params: Readonly<Params>
+  readonly path: string
+  readonly href: string
+  readonly output: string
+  readonly template: string
+  readonly sources: readonly string[]
+  readonly data?: Readonly<Data>
+}
+
+export function linkFor(path: string, slash?: RedirectConfig['trailingSlash']) {
+  return pageURL(path.split('/').map(encodeURIComponent).join('/'), slash)
+}
+
+export function bind(template: string, path: string, params: Params, slash?: RedirectConfig['trailingSlash'],
+  entry?: PublicationEntry, errorPage = false): Binding {
+  const sources = entry?.sources ?? [template]
+  return Object.freeze({
+    routeId: template.replace(/^src\/pages\//, '').replace(/\.[^.]+$/, ''),
+    template, path, href: linkFor(path, slash),
+    output: errorPage ? path + '.html' : (path === '/' ? '' : path) + '/index.html',
+    params: Object.freeze({ ...params }), sources: Object.freeze([...sources]),
+    ...(entry && { edition: Object.freeze({ ...entry.edition }), data: Object.freeze({ ...entry.data }) }),
+  })
+}
+
+// Build a fresh index for each discovery. This is internal to the static renderer.
+// No application loader or mutable global cache participates in planning.
+export function planPublication(providers: Provider[], slash?: RedirectConfig['trailingSlash']) {
+  const templates = new Map<string, Binding[]>()
+  const editions = new Map<string, string>()
+  const paths = new Map<string, string>()
+  const groups = new Map<string, Binding[]>()
+  const group = (file: string, e: EditionKey) => JSON.stringify([file, e.sourceSet, e.id, e.version])
+  for (const provider of providers) {
+    for (const template of provider.templates) {
+      const file = 'src/pages/' + template
+      if (templates.has(file))
+        throw issue('CONTENT_OWNER', 'config', 'Two providers claim the same template.', { file })
+      templates.set(file, [])
+    }
+    for (const entry of provider.entries) {
+      const { edition, params, path, draft } = entry
+      const file = 'src/pages/' + entry.template
+      const source = entry.sources[0] ?? file
+      if (!provider.templates.includes(entry.template))
+        throw issue('CONTENT_OWNER', 'project', 'No provider owns this template.', { file })
+      const key = JSON.stringify([edition.sourceSet, edition.id, edition.locale, edition.version])
+      const first = editions.get(key)
+      if (first) throw issue('CONTENT_DUPLICATE_EDITION', 'project', 'Duplicate edition ' + key, {
+        file: source, related: [{ file: first, message: 'First edition.' }],
+        hint: 'Use one source per document ID, locale and version.',
+      })
+      editions.set(key, source)
+      if (draft) continue
+      if (path !== '/' && !/^\/[\p{L}\p{N}_-]+(?: [\p{L}\p{N}_-]+)*(?:\/[\p{L}\p{N}_-]+(?: [\p{L}\p{N}_-]+)*)*$/u.test(path))
+        throw issue('CONTENT_PATH', 'project', 'Invalid public path ' + path, { file: source })
+      const canonical = path.toLowerCase()
+      const previous = paths.get(canonical)
+      if (previous) throw issue('DUPLICATE_OUTPUT', 'project', 'Duplicate output ' + path, {
+        file: source, route: path, related: [{ file: previous, message: 'First output.' }],
+      })
+      paths.set(canonical, source)
+      const binding = bind(file, path, params, slash, entry)
+      templates.get(file)!.push(binding)
+      const groupKey = group(file, edition)
+      const siblings = groups.get(groupKey) ?? []
+      siblings.push(binding)
+      groups.set(groupKey, siblings)
+    }
+  }
+  for (const bindings of templates.values()) Object.freeze(bindings)
+  for (const siblings of groups.values()) Object.freeze(siblings)
+  return {
+    templates,
+    translations(binding: Binding): readonly Binding[] {
+      return binding.edition ? groups.get(group(binding.template, binding.edition)) ?? [] : []
+    },
+  }
+}

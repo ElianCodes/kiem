@@ -9,6 +9,7 @@ import { contextualize, DiagnosticError, DiagnosticGroup, issue } from './diagno
 import { motionAttributes, planMotion } from './motion.js'
 import { readCloudflareBindings, readConfig } from './scaffold.js'
 import { allowedMethods } from './endpoint.js'
+import { bind, planPublication, type Binding, type Provider } from './publication.js'
 import { pathnameFor, type ApiRoute, type Loader, type Page } from './route.js'
 import { files, isEndpointFile, isPageFile, requireEndpointAdapter, requireMarkdown, routeIdentity, routePattern } from './route-files.js'
 
@@ -20,6 +21,7 @@ export type Route = (Page | ApiRoute) & {
   mod: Loader
   mode: 'static' | 'request'
   paths: string[]
+  bindings?: ReadonlyMap<string, Binding>
   motionPlan?: ReturnType<typeof planMotion>
 }
 
@@ -88,7 +90,7 @@ function motionPath(css: string) {
   return `/_kiem/motion-${hash}.css`
 }
 
-export async function discover(root: string, loadModule: (file: string) => Promise<Loader>, backend?: Compiler) {
+export async function discover(root: string, loadModule: (file: string) => Promise<Loader>, backend?: Compiler, providers: Provider[] = []) {
   const config = readConfig(root)
   const content = config.markdown ? await loadMarkdown(root) : undefined
   // CSS is built later, but every route needs its provider before any loader runs.
@@ -192,6 +194,18 @@ export async function discover(root: string, loadModule: (file: string) => Promi
   })
   failIfAny([...references.values()])
 
+  const publication = planPublication(providers, config.trailingSlash)
+  for (const file of publication.templates.keys()) {
+    const page = pending.find(p => p.template.file === file)
+    if (!page) throw issue('CONTENT_TEMPLATE', 'project', 'Missing required content template.', {
+      file, hint: 'Create the template or disable its provider.',
+    })
+    if (page.loader) throw issue('CONTENT_OWNER', 'project', 'A provider and page loader claim the same template.', {
+      file, related: [{ file: page.loader, message: 'Existing loader.' }],
+      hint: 'Exclude this template from the provider or remove the extra loader.',
+    })
+  }
+
   // Only execute application code once structural checks pass.
   const routes: Route[] = []
   const outputs = new Map<string, string>()
@@ -253,8 +267,15 @@ export async function discover(root: string, loadModule: (file: string) => Promi
       throw issue('MISSING_ADAPTER', 'config', (methods ? 'A POST action' : 'Request rendering') + ' requires "kiem add node" or "kiem add cloudflare".', {
         ...where, hint: methods ? 'Enable an adapter to serve POST even when GET is static.' : 'Enable an adapter for your host or use static rendering.',
       })
+    const planned = publication.templates.get(template.file)
+    const bindings = new Map<string, Binding>()
     let paths = [pattern]
-    if (mode === 'static' && pattern.includes('[')) {
+    if (planned) {
+      paths = planned.map(binding => {
+        bindings.set(binding.path, binding)
+        return binding.path
+      })
+    } else if (mode === 'static' && pattern.includes('[')) {
       if (typeof mod.paths !== 'function') {
         const file = loader ?? template.file.replace(/\.[^.]+$/, '.page.ts')
         const keys = [...pattern.matchAll(/\[(\w+)\]/g)].map(([, key]) => `${key}: "hello"`)
@@ -275,7 +296,11 @@ export async function discover(root: string, loadModule: (file: string) => Promi
       })
       paths = Array.from(entries, (params, index) => {
         try {
-          return pathnameFor(pattern, params)
+          const path = pathnameFor(pattern, params)
+          // paths() may carry unrelated fields. Only named parameters belong to load().
+          const named = Object.fromEntries([...pattern.matchAll(/\[(\w+)\]/g)].map(([, key]) => [key, params[key]]))
+          bindings.set(path, bind(template.file, path, named, config.trailingSlash))
+          return path
         } catch (error) {
           throw contextualize(error, 'INVALID_PATH_PARAMS', 'loader', {
             ...where, hint: `Check paths()[${index}]. Each parameter must be a nonempty string using letters, numbers, underscores or hyphens.`,
@@ -283,8 +308,10 @@ export async function discover(root: string, loadModule: (file: string) => Promi
         }
       })
     }
-    for (const output of paths) claimOutput(output, where.file)
-    routes.push({ ...page, methods, tailwind: config.tailwind, mod, mode, paths,
+    if (mode === 'static' && !planned && !pattern.includes('['))
+      bindings.set(pattern, bind(template.file, pattern, {}, config.trailingSlash, undefined, ['/404', '/500'].includes(pattern)))
+    for (const output of paths) claimOutput(output, planned ? bindings.get(output)?.sources[0] ?? where.file : where.file)
+    routes.push({ ...page, bindings, methods, tailwind: config.tailwind, mod, mode, paths,
       generator: config.generator === true ? `Kiem v${version}` : config.generator === 'name' ? 'Kiem' : undefined,
       ...(mode === 'static' && content ? { markdown: content.markdown } : {}) })
   }

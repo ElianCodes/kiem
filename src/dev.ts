@@ -19,6 +19,7 @@ export async function createDevServer(
   root: string,
   port: number,
   middlewareMode = false,
+  providers?: import('./publication.js').Provider[],
 ): Promise<ViteDevServer> {
   const client = readFileSync(new URL('./client.js', import.meta.url), 'utf8')
   const motionSheets = new Map<string, string>()
@@ -111,9 +112,9 @@ export async function createDevServer(
               const alias = config.redirects?.some(rule =>
                 (decodeURIComponent(rule.from).replace(/\/$/, '') || '/') === path ||
                 (config.netlify && decodeURIComponent(rule.to).replace(/\/$/, '') === path))
-              const page = config.trailingSlash && /^\/[\p{L}\p{N}_/-]*$/u.test(path)
+              const page = config.trailingSlash && /^\/[\p{L}\p{N}_/ -]*$/u.test(path)
               if (alias || page) {
-                discovered = await discover(root, file => vite.ssrLoadModule(file))
+                discovered = await discover(root, file => vite.ssrLoadModule(file), undefined, providers)
                 const plan = planRedirects(config, discovered, [...files(resolve(root, 'public'), '', true)], readSite(root))
                 if (plan) {
                   const response = await redirectHandler(plan)(new Request(origin + target, { method: req.method }))
@@ -132,7 +133,7 @@ export async function createDevServer(
               !path
                 .slice(1)
                 .split('/')
-                .every((part) => /^[\p{L}\p{N}_-]+$/u.test(part))
+                .every((part) => /^[\p{L}\p{N}_ -]+$/u.test(part))
             )
               return next()
             const method = req.method ?? 'GET'
@@ -140,14 +141,15 @@ export async function createDevServer(
 
             try {
               // Discover on demand so new pages, components and config changes appear without restart.
-              const routes = discovered ?? await discover(root, (file) => vite.ssrLoadModule(file))
+              const routes = discovered ?? await discover(root, (file) => vite.ssrLoadModule(file), undefined, providers)
               const exact = routes.find((r) => r.mode === 'static' && r.paths.includes(path))
               const fallback = routes.find((r) => r.mode === 'static' && r.pattern === '/404')
               const candidates = exact ? [exact] : routes.filter((r) => r.mode === 'request')
               if (isRead(method) && !exact && fallback) candidates.push(fallback)
               for (const route of candidates) {
                 const notFound = route === fallback
-                const params = match(route.pattern, notFound ? '/404' : path)
+                const binding = route.bindings?.get(notFound ? '/404' : path)
+                const params = binding ? Object.assign(Object.create(null), binding.params) : match(route.pattern, path)
                 if (!params) continue
                 if (!('template' in route) || !isRead(method)) {
                   const response = await runEndpoint(route, route.mod, params, nodeRequest(req, origin))
@@ -158,7 +160,8 @@ export async function createDevServer(
                 const motionTrace = route.motionPlan?.(route.mode)
                 const page = !motionTrace ? route : motionTrace.visit ? { ...route, motionTrace }
                   : { ...route, motionHref: motionTrace.finish()?.report.source }
-                const html = await renderPage(page, route.mod, params, clientPath, request, undefined, request ? headers : undefined)
+                const selected = binding ? { ...page, binding, site: readSite(root) } : page
+                const html = await renderPage(selected, route.mod, params, clientPath, request, undefined, request ? headers : undefined)
                 const sheet = motionTrace?.finish()
                 if (sheet) motionSheets.set(sheet.report.source, sheet.css)
                 const response = html instanceof Response ? html : new Response(

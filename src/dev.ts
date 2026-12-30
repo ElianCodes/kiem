@@ -1,3 +1,4 @@
+import { decodePathname } from './path-segments.js'
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve, sep } from 'node:path'
 import { createServer, type ViteDevServer } from './vite.js'
@@ -68,13 +69,12 @@ export async function createDevServer(
             if (req.headers.accept === 'text/x-vite-ping') return next()
             const target = req.url ?? '/'
             const origin = 'http://' + host + ':' + (req.socket?.localPort ?? port)
-            let path: string
-            try {
-              path = decodeURIComponent(new URL(origin + target).pathname).replace(/\/$/, '') || '/'
-            } catch {
+            const decoded = decodePathname(target.split('?', 1)[0])
+            if (decoded === undefined) {
               res.writeHead(400).end('Bad Request')
               return
             }
+            const path = decoded.replace(/\/$/, '') || '/'
             const report = (error: unknown) => {
               if (res.headersSent) return res.destroy()
               fixLoaderStack(error, vite)

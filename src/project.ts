@@ -325,7 +325,7 @@ export async function discoverProject(root: string, loadModule: (file: string) =
           return path
         } catch (error) {
           throw contextualize(error, 'INVALID_PATH_PARAMS', 'loader', {
-            ...where, hint: `Check paths()[${index}]. Each parameter must be a nonempty string using letters, numbers, underscores or hyphens.`,
+            ...where, hint: `Check paths()[${index}]. Use one decoded segment per parameter with letters, numbers, underscores, hyphens or single spaces between words.`,
           })
         }
       })

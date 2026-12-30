@@ -1,3 +1,4 @@
+import { decodePathname, isPathSegment } from './path-segments.js'
 import type { MotionTrace } from './motion.js'
 import type { RedirectConfig } from './redirects.js'
 import type { ClientFeature } from './client.js'
@@ -38,6 +39,7 @@ export interface ProjectConfig extends RedirectConfig {
   hostActions?: string[]
 }
 
+/** Each named parameter is one decoded segment, including any inter-word spaces. */
 export type Params = Record<string, string>
 export type Data = Record<string, unknown>
 export type MarkdownRenderer = Awaited<ReturnType<typeof import('./markdown.js').loadMarkdown>>['markdown']
@@ -103,7 +105,7 @@ export function match(pattern: string, pathname: string): Params | undefined {
   const params: Params = Object.create(null)
   for (const [index, segment] of keys.entries()) {
     if (segment.startsWith('[')) {
-      if (!/^[\p{L}\p{N}_-][\p{L}\p{N}_-]*$/u.test(values[index])) return
+      if (!isPathSegment(values[index])) return
       params[segment.slice(1, -1)] = values[index]
     } else if (values[index] !== segment) return
   }
@@ -113,7 +115,7 @@ export function match(pattern: string, pathname: string): Params | undefined {
 export function pathnameFor(pattern: string, params: Params) {
   return pattern.replace(/\[(\w+)\]/g, (_, key) => {
     const value = params?.[key]
-    if (typeof value !== 'string' || !/^[\p{L}\p{N}_-]+$/u.test(value))
+    if (!isPathSegment(value))
       throw new Error(`${pattern}: invalid or missing path parameter "${key}"`)
     return value
   })
@@ -226,7 +228,9 @@ export function requestHandler(
   const handle = async (
     request: Request, env: Record<string, unknown> = {}, executionContext?: WorkerExecutionContext,
   ): Promise<Response | undefined> => {
-    const path = decodeURIComponent(new URL(request.url).pathname).replace(/\/$/, '') || '/'
+    const decoded = decodePathname(new URL(request.url).pathname)
+    if (decoded === undefined) return new Response(null, { status: 400 })
+    const path = decoded.replace(/\/$/, '') || '/'
     const file = files.has(path)
     if (file && isRead(request.method)) return
     for (const [page, mod] of routes) {

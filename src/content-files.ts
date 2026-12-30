@@ -1,3 +1,4 @@
+import { isPathSegment } from './path-segments.js'
 import { existsSync, lstatSync } from 'node:fs'
 import { join } from 'node:path'
 import { issue } from './diagnostic.js'
@@ -86,7 +87,7 @@ export async function readCollection(
     })
     ids.set(doc.id, file)
     knownIds?.add(doc.id)
-    if (!/^[\p{L}\p{N}_-]+(?: [\p{L}\p{N}_-]+)*$/u.test(doc.slug))
+    if (!isPathSegment(doc.slug))
       throw issue('CONTENT_PATH', 'project', 'Invalid slug. Use one decoded path segment.', { file })
     validate?.(doc)
     if (doc.metadata.draft) continue

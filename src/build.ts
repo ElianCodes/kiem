@@ -18,6 +18,7 @@ import { emitAdapters } from './emit-adapters.js'
 import { assetRedirects, pageURL, planRedirects, redirectHandler } from './redirects.js'
 import { documentPlugin } from './document.js'
 import { fileDirectoryConflicts } from './content-providers.js'
+import { decodePathname } from './path-segments.js'
 import type { Provider } from './publication.js'
 import { needsClient, renderPage } from './route.js'
 import { clientFeatures, type ClientFeature } from './client.js'
@@ -125,12 +126,8 @@ function resources(html: string, documentPath: string, assets: Assets, doc: DOM.
       list.push({ source, bytes: null })
       return
     }
-    let file: Buffer | undefined
-    try {
-      file = assets.get(decodeURIComponent(url.pathname))
-    } catch {
-      // Broken percent encoding cannot name a local asset.
-    }
+    const path = decodePathname(url.pathname)
+    const file = path === undefined ? undefined : assets.get(path)
     list.push({ source: url.pathname, bytes: file?.byteLength ?? null })
   }
   function visit(parent: DOM.ParentNode) {

@@ -42,7 +42,7 @@ A blog can use custom paths, tag aliases, paging and optional exports. Change `k
 }
 ```
 
-Use a date or a timestamp with an explicit offset. Calendar dates start at midnight UTC. The article with the newest instant comes first, with document ID breaking ties. The default field is `date`. Set `dateField` to keep an existing field. Keep a stable explicit `id` and `slug` when moving a source. The default ID is the case-sensitive path below the collection root without its extension. The default slug is the lowercased basename. A slug is one decoded segment. Spaces between words become `%20` in links. This does not change parameter validation in ordinary `paths()`.
+Use a date or a timestamp with an explicit offset. Calendar dates start at midnight UTC. The article with the newest instant comes first, with document ID breaking ties. The default field is `date`. Set `dateField` to keep an existing field. Keep a stable explicit `id` and `slug` when moving a source. The default ID is the case-sensitive path below the collection root without its extension. The default slug is the lowercased basename. A slug is one decoded segment. Spaces between words become `%20` in links. The same decoded segment rules apply to [named parameters](static-paths.md#named-parameters-in-alpha10) in ordinary `paths()` and request routes.
 
 | Template | Data |
 | --- | --- |

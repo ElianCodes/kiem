@@ -209,13 +209,14 @@ test('kiem.build uses the local Kiem compiler, route budgets and Cloudflare adap
     'https://github.com/Kiemlabs/kiem/blob/main/templates/agents/AGENTS.md',
     'https://github.com/Kiemlabs/kiem/tree/main/skills/kiem',
     'https://github.com/Kiemlabs/kiem/blob/main/docs/build-with-ai.md',
+    'https://github.com/Kiemlabs/kiem/blob/main/docs/local-mcp.md',
     'https://cursor.com/docs/context/mcp',
     'https://code.claude.com/docs/en/mcp',
     'https://code.visualstudio.com/docs/agents/reference/mcp-configuration',
     'https://developers.openai.com/codex/mcp/',
   ]
   for (const url of references) assert.ok(ai.querySelector('article a[href="' + url + '"]'), url)
-  for (const file of ['templates/agents/AGENTS.md', 'skills/kiem/SKILL.md', 'docs/build-with-ai.md'])
+  for (const file of ['templates/agents/AGENTS.md', 'skills/kiem/SKILL.md', 'docs/build-with-ai.md', 'docs/local-mcp.md'])
     assert.ok(existsSync(new URL('../' + file, import.meta.url)), file)
   for (const doc of pages.values()) {
     for (const url of external) assert.ok(doc.querySelector('a[href="' + url + '"]'), url)

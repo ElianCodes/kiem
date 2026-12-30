@@ -1,4 +1,17 @@
 const topics: Record<string, string> = {
+  mcp: `kiem mcp [--root <dir>] [--trust-workspace]
+
+Serve one installed Kiem project over standard input and output on Node.
+By default only discovery and project_info are available. Nothing is installed.
+
+  --root             Use this project directory (default: current directory)
+  --trust-workspace  Allow the installed CLI to run. Check and route tools run
+                     project code and can write caches or perform loader effects.
+
+  kiem mcp --root ./my-site
+  kiem mcp --root ./my-site --trust-workspace
+
+Use only with projects, dependencies and clients you trust. Close stdin to stop.`,
   lsp: 'kiem lsp [--stdio] [--root <dir>]\nStart the Kiem language server over stdio. Configure your editor to launch this command.\nUse kiem check --json for a single report.',
   version: 'kiem version\nPrint the installed Kiem version. Equivalent to kiem --version.',
   help: 'kiem help [command]\nList commands or show help for a single command, e.g. kiem help make.',

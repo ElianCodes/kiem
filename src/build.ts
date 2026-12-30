@@ -17,6 +17,7 @@ import { planOutput } from './output-plan.js'
 import { emitAdapters } from './emit-adapters.js'
 import { assetRedirects, pageURL, planRedirects, redirectHandler } from './redirects.js'
 import { documentPlugin } from './document.js'
+import { fileDirectoryConflicts } from './content-providers.js'
 import type { Provider } from './publication.js'
 import { needsClient, renderPage } from './route.js'
 import { clientFeatures, type ClientFeature } from './client.js'
@@ -332,6 +333,12 @@ async function prepare(root: string, { links, seo, warnings, providers }: Analys
       if (!assets.has('/robots.txt') && assets.has('/sitemap.xml'))
         assets.set('/robots.txt', Buffer.from(`User-agent: *\nAllow: /\nSitemap: ${site}/sitemap.xml\n`))
     }
+    // Include ordinary pages, paths() and generated assets in the same check
+    // before either a dry run succeeds or a build creates staging directories.
+    for (const { path, directory } of fileDirectoryConflicts(assets))
+      throw issue('ASSET_CONFLICT', 'build', `Cannot write ${path} because ${directory} is a file.`, {
+        hint: 'Rename one output so no file also needs to be a directory.',
+      })
     if (links) traceLinks(reports, assets, site, config, redirects, documents)
     return { reports, assets, requests, config, redirects, site }
   } catch (error) {

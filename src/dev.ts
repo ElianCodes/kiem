@@ -111,16 +111,18 @@ export async function createDevServer(
               return
             }
             let discovered: Awaited<ReturnType<typeof discoverProject>> | undefined
+            let privateSource = false
             try {
               const config = readConfig(root)
-              if (/\.(?:json|ya?ml|md)$/i.test(path)) {
-                const file = path.startsWith('/@fs/') ? resolve(path.slice(5)) : resolve(root, '.' + path)
-                if (sourceRoots(config).some(p => file.startsWith(resolve(root, p) + sep)) ||
-                    dataSources(config.data).some(p => file === resolve(root, p)) ||
-                    (config.markdown && /\.md$/i.test(file) && existsSync(file) && !file.startsWith(resolve(root, 'public') + sep))) {
-                  res.writeHead(404).end('Not Found')
-                  return
-                }
+              // Keep whole author directories private, including notes and
+              // sidecars. A public URL can share a path with its source file.
+              // Serve the selected publication before considering Vite's disk fallback.
+              const file = path.startsWith('/@fs/') ? resolve('/', path.slice(5)) : resolve(root, '.' + path)
+              if (!file.startsWith(resolve(root, 'public') + sep)) {
+                privateSource = sourceRoots(config).some(p => file.startsWith(resolve(root, p) + sep) && existsSync(file)) ||
+                  dataSources(config.data).some(p => file === resolve(root, p)) ||
+                  (config.markdown && (/\.md$/i.test(file) && existsSync(file) ||
+                    /\.json$/i.test(file) && existsSync(file.slice(0, -5) + '.md')))
               }
               // Avoid loading every page for Vite's modules and unrelated public assets.
               const alias = config.redirects?.some(rule =>
@@ -149,7 +151,11 @@ export async function createDevServer(
             } catch (error) {
               return report(error)
             }
-            // Leave Vite's own modules and public assets to its standard middleware.
+            // Only Vite's own modules and public assets may fall through.
+            function serveAsset() {
+              if (privateSource) return res.writeHead(404).end('Not Found')
+              next()
+            }
             if (
               path !== '/' &&
               !path
@@ -157,7 +163,7 @@ export async function createDevServer(
                 .split('/')
                 .every((part) => /^[\p{L}\p{N}_ -]+$/u.test(part))
             )
-              return next()
+              return serveAsset()
             const method = req.method ?? 'GET'
             if (!supported(method)) return sendResponse(methodNotAllowed(), res)
 
@@ -192,7 +198,7 @@ export async function createDevServer(
                 return await sendResponse(response, res, req.method === 'HEAD')
               }
               if (!isRead(method)) return await sendResponse(methodNotAllowed(), res)
-              next()
+              serveAsset()
             } catch (error) {
               return report(error)
             }

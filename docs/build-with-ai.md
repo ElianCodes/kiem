@@ -2,6 +2,8 @@
 
 [Connect your editor](https://kiem.build/docs/build-with-ai/) and check a counter against the installed release, or use the [project instructions and skill](../skills/kiem/) offline.
 
+See the [first-session comparison](../scripts/docs/evaluation/) for the checks, results and limits of a guided task using the site, text export or MCP.
+
 ## Inspect a local project
 
 If the installed CLI lists `mcp`, [connect the project server](local-mcp.md) over stdio. Start with `project_info`. After reviewing the workspace, trace a counter to its component with `explain_javascript` and check the archive with `check_project`. The [static blog walkthrough](local-mcp.md) covers a loader, layout, component and zero-byte budget. If the command is missing, use the same local CLI checks directly.

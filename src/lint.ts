@@ -19,9 +19,28 @@ function formOwners() {
   return { ids, explicit, owned }
 }
 
-// Only the rendered tree knows when a caller wraps a component in a form.
+// The renderer marks a matching option as selected. Without one, only a
+// single-row dropdown with an enabled option makes a choice before mount.
+function implicitSelection(select: DOM.Element) {
+  const size = select.attrs.find(a => a.name === 'size')?.value
+  if (Number.parseInt(size ?? '', 10) > 1 || select.attrs.some(a => a.name === 'multiple')) return false
+  let enabled = false
+  for (const child of select.childNodes) {
+    if (!('tagName' in child)) continue
+    const group = child.tagName === 'optgroup'
+    const disabled = group && child.attrs.some(a => a.name === 'disabled')
+    for (const option of group ? child.childNodes : [child]) {
+      if (!('tagName' in option) || option.tagName !== 'option') continue
+      if (option.attrs.some(a => a.name === 'selected')) return false
+      if (!disabled && !option.attrs.some(a => a.name === 'disabled')) enabled = true
+    }
+  }
+  return enabled
+}
+
+// Only the rendered tree knows the final form owners and option lists.
 // Point to the generated attribute without suggesting an edit to the caller.
-export function checkFormButtons(doc: DOM.Document, file: string, route: string): Diagnostic[] {
+export function checkFormControls(doc: DOM.Document, file: string, route: string): Diagnostic[] {
   const warnings: Diagnostic[] = []
   const forms = formOwners()
   function visit(parent: DOM.ParentNode, inForm: boolean) {
@@ -31,6 +50,14 @@ export function checkFormButtons(doc: DOM.Document, file: string, route: string)
       if (native && el.tagName === 'form') {
         const id = el.attrs.find(a => a.name === 'id')?.value
         if (id) forms.ids.add(id)
+      } else if (native && el.tagName === 'select') {
+        const model = el.sourceCodeLocation?.attrs?.['data-model']
+        if (model && implicitSelection(el)) warnings.push({
+          code: 'UNMATCHED_SELECT_VALUE', phase: 'check', severity: 'warning', origin: 'generated',
+          file, route, line: model.startLine, column: model.startCol, endColumn: model.startCol + 'data-model'.length,
+          message: 'No option matches the initial data-model value. The browser selects an option that Kiem clears on mount.',
+          hint: 'Match the initial state to an option or add an option with value="" for an empty string.',
+        })
       } else if (native && el.tagName === 'button' && !el.attrs.some(a => a.name === 'type')) {
         const click = el.sourceCodeLocation?.attrs?.['data-on-click']
         const owner = el.attrs.find(a => a.name === 'form')?.value ?? inForm
@@ -108,6 +135,13 @@ export function lintTemplate(text: string, file: string, condition?: (tag: strin
       if (attrs.length || tag === 'img') {
         const attr = (name: string) => attrs.find(a => a.name === name)
         const has = (name: string) => attr(name) || attr('data-bind-' + name)
+        // A bare marker looks like a branch even without a preceding data-if.
+        // Leave named values, explicit bindings and custom element APIs alone.
+        const otherwise = loc.attrs?.['data-else']
+        if (otherwise && tag !== 'slot' && !tag.includes('-') && attr('data-else')?.value === '' && !attr('data-bind-data-else'))
+          warn(otherwise.startLine, otherwise.startOffset, 'data-else'.length, 'UNSUPPORTED_ELSE_DIRECTIVE',
+            'Kiem does not use data-else to choose a branch. The attribute cannot hide this element.',
+            'Return a boolean such as empty from the loader and use data-if="empty" on the fallback.')
         const click = loc.attrs?.['data-on-click']
         const owner = tag === 'button' && !attr('data-bind-form') && (attr('form')?.value ?? inForm)
         if (owner && click && !has('type')) {

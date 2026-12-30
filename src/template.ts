@@ -663,22 +663,25 @@ function attributes(node: Element, data: Data, file: string, inherited?: string,
   const values: Data = Object.create(null)
   const bound = new Set(node.attrs.filter((attr) => attr.bind).map((attr) => attr.name.toLowerCase()))
   let state = inherited
-  const scope = (json: unknown) => json == null ? inherited : typeof json === 'string' ? json : undefined
   // Only look ahead for a hint on failure. Successful renders must read
   // loader values in source order, even when data-state comes last.
   function stateForHint() {
     const local = !node.component && node.attrs.find(a =>
       a.name.toLowerCase() === 'data-state' && (a.bind || !bound.has('data-state')))
     if (!local || Object.hasOwn(values, local.name)) return state
-    return scope(attributeValue(local.value, data, file, inherited))
+    const raw = attributeValue(local.value, data, file, inherited)
+    return raw == null ? inherited : typeof raw === 'string' ? raw : plainJSON(raw)
   }
   for (const { name, value, bind } of node.attrs) {
     const key = name.toLowerCase()
     if (!bind && bound.has(key)) continue
     const local = !node.component && key === 'data-state'
-    const result = attributeValue(value, data, file, local ? inherited : stateForHint)
-    if (local) state = scope(result)
+    let result = attributeValue(value, data, file, local ? inherited : stateForHint)
     const expr = value.find((part) => typeof part !== 'string')
+    if (local && result != null) {
+      state = expr ? stateJSON(result, file, expr, !bind) : String(result)
+      result = state
+    }
     if (!node.component && expr) {
       // Validate and emit the same string, even when a value has a custom toString().
       const output = result == null || typeof result === 'boolean' ? result : String(result)
@@ -716,7 +719,7 @@ function attrString(attrs: Data): string {
 
 // Copy plain values without invoking getters or toJSON. JSON.stringify alone
 // silently drops fields, coerces non-finite numbers and runs user methods.
-function serializeScriptData(value: unknown, expr: Expression, file: string) {
+function plainJSON(value: unknown) {
   const active = new Set<object>()
   function copy(item: unknown): unknown {
     if (item === null || typeof item === 'string' || typeof item === 'boolean' || Number.isFinite(item)) return item
@@ -745,11 +748,32 @@ function serializeScriptData(value: unknown, expr: Expression, file: string) {
     active.delete(item)
     return result
   }
+  if (!value || typeof value !== 'object') throw new TypeError()
+  return JSON.stringify(copy(value))
+}
+
+function stateJSON(value: unknown, file: string, expr: Expression, interpolated: boolean) {
   try {
-    if (!value || typeof value !== 'object') throw new TypeError()
+    const json = typeof value === 'string' ? value : plainJSON(value)
+    parseState(json)
+    // Attribute escaping happens in attrString. Protect Vite placeholders too.
+    return json.replaceAll('%', '\\u0025')
+  } catch (error) {
+    const message = error instanceof StateError ? error.message : 'Expected a plain object for data-state.'
+    throw issue('INVALID_STATE', 'validate', message, {
+      ...span(file, expr, expr.path.length),
+      hint: interpolated
+        ? 'Interpolating values inside JSON can break quoting. Pass the whole object with data-bind-data-state="initial".'
+        : 'Bind a flat object of strings, booleans and finite numbers, or valid JSON for that object.',
+    })
+  }
+}
+
+function serializeScriptData(value: unknown, expr: Expression, file: string) {
+  try {
     // JSON in script data is raw text. A literal '<' could end the script,
     // and Vite expands %NAME% in development HTML.
-    return JSON.stringify(copy(value)).replaceAll('<', '\\u003c').replaceAll('&', '\\u0026').replaceAll('%', '\\u0025')
+    return plainJSON(value).replaceAll('<', '\\u003c').replaceAll('&', '\\u0026').replaceAll('%', '\\u0025')
   } catch {
     throw issue('INVALID_JSON_VALUE', 'render', 'data-json expects a plain JSON object or array.', {
       ...span(file, expr, expr.path.length),
@@ -874,7 +898,7 @@ export function render(
   return expand(template, data, [])
 }
 
-/** Validate the composed document and apply initial visibility and head metadata. */
+/** Validate the composed document and apply initial state and head metadata. */
 export function validate(
   html: string, file: string, page?: { template: Template; components: Record<string, Template>; generator?: string; traceGenerator?: (report: GeneratorReport) => void },
   features?: Set<ClientFeature>,
@@ -889,7 +913,31 @@ export function validate(
   })
   const ids = new Set<string>()
   const edits: { start: number; end: number; text: string }[] = []
-  function visit(parent: DOM.ParentNode, interactive?: string, state?: State, inForm = false) {
+  // Patch just the HTML defaults. These are also the baseline for detecting
+  // user input before mount and for native form resets.
+  const encoded = (value: string) => escape(value).replaceAll('%', '&#37;').replaceAll('\r', '&#13;')
+  function initialAttribute(node: DOM.Element, key: string, value: string | boolean) {
+    const location = node.sourceCodeLocation
+    const attr = location?.attrs?.[key]
+    if (!location?.startTag || (typeof value === 'boolean' ? !!attr === value
+      : node.attrs.find(a => a.name === key)?.value === value)) return
+    const start = attr?.startOffset ?? location.startTag.startOffset + 1 + node.tagName.length
+    const text = value === false ? '' : (attr ? '' : ' ') + key + (value === true ? '' : `="${encoded(value)}"`)
+    edits.push({ start, end: attr?.endOffset ?? start, text })
+  }
+  function textOf(node: DOM.Element) {
+    return node.childNodes.map(n => 'value' in n ? n.value : '').join('')
+  }
+  function initialText(node: DOM.Element, value: string) {
+    const location = node.sourceCodeLocation
+    if (!location?.startTag || textOf(node) === value) return
+    // The HTML parser discards one leading LF in these elements.
+    const prefix = ['textarea', 'pre', 'listing'].includes(node.tagName) && value.startsWith('\n') ? '\n' : ''
+    edits.push({ start: location.startTag.endOffset, end: location.endTag?.startOffset ?? location.endOffset,
+      text: prefix + encoded(value) })
+  }
+  type Selection = { value: string; matched: boolean }
+  function visit(parent: DOM.ParentNode, interactive?: string, state?: State, inForm = false, selection?: Selection) {
     for (const child of parent.childNodes) {
       if (!('tagName' in child)) continue
       const tag = child.tagName
@@ -928,6 +976,8 @@ export function validate(
           ...generated(), hint: 'Move the inner interactive element next to its parent.',
         })
       let local = state
+      let select = selection
+      let text: string | undefined
       let attribute = 'data-state'
       try {
         if (attrs.has('data-state')) local = parseState(attrs.get('data-state')!)
@@ -947,7 +997,13 @@ export function validate(
             if (visible && hidden)
               edits.push({ start: hidden.startOffset, end: hidden.endOffset, text: '' })
           } else if (name === 'data-model') {
-            assertModel(local, value, tag, attrs.get('type') ?? '', attrs.has('multiple'), attrs.has('value'))
+            const kind = assertModel(local, value, tag, attrs.get('type') ?? '', attrs.has('multiple'), attrs.has('value'))
+            const initial = local[value]
+            if (tag === 'select') select = { value: String(initial), matched: false }
+            else if (tag === 'textarea') text = String(initial)
+            else if (kind === 'checkbox') initialAttribute(child, 'checked', Boolean(initial))
+            else if (kind === 'radio') initialAttribute(child, 'checked', attrs.get('value') === initial)
+            else initialAttribute(child, 'value', String(initial))
             if (inForm || attrs.has('form')) features?.add('modelReset')
           } else {
             assertKey(local, value)
@@ -956,6 +1012,7 @@ export function validate(
               (rawTags.has(tag) || voidTags.has(tag) || child.childNodes.some((c) => 'tagName' in c))
             )
               throw new Error('data-value requires a text-only element')
+            text ??= String(local[value])
           }
         }
       } catch (error) {
@@ -999,7 +1056,15 @@ export function validate(
           ...where, hint: `Use a state key in ${attribute} on a text-only element such as <span>.`,
         })
       }
-      visit(child, link || tag === 'button' ? tag : interactive, local, inForm || tag === 'form')
+      if (text !== undefined) initialText(child, text)
+      if (tag === 'option' && select) {
+        // An option without a value uses its ASCII-whitespace-collapsed text.
+        const value = attrs.get('value') ?? (text ?? textOf(child)).replace(/[\t\n\f\r ]+/g, ' ').replace(/^ | $/g, '')
+        const match = !select.matched && value === select.value
+        initialAttribute(child, 'selected', match)
+        if (match) select.matched = true
+      }
+      visit(child, link || tag === 'button' ? tag : interactive, local, inForm || tag === 'form', select)
     }
   }
   visit(root)

@@ -4,7 +4,7 @@ Add browser behavior to one part of a page. Each instance has its own state and 
 
 ## [Start a scope](#scope)
 
-`data-state` holds a flat JSON object of strings, booleans and finite numbers. `data-value` updates text content. Browser bindings read the closest `data-state` scope. Write an initial value in the HTML for the first paint.
+`data-state` holds a flat JSON object of strings, booleans and finite numbers. Each binding reads the closest `data-state` scope. Kiem writes the initial text, field defaults and visibility into the HTML so visitors can see the same values before JavaScript loads or with it disabled. State wins if the preview markup disagrees.
 
 ```kiem src/components/Counter.kiem
 <div data-state='{"count":0}'>
@@ -13,6 +13,32 @@ Add browser behavior to one part of a page. Each instance has its own state and 
   <button type="button" data-on-click="count = 0">Reset</button>
 </div>
 ```
+
+## [Start from a loader](#loader)
+
+Return a plain object and bind the whole object to `data-state`. Everything in this object is visible in the page source. Include only public values.
+
+```ts src/pages/guest.page.ts
+export function load() {
+  return {
+    initial: { name: 'Eli "Green" & Jo 🌱', seats: 2, updates: true },
+  }
+}
+```
+
+```kiem src/pages/guest.kiem
+<form data-bind-data-state="initial">
+  <label>Name <input name="name" data-model="name"></label>
+  <label>Seats <input name="seats" type="number" data-model="seats"></label>
+  <label><input name="updates" type="checkbox" data-model="updates"> Send updates</label>
+  <p><span data-value="name"></span> · <output data-value="seats"></output> seats</p>
+  <button type="reset">Reset</button>
+</form>
+```
+
+Open `/guest/` with JavaScript disabled. Check the name, two seats and checked box. With JavaScript enabled, edit the name and watch the text change. **Reset** restores the loader values. Browser edits stay local to this page.
+
+Kiem serializes the object and escapes it for an HTML attribute. A JSON string from `JSON.stringify(initial)` also works. Avoid `data-state='{"name":"{{ name }}"}'`. A quote or backslash in the name can change the JSON. For nested data that only needs to be read by a script, use [an inert JSON block](/docs/templates/#bindings).
 
 ## [Choose a binding](#bindings)
 
@@ -90,11 +116,13 @@ Use a string for `text`, `search`, `email`, `tel`, `url`, `<textarea>`, a single
 </form>
 ```
 
-Keep values assigned by actions within the choices available to the field. For example, a slider with `max="8"` submits 8 even if `seats++` takes the estimate to 9. Use `data-show="seats < 8"` on the increment button. Assigning a room that has no matching option leaves the dropdown with no selection. Validate the submitted values on the server.
+Choose an initial room that matches an option's `value`, or its text if the option has no `value` attribute. For an empty string, include `<option value="">Choose a room</option>`. Without a match, an ordinary dropdown shows the first enabled option before JavaScript loads and clears the selection on mount. On static pages, `kiem check` reports `UNMATCHED_SELECT_VALUE` when this would happen. Request-only values need a separate check in the browser.
+
+Keep the initial seat count and later assignments within the slider's range. A slider with `max="8"` submits 8 even if `seats++` takes the estimate to 9. Use `data-show="seats < 8"` on the increment button. Validate the submitted values on the server.
 
 > Controls bound to one key stay in sync when each control can represent the value. Reset restores the initial `data-state` values of this form’s bound controls. Clearing a number field keeps its last valid value until a new number is entered.
 
-**Typing before the module loads.** On first mount Kiem compares each field with its HTML default. An untouched field starts from `data-state`. If a visitor has already picked Garden, the dropdown, room name and jacket reminder all reflect that choice. If several fields for the same key have changed, the last edited field in document order wins. Keep HTML defaults aligned with the JSON so the first paint and reset agree.
+**Typing before the module loads.** On first mount Kiem compares each field with its rendered HTML default. An untouched field starts from `data-state`. If a visitor has already picked Garden, the dropdown, room name and jacket reminder all reflect that choice. If several fields for the same key have changed, the last edited field in document order wins.
 
 Autofill and values restored on reload or back/forward navigation follow the same rule if present at mount. After mount Kiem listens for `input` and `change`. A page restored from the browser’s back/forward cache keeps its mounted state. Kiem does not detect silent changes after mount or save values across visits.
 

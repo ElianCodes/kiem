@@ -83,6 +83,26 @@ test('lint warns about data-on-submit without rewriting the form or adding a han
   assert.ok(readFileSync(join(root, 'dist/client/index.html'), 'utf8').includes(form))
 })
 
+test('lint warns on the data-else marker but never rewrites the fallback or its condition', t => {
+  const { root, cli, file, write, read } = project(t)
+  const source = '<p data-if="ready">Ready</p>\r\n🌱 <p data-else>Later</p>'
+  write(source)
+  write('export function load() { return { ready: true } }', 'src/pages/index.page.ts')
+  const { diagnostics, changed } = cli(0, 'lint', '--fix')
+  assert.deepEqual(changed, [])
+  assert.equal(read(), source)
+  assert.equal(diagnostics.length, 1)
+  const [d] = diagnostics
+  assert.deepEqual([d.code, d.severity, d.phase, d.origin], ['UNSUPPORTED_ELSE_DIRECTIVE', 'warning', 'lint', 'source'])
+  assert.deepEqual([d.file, d.line, d.column, d.endColumn], [file, 2, 7, 16])
+  assert.match(d.hint, /boolean.*loader.*data-if="empty"/)
+  assert.equal(d.edit, undefined)
+  assert.equal(cli(1, 'lint', '--deny-warnings').error.code, 'LINT_WARNINGS')
+  assert.equal(cli(0, 'build').routes[0].jsBytes, 0)
+  const html = readFileSync(join(root, 'dist/client/index.html'), 'utf8')
+  assert.match(html, /<p>Ready<\/p>\s*🌱 <p data-else>Later<\/p>/)
+})
+
 test('form click warning offers an explicit edit that preserves the action and prevents submission', t => {
   const { cli, write, read } = project(t)
   const source = `<form data-state='{"n":1}'>\r\n🌱 <button data-on-click="n++">+</button><output data-value="n">1</output></form>`
@@ -127,6 +147,33 @@ test('check sees a button composed into a static form and reports its generated 
   assert.match(d.hint, /type="button"/)
   assert.deepEqual(cli(0, 'check', '/other').diagnostics, [])
   write(button.replace('<button', '<button type="submit"'), component)
+  assert.deepEqual(cli(0, 'check').diagnostics, [])
+})
+
+test('check warns only when a rendered dropdown will change its selection on mount', t => {
+  const { cli, file, write } = project(t)
+  const source = `<div data-bind-data-state="initial">
+  <select data-model="choice"><optgroup label="Rooms"><option>Hall</option></optgroup></select>
+  <select data-model="choice" size="2"><option>Hall</option></select>
+  <select data-model="choice"></select>
+  <select data-model="choice"><option disabled>Hall</option><optgroup disabled><option>Garden</option></optgroup></select>
+  <select data-model="blank"><option>Hall</option><option value="">Choose</option></select>
+  <select data-model="room"><option>Hall</option><option> Garden </option></select>
+  <select><option>Hall</option></select>
+</div>`
+  write(source)
+  write(`export const load = () => ({ initial: { choice: 'private-marker', blank: '', room: 'Garden' } })`,
+    'src/pages/index.page.ts')
+  assert.deepEqual(cli(0, 'lint').diagnostics, [])
+  const { diagnostics } = cli(0, 'check')
+  assert.equal(diagnostics.length, 1)
+  const [d] = diagnostics
+  assert.deepEqual([d.code, d.severity, d.phase, d.origin, d.file, d.route],
+    ['UNMATCHED_SELECT_VALUE', 'warning', 'check', 'generated', file, '/'])
+  assert.deepEqual([d.line, d.column, d.endColumn], [2, 11, 21])
+  assert.match(d.hint, /value=""/)
+  assert.doesNotMatch(JSON.stringify(d), /private-marker/)
+  write(source.replace('data-model="choice"', 'data-model="room"').replace('<option>Hall', '<option>Garden'))
   assert.deepEqual(cli(0, 'check').diagnostics, [])
 })
 

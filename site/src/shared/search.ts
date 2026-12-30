@@ -8,6 +8,7 @@ const tasks: Record<string, string> = {
   'getting-started#start': 'dev server localhost',
   'templates#data': 'templates template loader data',
   'templates#repeat': 'data-each data-if loop list conditional render',
+  'templates#empty': 'empty list array no results data-else unsupported_else_directive negation loop index numbering',
   'templates#bindings': 'data-bind data-text data-bind-href attribute attributes data-json',
   'templates#props': 'pass child component boolean props noindex layout data-bind-featured ambiguous_flag',
   'templates#syntax': 'data-syntax highlight code samples',

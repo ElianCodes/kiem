@@ -52,6 +52,62 @@ The cache in .kiem/views.json records previous outputs. Only unmodified files
 listed in that cache can be removed. Losing the cache can leave orphaned files.
 Use one writer at a time.
 
+## Article cards for the blog preset
+
+The [optional preparation script](preset-cards.mjs) uses the blog preset's
+published documents. It reads the same frontmatter, sidecars and resolved
+slugs as the article templates. The default renderer makes a 1200×630 PNG
+with Sharp. It adds no JavaScript to the article.
+
+For a site created with `kiem add blog`, set the origin and image pattern in
+`kiem.config.json`. This example accepts lowercase ASCII slugs with digits,
+hyphens and underscores. Each article must own its own image URL.
+
+```json
+{
+  "site": "https://garden.example",
+  "blog": {
+    "title": "Field notes",
+    "socialImage": "/v1/generate/og/{slug}.png"
+  }
+}
+```
+
+Run these commands from a built Kiem checkout. The example uses internal
+modules from this checkout. Only the image example needs Sharp.
+
+```sh
+npm ci --prefix examples/images
+node --test examples/images/cards.test.mjs examples/images/preset-cards.test.mjs
+
+project=/path/to/my-site
+node examples/images/preset-cards.mjs "$project" &&
+  node bin/kiem.mjs check --root "$project" --links --static --max-js 0 &&
+  node bin/kiem.mjs build --root "$project"
+```
+
+Repeat the last three commands after editing the sources. The script runs
+before Kiem indexes `public`. It writes one PNG per live article under
+`public/v1/generate/og`. A title edit updates that slug's bytes. Drafting,
+renaming or removing a post withdraws its old card on the next run. Remove
+or retarget an alias when its last published member disappears.
+
+Keep `.kiem/cards.json` with the generated files, or start with a clean
+checkout containing neither. The writer refuses to replace an unowned PNG
+and stops if a withdrawn card has been edited by hand. Preserve the edit
+outside the output directory before retrying. To retire the generated set,
+remove `socialImage` and run preparation once while the preset is still
+enabled. Deploy only the successful build, including removal of stale files
+on the host. Social networks can retain cached copies of stable URLs.
+
+To keep existing branding, call `prepareBlogCards(project, { render, revision })`
+from a local script. The renderer receives `{ id, title, label, date, tags }`
+and returns PNG bytes. The ID is the resolved slug, and tags preserve the
+author's spelling. Include the renderer, fonts, assets and library versions
+in the revision. The [withdrawal test](preset-cards.test.mjs) uses generic
+articles and verifies the image responses, archive, redirects, RSS and
+sitemap as two entries become one and then zero.
+
 ## Alpha.10 decision
 
 Keep the renderer optional and project-owned. The [example runner](../run.mjs)

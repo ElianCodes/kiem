@@ -25,7 +25,7 @@ async function garden({ title, label }) {
 }
 
 // A project owns this directory layout. Keep the existing public paths on migration.
-export async function writeCards(root, cards, { render = garden, revision = 'garden-1' } = {}) {
+export async function writeCards(root, cards, { render = garden, revision = 'garden-1', strictWithdrawal = false } = {}) {
   const dir = join(root, 'public/v1/generate/og')
   const manifest = join(root, '.kiem/cards.json')
   for (const name of ['.kiem', 'public', 'public/v1', 'public/v1/generate', 'public/v1/generate/og']) {
@@ -65,6 +65,14 @@ export async function writeCards(root, cards, { render = garden, revision = 'gar
   for (const { path, original } of writes) {
     if (original === undefined ? stat(path) : digest(path) !== original)
       throw Error('Refusing to overwrite changed file ' + path)
+  }
+  // With the preset, stop before a build could copy an edited card whose
+  // article was withdrawn. The author decides what to do with the edit.
+  if (strictWithdrawal) for (const id of Object.keys(old)) {
+    if (!slug.test(id) || Object.hasOwn(next, id)) continue
+    const path = file(id)
+    if (stat(path) && digest(path) !== old[id].digest)
+      throw Error('Refusing to withdraw changed file ' + path)
   }
   function write(path, bytes) {
     if (digest(path) === hash(bytes)) return

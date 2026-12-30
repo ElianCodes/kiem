@@ -19,6 +19,7 @@ interface Options {
   sourceRoot?: string
   mode?: 'article' | 'docs' | 'fragment'
   snippets?: Record<string, string>
+  headingIds?: 'github'
   resolve?: Resolve
 }
 
@@ -61,7 +62,7 @@ function publicHref(href: string, source: string) {
 export async function readDocument(root: string, file: string, options: Options = {}): Promise<MarkdownDocument> {
   const provider: typeof import('@kiemlabs/markdown') = await import(markdownEntry(root))
   const { renderTokens } = provider.content({ escape, highlight })
-  if (!provider.tokenize || !renderTokens)
+  if (!provider.tokenize || !renderTokens || (options.headingIds === 'github' && !provider.githubSlug))
     throw issue('INCOMPATIBLE_INTEGRATION', 'config', 'Update @kiemlabs/markdown to use document imports.', {
       file: 'kiem.config.json', hint: 'Run kiem add markdown to install the matching provider.',
     })
@@ -131,7 +132,7 @@ export async function readDocument(root: string, file: string, options: Options 
 
   const headings: Heading[] = []
   const snippets: Snippet[] = []
-  const assignHeading = headingIds(tokens, source)
+  const assignHeading = headingIds(tokens, source, options.headingIds === 'github' ? provider.githubSlug : undefined)
   const edits: { start: number; end: number; value: string }[] = []
   const refs: { token: Tokens.Link | Tokens.Image | Tokens.Def; start: number; href: string }[] = []
   let bodyStart = 0

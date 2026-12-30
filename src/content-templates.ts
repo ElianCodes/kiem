@@ -1,6 +1,6 @@
 // The CLI writes these as ordinary editable .kiem files. The framework never
 // regenerates a template during a build or after a user has changed it.
-function page(body: string) {
+function page(body: string, head = '') {
   return `<!doctype html>
 <html lang="en">
   <head>
@@ -10,7 +10,7 @@ function page(body: string) {
     <meta data-if="meta.description" name="description" data-bind-content="meta.description">
     <meta data-if="meta.noindex" name="robots" content="noindex">
     <link data-if="meta.canonical" rel="canonical" data-bind-href="meta.canonical">
-    <meta data-if="meta.socialImage" property="og:image" data-bind-content="meta.socialImage">
+    <meta data-if="meta.socialImage" property="og:image" data-bind-content="meta.socialImage">${head}
     <script type="application/ld+json" data-if="meta.graph" data-json="meta.graph"></script>
     <link data-if="meta.rss" rel="alternate" type="application/rss+xml" data-bind-href="meta.rss">
   </head>
@@ -45,7 +45,9 @@ ${posts}
         <a data-each="tag of post.tags" data-if="tag.href" rel="tag" data-bind-href="tag.href">{{ tag.label }}</a>
         <div data-markdown="post.body" />
       </article>
-${pager}`),
+${pager}`, `
+    <meta data-each="field of meta.properties" data-bind-property="field.property" data-bind-content="field.content">
+    <link data-if="meta.markdown" rel="alternate" type="text/markdown" data-bind-href="meta.markdown">`),
   'blog/tags/[tag].kiem': page(`      <h1>{{ tag.label }}</h1>
 ${posts}`),
   'docs/index.kiem': page(`      <h1>{{ meta.title }}</h1>

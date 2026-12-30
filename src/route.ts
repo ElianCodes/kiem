@@ -29,7 +29,20 @@ export interface ProjectConfig extends RedirectConfig {
   cloudflareDomain?: string
   cloudflareBindings?: CloudflareBindings
   data?: import('./data.js').DataConfig
-  blog?: boolean | Record<string, unknown>
+  blog?: boolean | (Record<string, unknown> & {
+    headingIds?: 'github'
+    rss?: boolean | string | {
+      path?: string
+      link?: string
+      title?: string
+      description?: string
+      language?: string
+      author?: string
+      categories?: boolean
+    }
+    markdown?: boolean | { preamble: boolean }
+    metadata?: boolean | import('./blog-metadata.js').BlogMetadata
+  })
   docs?: boolean | Record<string, unknown>
   markdown?: boolean
   markdownHeadingIds?: boolean

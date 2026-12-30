@@ -1,5 +1,6 @@
 import type { Token, TokensList } from 'marked'
 export * as yaml from 'yaml'
+export { slug as githubSlug } from 'github-slugger'
 export function tokenize(source: string): TokensList
 
 export function content(context: {

@@ -28,6 +28,7 @@ const tasks: Record<string, string> = {
   'forms#form': 'data-on-submit unsupported_event_directive native form submission keyboard',
   'forms#action': 'handle form submission action redirect submit',
   'forms#api': 'return json response api endpoint',
+  'forms#body-limit': 'bodylimit invalid_body_limit 413 payload too large upload size limit',
   'forms#mock': 'local contact mock offline retry',
   'deployment#requirements': 'deployment server requirements request_route',
   'rendering#bindings': 'executioncontext waituntil',

@@ -80,6 +80,10 @@
     "./diagnostics.schema.json": "./diagnostics.schema.json",
     "./highlight": "./lib/highlight.js",
     "./template": "./lib/template.js",
+    "./testing": {
+      "types": "./lib/testing.d.ts",
+      "default": "./lib/testing.js"
+    },
     "./client": "./lib/client.js"
   },
   "workspaces": [

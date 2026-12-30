@@ -46,6 +46,7 @@ The [package](../package.json) is ESM and requires Node 22.18.0 or newer for the
 | `kiem/cli` | `main(args)` runs the CLI with process-level output and exit status. |
 | `kiem/diagnostics.schema.json` | JSON Schema for the common diagnostic report. |
 | `kiem/template` | Compile source with a file label, then `render` or `validate` using the matching package. |
+| [`kiem/testing`](testing.md) | Render a component or exercise a request page with fixtures in Node (main after alpha.11). |
 | `kiem/highlight` | `tokenize(source, language)` preserves the input as token text. |
 | `kiem/client` | `mount(root)` and the state, condition and action parsers. |
 

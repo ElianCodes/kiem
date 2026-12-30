@@ -76,6 +76,29 @@ Run `npm run kiem -- make api signup`, then replace the generated `GET` with thi
 
 > API modules can export `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE` and `OPTIONS`. `GET` supplies `HEAD` by default. An unsupported method returns 405 with an `Allow` header. Use a bracketed segment such as `[id].ts` and read `params.id` for dynamic routes.
 
+## [Limit request bodies per route](#body-limit)
+
+Page actions and API routes accept up to **1 MiB (1,048,576 bytes)** by default. To allow a larger upload on just one route, export `bodyLimit` from its server module. This example accepts up to 2 MiB and reports the number of bytes received.
+
+```ts src/pages/api/upload.ts
+import type { RequestContext } from '@kiemlabs/kiem/types'
+
+export const bodyLimit = 2 * 1024 * 1024
+
+export async function POST({ request }: RequestContext) {
+  const bytes = await request.arrayBuffer()
+  return Response.json({ received: bytes.byteLength })
+}
+```
+
+For a form action, put the same export beside `POST` in the page's `.page.ts` file. A smaller value such as `4096` can tighten a signup route. The limit covers the entire request body, including multipart fields and boundaries. It applies to all methods with bodies and every URL handled by that module. A static page's GET remains static.
+
+Use a positive safe integer in bytes. Strings such as `"2 MB"`, zero and fractions produce `INVALID_BODY_LIMIT` during route discovery. Rebuild to change a deployed limit. Removing the export restores the default.
+
+Kiem returns **413 Payload Too Large** before calling the handler if `Content-Length` exceeds the limit or the bytes received cross it. This also covers chunked requests. A body exactly at the limit is allowed.
+
+Kiem buffers the whole body in memory, even if your handler reads `request.body` as a stream. Allow room for copies, parsing and concurrent requests. Check your proxy, hosting provider and Worker memory and upload limits before raising the cap. A host may reject uploads earlier. For large streaming uploads, use a dedicated upload service or direct storage uploads.
+
 ## [Test both responses](#verify)
 
 With the dev server running, inspect a redirect, a validation error and a JSON result in a second terminal. Substitute the host and port that Vite printed.
@@ -90,7 +113,7 @@ curl -i -d 'email=sam@example.org' http://127.0.0.1:5173/api/signup/
 
 **Offline checks.** From a built framework checkout, run `node --test test/forms.test.mjs test/site.test.mjs`. The tests use Vite middleware, the built Node app and the generated Worker with a local asset binding. Dev adds the Vite client and shows a diagnostic for an unexpected failure. Production serves a generic 500. The tests also copy all five snippets into a minimal starter. HTTP and DOM assertions cannot verify screen reader announcements or Cloudflare’s live routing.
 
-> Handlers receive `request`, `params`, `headers` and `env`. Bodies over 1 MiB return 413. Kiem rejects writes marked cross-site and checks the `Origin` header when present. Your application remains responsible for authorization and abuse prevention. If a form returns 403 behind a [reverse proxy](/docs/deployment/#proxy), check the public origin.
+> Handlers receive `request`, `params`, `headers` and `env`. The [request body limit](#body-limit) defaults to 1 MiB. Kiem rejects writes marked cross-site and checks the `Origin` header when present. Your application remains responsible for authorization and abuse prevention. If a form returns 403 behind a [reverse proxy](/docs/deployment/#proxy), check the public origin.
 
 ## [Send JSON to an existing endpoint](#json)
 

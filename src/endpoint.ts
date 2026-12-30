@@ -6,6 +6,16 @@ type Method = typeof methods[number]
 export type Endpoint = (context: RequestContext) => Response | Promise<Response>
 export type Handlers = Partial<Record<Method, Endpoint>>
 
+export function requestBodyLimit(mod: { bodyLimit?: number }, file: string, route: string) {
+  if (!Object.hasOwn(mod, 'bodyLimit')) return
+  const limit = mod.bodyLimit
+  if (typeof limit !== 'number' || !Number.isSafeInteger(limit) || limit < 1)
+    throw issue('INVALID_BODY_LIMIT', 'loader', 'bodyLimit must be a positive safe integer in bytes.', {
+      file, route, hint: 'Use export const bodyLimit = 2 * 1024 * 1024 for 2 MiB or omit the export for 1 MiB.',
+    })
+  return limit
+}
+
 export function allowedMethods(mod: Handlers, file: string, route: string, api: boolean) {
   const found: Method[] = []
   for (const method of api ? methods : ['POST'] as const) {
@@ -33,11 +43,10 @@ export const supported = (method: string) => methods.includes(method as Method)
 
 // Apply the same cap to chunked and fixed-length bodies before handing them
 // to application code, including handlers calling request.formData() or json().
-const limit = 1024 * 1024
-async function bounded(request: Request) {
-  if (!request.body) return request
+async function bounded(request: Request, limit = 1024 * 1024) {
   const tooLarge = () => new Response('Payload Too Large', { status: 413 })
-  if (Number(request.headers.get('content-length')) > limit) return tooLarge()
+  if (!isRead(request.method) && Number(request.headers.get('content-length')) > limit) return tooLarge()
+  if (!request.body) return request
   const chunks: Uint8Array[] = []
   let length = 0
   const reader = request.body.getReader()
@@ -62,7 +71,7 @@ async function bounded(request: Request) {
 }
 
 export async function runEndpoint(
-  route: { loader?: string; pattern: string; methods?: string[] },
+  route: { loader?: string; pattern: string; methods?: string[]; bodyLimit?: number },
   mod: Handlers,
   params: Params,
   request: Request,
@@ -78,7 +87,7 @@ export async function runEndpoint(
       || request.headers.get('sec-fetch-site') === 'cross-site')
       return new Response('Forbidden', { status: 403 })
   }
-  const input = await bounded(request)
+  const input = await bounded(request, route.bodyLimit)
   if (input instanceof Response) return input
   const headers = new Headers({ 'cache-control': 'private, no-store' })
   const where = { file: route.loader, route: new URL(request.url).pathname }

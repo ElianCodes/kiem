@@ -1,0 +1,16 @@
+[
+  {
+    "slug": "ordinary",
+    "title": "Planting basil",
+    "plant": "Basil",
+    "advice": "needs light & warmth.",
+    "html": "<h2 id=\"care\">Care</h2><p><strong>Basil</strong> needs light &amp; warmth. <a href=\"/growing/\">Read more</a></p>"
+  },
+  {
+    "slug": "untrusted",
+    "title": "A <b>draft</b>",
+    "plant": "<i>Mint</i>",
+    "advice": "Keep {{ title }} literal.",
+    "html": "</div><h2 id=\"care\">First</h2><h2 id=\"care\">Second</h2><script>/* inert */</script><script type=\"application/json\">{}</script><a onclick=\"void 0\" href=\"javascript:void(0)\">Link</a><p data-state='{}'>{{ title }} <em>unfinished"
+  }
+]

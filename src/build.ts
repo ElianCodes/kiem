@@ -178,6 +178,21 @@ function resources(html: string, documentPath: string, assets: Assets, doc: DOM.
   }
 }
 
+// Keep pending and completed bundles local to one build. Concurrent pages
+// must share the work, while asset insertion happens in discovery order.
+export function clientBundles(bundle: (features: Set<ClientFeature>) => ReturnType<typeof bundleClient>) {
+  const clients = new Map<string, ReturnType<typeof bundleClient>>()
+  return (features: Set<ClientFeature>) => {
+    const key = [...features].sort().join(',')
+    let work = clients.get(key)
+    if (!work) {
+      work = bundle(features)
+      clients.set(key, work)
+    }
+    return work
+  }
+}
+
 interface AnalysisOptions { inspect?: boolean; providers?: Provider[]; links?: boolean; seo?: SeoAudit; warnings?: Map<string, Diagnostic[]> }
 
 async function prepare(root: string, { links, seo, warnings, providers, inspect }: AnalysisOptions = {}) {
@@ -212,18 +227,7 @@ async function prepare(root: string, { links, seo, warnings, providers, inspect 
     if (redirects?.executor === 'cloudflare-assets' && redirects.rules.length)
       assets.set('/_redirects', Buffer.from(assetRedirects(redirects)))
     if (config.tailwind) assets.set(tailwindPath, Buffer.from(await tailwind(root)))
-    // Cache per build. Paths with the same capabilities share one immutable
-    // asset, independent of template identity or the order of the bindings.
-    const clients = new Map<string, string>()
-    async function clientFor(features: Set<ClientFeature>) {
-      const key = [...features].sort().join(',')
-      const cached = clients.get(key)
-      if (cached) return cached
-      const { path, bytes } = await bundleClient(root, features)
-      assets.set(path, bytes)
-      clients.set(key, path)
-      return path
-    }
+    const clientFor = clientBundles(features => bundleClient(root, features))
     function emitMotion(trace?: MotionTrace) {
       const sheet = trace?.finish()
       if (sheet) assets.set(sheet.report.source, Buffer.from(sheet.css))
@@ -233,7 +237,88 @@ async function prepare(root: string, { links, seo, warnings, providers, inspect 
     const urls: string[] = []
     const reports: Report[] = []
     const requests: Route[] = []
+    type PageRoute = Extract<Route, { template: unknown }>
+    function pageMeta(route: PageRoute, path: string) {
+      return {
+        path,
+        mode: route.mode,
+        file: route.template.file,
+        loader: route.loader,
+        ...(route.methods && { methods: route.methods }),
+        components: Object.keys(route.components),
+        clientSources: route.clientSources,
+      }
+    }
+    async function renderStatic(route: PageRoute, path: string) {
+      const motionTrace = route.motionPlan?.(route.mode)
+      const trace = new Map<string, string[]>()
+      let client: Awaited<ReturnType<typeof bundleClient>> | undefined
+      let selected: ClientFeature[] | undefined
+      const binding = route.bindings!.get(path)!
+      const params = Object.assign(Object.create(null), binding.params)
+      let generator: GeneratorReport | undefined
+      const traceGenerator = (info: GeneratorReport) => { generator = info }
+      const html = await renderPage({ ...route, motionTrace, binding, site, traceGenerator }, route.mod, params, async features => {
+        selected = [...features].sort()
+        client = await clientFor(features)
+        return client.path
+      }, undefined, trace)
+      if (typeof html !== 'string') throw new Error(`${route.loader}: static pages must render HTML`)
+      return { route, path, motionTrace, trace, client, selected, binding, generator, html }
+    }
+    function publish(result: Awaited<ReturnType<typeof renderStatic>>) {
+      const { route, path, motionTrace, trace, client, selected, binding, generator, html } = result
+      const meta = pageMeta(route, path)
+      if (client) assets.set(client.path, client.bytes)
+      if (links && binding.document) documents.set(path, binding.document)
+      // A numeric slug produced by paths() is still an ordinary page.
+      const errorStatus = route.pattern === '/404' ? 404 : route.pattern === '/500' ? 500 : undefined
+      const target = binding.output
+      if (assets.has(target)) throw issue('ASSET_CONFLICT', 'build', `Public file conflicts with route: ${target}`, {
+        route: path, file: meta.file, related: [{ file: 'public' + target, message: 'Conflicting file' }],
+        hint: 'Rename either the page or the public file so they have different output paths.',
+      })
+      assets.set(target, Buffer.from(html))
+      // Locations let checks point into the generated HTML and preserve
+      // original byte counts when the parser normalizes CRLF to LF.
+      const checkControls = warnings && selected?.some(f => f === 'step' || f === 'toggle' || f === 'assign' || f === 'modelSelect')
+      const doc = parse(html, { sourceCodeLocationInfo: !!seo || !!checkControls || html.includes('\r\n') })
+      if (checkControls) warnings.set(path, checkFormControls(doc, meta.file, path))
+      const motion = emitMotion(motionTrace)
+      if (!errorStatus) {
+        seo?.add(meta, doc)
+        if (site) {
+          const url = new URL(pageURL(path, config.trailingSlash, redirects), site)
+          if (includeInSitemap(doc, url.href)) urls.push('  <url><loc>' + url.href + '</loc></url>')
+        }
+      }
+      // A trusted Markdown fragment can supply all bindings from its loader.
+      if (selected && !trace.size && route.loader) trace.set(route.loader, [meta.file, route.loader])
+      reports.push({
+        ...meta, generator,
+        ...(motion && { motion }),
+        ...(errorStatus && { errorStatus }),
+        ...(selected && { clientFeatures: selected }),
+        clientSources: selected ? [...trace.keys()] : [],
+        clientPaths: selected ? [...trace.values()] : [],
+        ...resources(html, errorStatus ? target : pageURL(path, config.trailingSlash, redirects), assets, doc),
+      })
+    }
+
+    // Bound both active renders and completed HTML waiting for publication.
+    // Drain every started loader before closing Vite, including on failure.
+    const limit = config.renderConcurrency ?? 1
+    const batch: { route: PageRoute; path: string }[] = []
+    async function flush() {
+      const results = await Promise.allSettled(batch.map(({ route, path }) => renderStatic(route, path)))
+      batch.length = 0
+      for (const result of results) {
+        if (result.status === 'rejected') throw result.reason
+        publish(result.value)
+      }
+    }
     for (const route of routes) {
+      if (route.mode === 'request' && batch.length) await flush()
       if (route.mode === 'request' || route.methods) requests.push(route)
       if (!('template' in route)) {
         reports.push({
@@ -243,88 +328,44 @@ async function prepare(root: string, { links, seo, warnings, providers, inspect 
         continue
       }
       for (const path of route.paths) {
-        const meta = {
-          path,
-          mode: route.mode,
-          file: route.template.file,
-          loader: route.loader,
-          ...(route.methods && { methods: route.methods }),
-          components: Object.keys(route.components),
-          clientSources: route.clientSources,
-        }
-        const motionTrace = route.motionPlan?.(route.mode)
-        if (route.mode === 'request') {
-          const motion = emitMotion(motionTrace)
-          route.motionHref = motion?.source
-          // No fake request at build time. Report the possible client code for this template.
-          const features = possibleFeatures([route.template, ...Object.values(route.components)])
-          const script = needsClient(features) ? await clientFor(features) : undefined
-          route.clientScript = script
-          const custom = [route.template, ...Object.values(route.components)].some((t) =>
-            /<script\b|\son[a-z]+\s*=|javascript:/i.test(readFileSync(join(root, t.file), 'utf8')),
-          )
-          const jsBytes = script ? assets.get(script)!.byteLength : 0
-          const sheet = assets.get(tailwindPath)
-          reports.push({
-            ...meta, generator: requestGenerator(route),
-            ...(script && { clientFeatures: [...features].sort() }),
-            scripts: script ? [{ source: script, bytes: jsBytes }] : [],
-            ...(motion && { motion }),
-            stylesheets: [
-              ...(sheet ? [{ source: tailwindPath, bytes: sheet.byteLength }] : []),
-              ...(motion?.source ? [{ source: motion.source, bytes: motion.bytes }] : []),
-            ],
-            jsBytes,
-            unmeasuredScripts: custom,
-          })
+        if (route.mode === 'static') {
+          if (limit === 1) publish(await renderStatic(route, path))
+          else {
+            batch.push({ route, path })
+            if (batch.length === limit) await flush()
+          }
           continue
         }
-        const trace = new Map<string, string[]>()
-        let selected: ClientFeature[] | undefined
-        const binding = route.bindings!.get(path)!
-        if (links && binding.document) documents.set(path, binding.document)
-        const params = Object.assign(Object.create(null), binding.params)
-        let generator: GeneratorReport | undefined
-        const traceGenerator = (info: GeneratorReport) => { generator = info }
-        const html = await renderPage({ ...route, motionTrace, binding, site, traceGenerator }, route.mod, params, features => {
-          selected = [...features].sort()
-          return clientFor(features)
-        }, undefined, trace)
-        if (typeof html !== 'string') throw new Error(`${route.loader}: static pages must render HTML`)
-        // A numeric slug produced by paths() is still an ordinary page.
-        const errorStatus = route.pattern === '/404' ? 404 : route.pattern === '/500' ? 500 : undefined
-        const target = binding.output
-        if (assets.has(target)) throw issue('ASSET_CONFLICT', 'build', `Public file conflicts with route: ${target}`, {
-          route: path, file: meta.file, related: [{ file: 'public' + target, message: 'Conflicting file' }],
-          hint: 'Rename either the page or the public file so they have different output paths.',
-        })
-        assets.set(target, Buffer.from(html))
-        // Locations let checks point into the generated HTML and preserve
-        // original byte counts when the parser normalizes CRLF to LF.
-        const checkControls = warnings && selected?.some(f => f === 'step' || f === 'toggle' || f === 'assign' || f === 'modelSelect')
-        const doc = parse(html, { sourceCodeLocationInfo: !!seo || !!checkControls || html.includes('\r\n') })
-        if (checkControls) warnings.set(path, checkFormControls(doc, meta.file, path))
+        const meta = pageMeta(route, path)
+        const motionTrace = route.motionPlan?.(route.mode)
         const motion = emitMotion(motionTrace)
-        if (!errorStatus) {
-          seo?.add(meta, doc)
-          if (site) {
-            const url = new URL(pageURL(path, config.trailingSlash, redirects), site)
-            if (includeInSitemap(doc, url.href)) urls.push('  <url><loc>' + url.href + '</loc></url>')
-          }
-        }
-        // A trusted Markdown fragment can supply all bindings from its loader.
-        if (selected && !trace.size && route.loader) trace.set(route.loader, [meta.file, route.loader])
+        route.motionHref = motion?.source
+        // No fake request at build time. Report the possible client code for this template.
+        const features = possibleFeatures([route.template, ...Object.values(route.components)])
+        const client = needsClient(features) ? await clientFor(features) : undefined
+        if (client) assets.set(client.path, client.bytes)
+        const script = client?.path
+        route.clientScript = script
+        const custom = [route.template, ...Object.values(route.components)].some((t) =>
+          /<script\b|\son[a-z]+\s*=|javascript:/i.test(readFileSync(join(root, t.file), 'utf8')),
+        )
+        const jsBytes = client?.bytes.byteLength ?? 0
+        const sheet = assets.get(tailwindPath)
         reports.push({
-          ...meta, generator,
+          ...meta, generator: requestGenerator(route),
+          ...(script && { clientFeatures: [...features].sort() }),
+          scripts: script ? [{ source: script, bytes: jsBytes }] : [],
           ...(motion && { motion }),
-          ...(errorStatus && { errorStatus }),
-          ...(selected && { clientFeatures: selected }),
-          clientSources: selected ? [...trace.keys()] : [],
-          clientPaths: selected ? [...trace.values()] : [],
-          ...resources(html, errorStatus ? target : pageURL(path, config.trailingSlash, redirects), assets, doc),
+          stylesheets: [
+            ...(sheet ? [{ source: tailwindPath, bytes: sheet.byteLength }] : []),
+            ...(motion?.source ? [{ source: motion.source, bytes: motion.bytes }] : []),
+          ],
+          jsBytes,
+          unmeasuredScripts: custom,
         })
       }
     }
+    if (batch.length) await flush()
     if (site) {
       // Only include concrete, successful static routes. Preserve explicit public files.
       if (!assets.has('/sitemap.xml') && urls.length)

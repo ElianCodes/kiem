@@ -11,7 +11,7 @@ import { componentLocation, unknownComponent, type Template } from './template.j
 import { contextualize, DiagnosticError, DiagnosticGroup, issue } from './diagnostic.js'
 import { motionAttributes, planMotion } from './motion.js'
 import { readCloudflareBindings, readConfig, readSite } from './scaffold.js'
-import { allowedMethods } from './endpoint.js'
+import { allowedMethods, requestBodyLimit } from './endpoint.js'
 import { bind, planPublication, type Binding, type Provider } from './publication.js'
 import { pathnameFor, type ApiRoute, type Loader, type Page } from './route.js'
 import { files, isEndpointFile, isPageFile, requireEndpointAdapter, requireMarkdown, routeIdentity, routePattern } from './route-files.js'
@@ -28,7 +28,7 @@ export type Route = (Page | ApiRoute) & {
   motionPlan?: ReturnType<typeof planMotion>
 }
 
-function graph(template: Template, all: Map<string, Template>, route: string, errors: Map<string, DiagnosticError>) {
+export function graph(template: Template, all: Map<string, Template>, route: string, errors: Map<string, DiagnosticError>) {
   const components: Record<string, Template> = Object.create(null)
   const clientSources: string[] = []
   function collect(t: Template, stack: string[]) {
@@ -66,7 +66,7 @@ function graph(template: Template, all: Map<string, Template>, route: string, er
   return { components, clientSources }
 }
 
-function routeName(stem: string, file: string) {
+export function routeName(stem: string, file: string) {
   const pattern = routePattern(stem)
   if (pattern === '/') return pattern
   const keys = new Set<string>()
@@ -83,9 +83,41 @@ function routeName(stem: string, file: string) {
   return pattern
 }
 
-function failIfAny(errors: DiagnosticError[]) {
+export function failIfAny(errors: DiagnosticError[]) {
   if (errors.length === 1) throw errors[0]
   if (errors.length > 1) throw new DiagnosticGroup(errors)
+}
+
+export function validatePageModule(
+  page: Pick<Page, 'template' | 'components' | 'pattern' | 'loader'>, mod: Loader,
+  markdown: boolean, fallback: 'static' | 'request' = 'static',
+) {
+  const { pattern, template } = page
+  const where = { file: page.loader ?? template.file, route: pattern }
+  const mode = mod.render ?? fallback
+  if (mode !== 'static' && mode !== 'request')
+    throw issue('INVALID_RENDER_MODE', 'loader', 'render must be "static" or "request"', {
+      ...where, hint: 'Remove the render export to use static rendering.',
+    })
+  if (pattern === '/500' && mode === 'request')
+    throw issue('STATIC_ERROR_PAGE', 'loader', 'The 500 error page must render at build time.', {
+      ...where, hint: 'Remove render = "request" from the 500 loader. Keep the error page independent of the failing request.',
+    })
+  const target = [template, ...Object.values(page.components)].find(t => t.markdown)
+  if (target && (!markdown || mode !== 'static')) {
+    const location = { file: target.file, route: pattern, ...target.markdown }
+    if (!markdown) throw issue('MARKDOWN_DISABLED', 'config', 'Markdown is disabled. Run "kiem add markdown" first.', {
+      ...location, hint: 'Enable Markdown or use data-text for plain text.',
+    })
+    throw issue('STATIC_MARKDOWN', 'compile', 'data-markdown requires a static page.', {
+      ...location, hint: 'Remove request rendering or use data-text for dynamic text.',
+    })
+  }
+  if (mod.load !== undefined && typeof mod.load !== 'function')
+    throw issue('INVALID_LOAD', 'loader', 'load must be a function', {
+      ...where, hint: 'Export a function such as export function load() { return {} }.',
+    })
+  return mode
 }
 
 function motionPath(css: string) {
@@ -260,35 +292,14 @@ export async function discoverProject(root: string, loadModule: (file: string) =
       }
     }
     const methods = allowedMethods(mod, where.file, pattern, !('template' in page))
+    const bodyLimit = methods ? requestBodyLimit(mod, where.file, pattern) : undefined
     if (!('template' in page)) {
       claimOutput(pattern, where.file)
-      routes.push({ ...page, mod, mode: 'request', methods: methods!, paths: [pattern] })
+      routes.push({ ...page, mod, mode: 'request', methods: methods!, bodyLimit, paths: [pattern] })
       continue
     }
     const { template } = page
-    const mode = mod.render ?? 'static'
-    if (mode !== 'static' && mode !== 'request')
-      throw issue('INVALID_RENDER_MODE', 'loader', 'render must be "static" or "request"', {
-        ...where, hint: 'Remove the render export to use static rendering.',
-      })
-    if (pattern === '/500' && mode === 'request')
-      throw issue('STATIC_ERROR_PAGE', 'loader', 'The 500 error page must render at build time.', {
-        ...where, hint: 'Remove render = "request" from the 500 loader. Keep the error page independent of the failing request.',
-      })
-    const target = [template, ...Object.values(page.components)].find(t => t.markdown)
-    if (target && (!config.markdown || mode !== 'static')) {
-      const location = { file: target.file, route: pattern, ...target.markdown }
-      if (!config.markdown) throw issue('MARKDOWN_DISABLED', 'config', 'Markdown is disabled. Run "kiem add markdown" first.', {
-        ...location, hint: 'Enable Markdown or use data-text for plain text.',
-      })
-      throw issue('STATIC_MARKDOWN', 'compile', 'data-markdown requires a static page.', {
-        ...location, hint: 'Remove request rendering or use data-text for dynamic text.',
-      })
-    }
-    if (mod.load !== undefined && typeof mod.load !== 'function')
-      throw issue('INVALID_LOAD', 'loader', 'load must be a function', {
-        ...where, hint: 'Export a function such as export function load() { return {} }.',
-      })
+    const mode = validatePageModule(page, mod, !!config.markdown)
     if ((mode === 'request' || methods) && !config.node && !config.cloudflare)
       throw issue('MISSING_ADAPTER', 'config', (methods ? 'A POST action' : 'Request rendering') + ' requires "kiem add node" or "kiem add cloudflare".', {
         ...where, hint: methods ? 'Enable an adapter to serve POST even when GET is static.' : 'Enable an adapter for your host or use static rendering.',
@@ -337,7 +348,7 @@ export async function discoverProject(root: string, loadModule: (file: string) =
     if (mode === 'static' && !planned && !pattern.includes('['))
       bindings.set(pattern, bind(template.file, pattern, {}, config.trailingSlash, undefined, ['/404', '/500'].includes(pattern)))
     for (const output of paths) claimOutput(output, planned ? bindings.get(output)?.sources[0] ?? where.file : where.file)
-    routes.push({ ...page, bindings, methods,
+    routes.push({ ...page, bindings, methods, bodyLimit,
       ...(mode === 'static' && config.data && { sharedData: shared.data }), tailwind: config.tailwind, mod, mode, paths,
       generator: config.generator === true ? `Kiem v${version}` : config.generator === 'name' ? 'Kiem' : undefined,
       ...(mode === 'static' && content ? { markdown: content.markdown } : {}) })
@@ -366,16 +377,17 @@ export async function discoverProject(root: string, loadModule: (file: string) =
 export function serverRoutes(root: string, routes: Route[]) {
   const imports: string[] = []
   const entries = routes.map((route, i) => {
-    const { loader, pattern, methods } = route
+    const { loader, pattern, methods, bodyLimit } = route
     const action = route.mode === 'static'
     const spec = action ? `{ POST as m${i} }` : `* as m${i}`
     imports.push(`import ${spec} from ${JSON.stringify(join(root, loader!))}`)
-    const data = action ? { pattern, loader, methods, actionPaths: route.paths } :
+    const endpoint = { pattern, loader, methods, bodyLimit }
+    const data = action ? { ...endpoint, actionPaths: route.paths } :
       'template' in route ? {
-        loader, pattern, methods, template: route.template, components: route.components,
+        ...endpoint, template: route.template, components: route.components,
         clientSources: route.clientSources, clientScript: route.clientScript, tailwind: route.tailwind,
         generator: route.generator, motionHref: route.motionHref,
-      } : { pattern, loader, methods }
+      } : endpoint
     return `[${JSON.stringify(data)}, ${action ? '{ POST: m' + i + ' }' : 'm' + i}]`
   })
   return { imports: imports.join('\n'), entries: entries.join(',') }

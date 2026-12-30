@@ -77,3 +77,86 @@ behavior separately when the CDN owns static file routing.
   parameter. Dotted names can overlap public assets, Markdown exports and
   host-specific HTML aliases. Use a literal redirect from an unowned old
   URL to the new route when preserving incoming links.
+
+## Limit concurrent static renders
+
+In the development checkout, allow static loaders to overlap while they
+wait for independent reads. Set an integer in `kiem.config.json`.
+
+```json
+{ "renderConcurrency": 4 }
+```
+
+Omit the field or use **1** for the original serial behavior. The maximum
+is **16**. A fraction, string or out-of-range value produces `INVALID_CONFIG`
+before a page loader runs. Try a small value first. Compare elapsed time and
+memory on the site and build machine you use.
+
+- The bound covers all static paths in one build or analysis, including
+  checks. A batch can cross templates. Request routes end a batch. Discovery,
+  `paths()`, dev serving and request-time execution keep their existing behavior.
+- Each batch starts in discovery order and waits for every started render to
+  settle. One slow path can hold up the next batch. This bounds completed
+  pages awaiting processing as well as running loaders. The build still holds
+  output assets in memory. Larger batches can increase peak memory.
+- HTML, script and motion assets, reports and diagnostics enter the build in
+  discovery order. Paths with the same browser features share one pending
+  bundle per build. If several renders fail, the earliest path in that order
+  supplies the error. No later batch starts. A failed build keeps the last
+  successful `dist`. External writes by loaders cannot be rolled back.
+- Keep the default if loaders share mutable state, depend on call order or
+  write to overlapping destinations. The limit counts pages. A loader that
+  fires several requests or starts work without awaiting it can exceed a
+  service quota. Apply service-specific throttling inside the data source.
+  Synchronous JavaScript still uses the same thread.
+
+### Reproduce the comparison
+
+From a checkout with dependencies installed, run the following.
+
+```sh
+npm run build:framework
+node --test test/render-concurrency.test.mjs
+node scripts/bench-render.mjs 5
+```
+
+The [benchmark](../scripts/bench-render.mjs) creates 30 paths in a fresh
+project and Node process for each sample. One loader waits 100 ms per path.
+The CPU fixture performs 7.5 million integer iterations per path. Runs
+alternate which limit goes first. Timing starts just before `buildSite`
+and includes output writes. CPU time sums process user and system time.
+Peak resident memory includes startup and framework imports. Output checking
+runs after measurement. Each run checks a SHA-256 digest of sorted relative
+paths, lengths and file bytes, including the manifest and sitemap.
+
+The [tests](../test/render-concurrency.test.mjs) compare a mixed static and
+request project across limits, including client bundles, Motion CSS, link
+inspection, SEO and form warnings. A later batch has one failing loader at
+`/19`. Another test makes two paths fail in reverse order and verifies that
+a third loader finishes before the error returns and the next batch stays
+idle.
+
+### Local results · 30 December 2026
+
+Linux x64, Node 24.24.0, development checkout based on `4bf2fe0` with
+the concurrency patch. Each row gives the median of five fresh processes.
+Parentheses show the elapsed range. Other builds shared the machine, so
+absolute times and small differences are noisy. CPU time covers all threads
+in the process and can exceed elapsed time.
+
+| Loader | Limit | Elapsed ms | CPU ms | Peak RSS KiB |
+| --- | ---: | ---: | ---: | ---: |
+| 100 ms wait | 1 | 6,522 (4,696–7,750) | 2,978 | 82,812 |
+| 100 ms wait | 4 | 2,095 (1,326–2,756) | 1,412 | 84,028 |
+| Integer loop | 1 | 2,151 (875–2,413) | 2,775 | 83,364 |
+| Integer loop | 4 | 2,187 (612–3,626) | 2,439 | 83,772 |
+
+The waits overlapped. The CPU fixture showed no consistent advantage.
+Each workload had one output digest across both limits and all five runs.
+Generator metadata includes the framework version, so a new release can
+change both digests.
+
+| Loader | SHA-256 of the full output |
+| --- | --- |
+| 100 ms wait | `16624ee0276c4d07e5153573d8dbce5701713a3e91fa25477c44a8432c6f385a` |
+| Integer loop | `86bd1966297270a3a4103d71983ddf9782348490681e2e4b19d421c4d621576b` |

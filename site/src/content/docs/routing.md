@@ -26,7 +26,7 @@ Before deploying a migrated site, run `kiem routes`. Review each `UNDERSCORE_ROU
 
 For a collection of notes or blog posts, generate one static URL per entry. Run `kiem make page 'notes/[slug]'`. For a static route, `paths()` returns one object per URL. Each value is one decoded string containing letters, numbers, underscores or hyphens. Kiem calls `load()` for each entry.
 
-The development version targeting alpha.10 also accepts single spaces between words. For example, return `{ slug: 'sweet basil' }` for `/notes/sweet%20basil/`. Read the decoded value in `params.slug` and use the static loader's `path` for links. A request pattern now owns these URLs too. Check for overlapping redirect sources when upgrading.
+Since alpha.10, Kiem also accepts single spaces between words. For example, return `{ slug: 'sweet basil' }` for `/notes/sweet%20basil/`. Read the decoded value in `params.slug` and use the static loader's `path` for links. A request pattern now owns these URLs too. Check for overlapping redirect sources when upgrading.
 
 Use `v1-2` as a slug and `v1.2` as the displayed version. Dots and encoded separators are invalid in named parameters. For deeper URLs, add a second route such as `notes/[slug]/[chapter].kiem`. Kiem does not support `[...slug]`.
 
@@ -58,7 +58,7 @@ A single template produces both pages. Run `kiem routes` to confirm the concrete
 
 ## [Build a Markdown collection](#collection)
 
-In the development version targeting alpha.10, run `kiem add blog --dry-run` and `kiem add blog`. Add `src/content/blog/first-talk.md` with an opening H1 and a date in frontmatter or in `first-talk.json`. The index and article templates receive `posts` and `post` automatically. Run `kiem add docs` for ordered reference pages, previous and next links, and heading outlines. Bind local JSON under `data` in the config for a simple portfolio. See [content publishing](https://github.com/Kiemlabs/kiem/blob/main/docs/content-publishing.md) for all settings and template bindings.
+Starting with alpha.10, run `kiem add blog --dry-run` and `kiem add blog`. Add `src/content/blog/first-talk.md` with an opening H1 and a date in frontmatter or in `first-talk.json`. The index and article templates receive `posts` and `post` automatically. Run `kiem add docs` for ordered reference pages, previous and next links, and heading outlines. Bind local JSON under `data` in the config for a simple portfolio. See [content publishing](https://github.com/Kiemlabs/kiem/blob/main/docs/content-publishing.md) for all settings and template bindings.
 
 The [blog example](https://github.com/Kiemlabs/kiem/tree/main/examples/blog) keeps draft posts out of the list, article routes and tag archives. It uses ordinary TypeScript in the project. Kiem has no collection API to import.
 
@@ -96,7 +96,7 @@ For optional Open Graph social cards, run `npm ci --prefix examples/images` and 
 
 ## [Publish a static RSS feed](#rss)
 
-In the development version targeting alpha.10, set `"site": "https://example.org"` and `"blog": { "rss": "/blog.xml" }`. The preset uses the same published records for HTML and RSS. It regenerates the feed on dev requests and during a build. Keep the existing URL or set `guid` on migrated entries. An existing public file with the same name is a conflict.
+Starting with alpha.10, set `"site": "https://example.org"` and `"blog": { "rss": "/blog.xml" }`. The preset uses the same published records for HTML and RSS. It regenerates the feed on dev requests and during a build. Keep the existing URL or set `guid` on migrated entries. An existing public file with the same name is a conflict.
 
 The [blog example](#collection) generates RSS from the same published posts as the archive. From the framework checkout, run the trusted project script before each build.
 

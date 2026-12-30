@@ -212,7 +212,7 @@ async function prepare(root: string, { links, seo, warnings, providers, inspect 
     server: { host: '127.0.0.1', middlewareMode: true, watch: null, hmr: false, ws: false },
   })
   try {
-    const { routes, artifacts } = await discoverProject(root, (file) => vite.ssrLoadModule(file), undefined, providers)
+    const { routes, artifacts, aliases } = await discoverProject(root, (file) => vite.ssrLoadModule(file), undefined, providers)
     const assets: Assets = new Map()
     for (const file of publicFiles) {
       if (file.startsWith('_kiem/')) throw issue('RESERVED_ASSET_PATH', 'build', 'public/_kiem is reserved for Kiem', { file: 'public/' + file, hint: 'Move the asset outside public/_kiem/ and update its URL.' })
@@ -224,6 +224,7 @@ async function prepare(root: string, { links, seo, warnings, providers, inspect 
       publicFiles.push(path.slice(1))
     }
     const site = readSite(root)
+    if (aliases.length) config.redirects = [...config.redirects ?? [], ...aliases]
     const redirects = planRedirects(config, routes, publicFiles, site)
     if (redirects?.executor === 'cloudflare-assets' && redirects.rules.length)
       assets.set('/_redirects', Buffer.from(assetRedirects(redirects)))

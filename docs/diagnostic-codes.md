@@ -16,7 +16,7 @@ For exact file and line links, use `explain_error` with the code, version and ph
 | 0.0.1-alpha.9 | 164 | 189 |
 | 0.0.1-alpha.10 | 209 | 236 |
 | 0.0.1-alpha.11 | 210 | 238 |
-| main | 214 | 242 |
+| main | 229 | 257 |
 
 The original alpha.4 directory found 4 of the 83 distinct literal first arguments to `issue`. The inventory also follows conditional codes, CLI summaries, browser state checks, warnings and adapters. Regenerate after `npm run build` with `node scripts/docs/diagnostics.mjs --write` in a checkout with all release tags.
 
@@ -144,6 +144,10 @@ Registered · [project](../src/project.ts)
 
 Registered · [project](../src/content-inspection.ts)
 
+## CONTENT_VERSION_UNAVAILABLE
+
+Registered · [project](../src/cli.ts)
+
 ## DIST_NOT_OWNED
 
 Registered · [build](../src/build.ts)
@@ -206,7 +210,7 @@ Registered · [lint](../src/lint.ts) · [render](../src/template.ts) · [validat
 
 ## DUPLICATE_OUTPUT
 
-Registered · [project](../src/project.ts)
+Registered · [project](../src/localized-content.ts)
 
 ## DUPLICATE_ROUTE
 
@@ -235,6 +239,62 @@ Registered · [loader](../src/endpoint.ts)
 ## HTML_PARSE_ERROR
 
 Registered · [parse](../src/template.ts) · [validate](../src/template.ts)
+
+## I18N_CATALOG
+
+Registered · [project](../src/messages.ts)
+
+## I18N_CHANGED
+
+Registered · [project](../src/messages.ts)
+
+## I18N_CONFIG
+
+Registered · [config](../src/locales.ts)
+
+## I18N_CONFLICT
+
+Registered · [compile](../src/messages.ts)
+
+## I18N_FILE
+
+Registered · [project](../src/messages.ts)
+
+## I18N_KEY
+
+Registered · [compile](../src/messages.ts)
+
+## I18N_LOCALE
+
+Registered · [project](../src/document.ts)
+
+## I18N_MISSING
+
+Registered · [check](../src/i18n-cli.ts)
+
+## I18N_PATH
+
+Registered · [project](../src/locales.ts)
+
+## I18N_REVIEW
+
+Registered · [project](../src/messages.ts)
+
+## I18N_STALE
+
+Registered · [check](../src/i18n-cli.ts)
+
+## I18N_TEXT
+
+Registered · [compile](../src/messages.ts)
+
+## I18N_UNKNOWN
+
+Registered · [check](../src/i18n-cli.ts)
+
+## I18N_WRAPPER
+
+Registered · [render](../src/localized-content.ts)
 
 ## IMPLICIT_FORM_SUBMIT
 

@@ -126,7 +126,8 @@ export async function createDevServer(
               // Serve the selected publication before considering Vite's disk fallback.
               const file = path.startsWith('/@fs/') ? resolve('/', path.slice(5)) : resolve(root, '.' + path)
               if (!file.startsWith(resolve(root, 'public') + sep)) {
-                privateSource = sourceRoots(config).some(p => file.startsWith(resolve(root, p) + sep) && existsSync(file)) ||
+                privateSource = !!config.i18n && file.startsWith(resolve(root, 'src/locales') + sep) ||
+                  sourceRoots(config).some(p => file.startsWith(resolve(root, p) + sep) && existsSync(file)) ||
                   dataSources(config.data).some(p => file === resolve(root, p)) ||
                   (config.markdown && (/\.md$/i.test(file) && existsSync(file) ||
                     /\.json$/i.test(file) && existsSync(file.slice(0, -5) + '.md')))
@@ -135,7 +136,7 @@ export async function createDevServer(
               const alias = config.redirects?.some(rule =>
                 (decodeURIComponent(rule.from).replace(/\/$/, '') || '/') === path ||
                 (config.netlify && decodeURIComponent(rule.to).replace(/\/$/, '') === path))
-              const page = config.trailingSlash && /^\/[\p{L}\p{N}_/ -]*$/u.test(path)
+              const page = (config.i18n || config.trailingSlash) && /^\/[\p{L}\p{N}_/ -]*$/u.test(path)
               const artifact = providers?.some(p => p.artifacts?.some(item => item.path === path)) ||
                 (config.docs || config.blog) && /\.(?:md|xml|json|txt)$/i.test(path)
               if (alias || page || artifact) {
@@ -147,6 +148,7 @@ export async function createDevServer(
                   return
                 }
                 const paths = [...files(resolve(root, 'public'), '', true), ...[...discovered.artifacts.keys()].map(p => p.slice(1))]
+                if (discovered.aliases.length) config.redirects = [...config.redirects ?? [], ...discovered.aliases]
                 const plan = planRedirects(config, discovered.routes, paths, readSite(root))
                 if (plan) {
                   const response = await redirectHandler(plan)(new Request(origin + target, { method: req.method }))

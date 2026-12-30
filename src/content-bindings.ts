@@ -7,10 +7,12 @@ import type { Template, TemplateElement } from './template.js'
 type Fields = Readonly<Record<string, string>>
 const summary = { id: 'string', title: 'string', summary: 'string', slug: 'string', href: 'string' }
 const post = { ...summary, tags: 'Tag[]', date: 'string', dateLabel: 'string', readingTime: 'number', year: 'string' }
-const topic = { ...summary, group: 'string', current: 'string?' }
+const topic = { ...summary, metadata: 'unknown?', group: 'string', current: 'string?' }
 const meta = { title: 'string', description: 'string', noindex: 'boolean', canonical: 'string?',
   rss: 'string?', socialImage: 'string?', graph: 'unknown?' }
 export const bindingTypes: Readonly<Record<string, Fields>> = {
+  I18n: { locale: 'string', dir: 'string', index: 'string', partial: 'boolean' },
+  Translation: { name: 'string', href: 'string', locale: 'string', current: 'string?' },
   Meta: meta,
   ArticleMeta: { ...meta, markdown: 'string?', properties: 'Property[]' },
   Property: { property: 'string', content: 'string' },
@@ -62,7 +64,8 @@ export function contentBindings(config: ProjectConfig) {
       if (!name.startsWith(owner + '/') || (name === blogTemplates.archive && !options.tags) ||
         (options.excludeTemplates as string[] | undefined)?.includes(name)) continue
       const route = base + name.slice(owner.length).replace(/\.kiem$/, '').replace(/\/index$/, '')
-      const bindings = Object.entries(fields).map(([name, type]) => describe(name, type, owner, source))
+      const all = config.i18n ? { ...fields, translations: 'Translation[]', i18n: 'I18n' } : fields
+      const bindings = Object.entries(all).map(([name, type]) => describe(name, type, owner, source))
       const template = 'src/pages/' + name
       templates.push({ template, owner, route, source, bindings })
     }

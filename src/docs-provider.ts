@@ -1,7 +1,7 @@
 import { docsTemplates } from './content-bindings.js'
 import { lstatSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { readCollection } from './content-files.js'
+import { readCollection, type Collection } from './content-files.js'
 import { issue } from './diagnostic.js'
 import { linkFor, type Provider } from './publication.js'
 
@@ -70,11 +70,18 @@ function groupsFor(topics: Topic[], known: Set<string>, input: unknown, title: s
 }
 
 export async function docsProvider(
-  root: string, config: true | Record<string, unknown>, site?: string, slash?: 'always' | 'never' | 'ignore',
+  root: string, config: true | Record<string, unknown>, site?: string, slash?: 'always' | 'never' | 'ignore', collection?: Collection,
 ): Promise<Provider> {
+  const local = collection?.local
   const options = config === true ? {} : config
   const { base = '/docs', source = 'src/content/docs', title = 'Documentation' } = options
-  const allowed = ['base', 'source', 'title', 'navigation', 'snippets', 'search', 'llms', 'excludeTemplates']
+  const version = options.version ?? null
+  if (version !== null && (typeof version !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(version)))
+    invalid('Use one fixed documentation version for this source directory.')
+  const fields = options.fields ?? []
+  if (!Array.isArray(fields) || fields.some(field => typeof field !== 'string' || !/^[a-zA-Z][\w-]*$/.test(field) ||
+      ['constructor', 'prototype'].includes(field))) invalid('List public metadata keys under docs.fields.')
+  const allowed = ['fields', 'version', 'base', 'source', 'title', 'navigation', 'snippets', 'search', 'llms', 'excludeTemplates']
   for (const key of Object.keys(options)) if (!allowed.includes(key)) invalid(`Unknown option docs.${key}.`)
   if (typeof title !== 'string' || !title.trim() || typeof source !== 'string' || typeof base !== 'string')
     invalid('Use strings for docs.title, docs.source and docs.base.')
@@ -83,12 +90,13 @@ export async function docsProvider(
   }
   const { snippets, files } = readSnippets(root, options.snippets)
   const known = new Set<string>()
-  const topics = await readCollection(root, source, base, 'docs', slash, { snippets, knownIds: known })
+  const topics = await readCollection(root, source, base, 'docs', slash, { collection, snippets, knownIds: known })
   const groups = groupsFor(topics, known, options.navigation, title)
   const ordered = groups.flatMap(group => group.topics)
   const sources = [...new Set([...ordered.flatMap(topic => topic.sources), ...Object.values(files)])]
   const summaries = groups.flatMap(group => group.topics.map(({ doc, href }) => ({
     id: doc.id, slug: doc.slug, title: doc.title, summary: doc.summary, href, group: group.title, current: null,
+    ...(fields.length && { metadata: Object.fromEntries(fields.map(key => [key, doc.metadata[key] ?? null])) }),
   })))
   const pages = new Map(summaries.map(summary => [summary.id, summary]))
   const navigation = (active?: string) => groups.map(group => ({
@@ -100,16 +108,17 @@ export async function docsProvider(
   }))
   const meta = (title: string, href: string, description = '') =>
     ({ title, description, socialImage: null, graph: null, noindex: false, rss: null, canonical: site ? new URL(href, site).href : null })
-  const searchPath = base.replace(/\/$/, '') + '/search.json'
+  const defaultSearch = base.replace(/\/$/, '') + '/search.json'
+  const searchPath = local?.output('search', defaultSearch) ?? defaultSearch
   const search = options.search ? { href: linkFor(searchPath, 'never') } : null
   const entries: Provider['entries'] = [{
-    template: index, edition: { sourceSet: 'docs-index', id: 'index', locale: null, version: null },
-    path: base, params: {}, sources,
-    data: { meta: meta(title, linkFor(base, slash)), navigation: navigation(), pages: summaries, search },
+    template: index, edition: { sourceSet: 'docs-index', id: 'index', locale: local?.locale ?? null, version },
+    path: local?.index ?? base, params: {}, sources,
+    data: { meta: meta(title, linkFor(local?.index ?? base, slash)), navigation: navigation(), pages: summaries, search },
   }]
   const records = []
   for (const [i, { doc, path, href }] of ordered.entries()) {
-    const edition = { sourceSet: 'docs', id: doc.id, locale: doc.locale, version: null }
+    const edition = { sourceSet: 'docs', id: doc.id, locale: doc.locale, version }
     const headings = doc.headings.filter(heading => heading.depth > 1)
     // A subsection belongs to its containing H2 in the versioned docs index.
     // Keep the entire outline for templates that link to deeper headings.
@@ -145,8 +154,8 @@ export async function docsProvider(
     const list = summaries.map(page => `- [${page.title}](${link(page.href)}): ${page.summary}`)
     const full = ordered.map(({ doc }) => `# ${doc.title}\n\n${doc.content.trimEnd()}`)
     artifacts.push(
-      { path: '/llms.txt', mediaType: 'text/plain', content: `# ${title}\n\n${list.join('\n')}\n`, sources, owner: 'docs', edition: entries[0].edition },
-      { path: '/llms-full.txt', mediaType: 'text/plain', content: full.join('\n\n') + '\n', sources, owner: 'docs', edition: entries[0].edition },
+      { path: local?.output('llms', local.prefix + '/llms.txt') ?? '/llms.txt', mediaType: 'text/plain', content: `# ${title}\n\n${list.join('\n')}\n`, sources, owner: 'docs', edition: entries[0].edition },
+      { path: local?.output('llmsFull', local.prefix + '/llms-full.txt') ?? '/llms-full.txt', mediaType: 'text/plain', content: full.join('\n\n') + '\n', sources, owner: 'docs', edition: entries[0].edition },
     )
   }
   return { templates: [index, detail], entries, artifacts }

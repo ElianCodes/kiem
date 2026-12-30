@@ -177,13 +177,14 @@ Review underscore paths before deployment. An underscore does not hide a route.
 
 Use kiem inspect / to find the source files for the home page.`,
 
-  inspect: `kiem inspect [route] [--bindings] [--locale <tag>] [--js] [--css] [--server] [--links] [--root <dir>] [--json]
+  inspect: `kiem inspect [route] [--bindings] [--locale <tag>] [--docs-version <id>] [--js] [--css] [--server] [--links] [--root <dir>] [--json]
 
 Find the page, loader, components or endpoint behind a URL path. Omit the
 route to see the whole site. Combine flags to add details to the report.
 
   --bindings List static provider declarations without running project code
   --locale   Select a published sibling for this exact locale, without fallback
+  --docs-version  Require a matching fixed documentation version
   --js       Trace client bindings and scripts
   --css      List stylesheet links, inline styles and Tailwind output
   --server   Explain the rendering mode and request handlers
@@ -201,7 +202,17 @@ Except with --bindings, use only on trusted projects. Kiem runs static
 loaders across the site before filtering by URL or project-relative source.
 Request pages show possible dependencies without calling load().`,
 
-  check: `kiem check [route] [--static] [--links] [--seo] [--deny-warnings] [--max-js <bytes>] [--root <dir>] [--json]
+  i18n: `kiem i18n <command> [--root <dir>] [--json]
+
+  init --locales en,nl,fr   Preview suffix changes. The first locale is the default.
+  preview                    List filenames reclassified by the current settings.
+  extract                    Preview catalog additions and source ranges.
+  status | missing | stale   Inspect translations and document editions. Filter with --locale.
+  review --locale nl --key nav.home   Accept one reviewed translation.
+
+Only init, extract and review accept --write. Without it no files change.
+Run kiem check --i18n for strict translation diagnostics.`,
+  check: `kiem check [route] [--i18n] [--static] [--links] [--seo] [--deny-warnings] [--max-js <bytes>] [--root <dir>] [--json]
 
 Validate the project without replacing dist/. Kiem runs static loaders across
 the site. Supply a route to limit the rules below to one path.

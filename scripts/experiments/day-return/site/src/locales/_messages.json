@@ -1,0 +1,213 @@
+{
+  "back": {
+    "source": "Alle steden",
+    "fingerprint": "5a3bc26596a7ef71c98493203ca906d9e7b8b57386309d96c7d3bd0e47924366",
+    "ranges": [
+      {
+        "file": "src/pages/docs/[topic].kiem",
+        "line": 9,
+        "column": 72,
+        "endLine": 9,
+        "endColumn": 83
+      }
+    ],
+    "reviewed": {
+      "fr": "5a3bc26596a7ef71c98493203ca906d9e7b8b57386309d96c7d3bd0e47924366",
+      "en": "5a3bc26596a7ef71c98493203ca906d9e7b8b57386309d96c7d3bd0e47924366"
+    }
+  },
+  "date": {
+    "source": "Volgende wandeling",
+    "fingerprint": "eec8e4824a144675ecfd396eeea26f57e6617e793cc7911030e0e73ef898a05f",
+    "ranges": [
+      {
+        "file": "src/pages/docs/[topic].kiem",
+        "line": 17,
+        "column": 30,
+        "endLine": 17,
+        "endColumn": 48
+      }
+    ],
+    "reviewed": {
+      "fr": "eec8e4824a144675ecfd396eeea26f57e6617e793cc7911030e0e73ef898a05f",
+      "en": "eec8e4824a144675ecfd396eeea26f57e6617e793cc7911030e0e73ef898a05f"
+    }
+  },
+  "duration": {
+    "source": "Duur",
+    "fingerprint": "c8d7586e95962a37ffde972b969d3c90d278970c03edd2ef573871d0ee458da8",
+    "ranges": [
+      {
+        "file": "src/pages/docs/[topic].kiem",
+        "line": 18,
+        "column": 34,
+        "endLine": 18,
+        "endColumn": 38
+      }
+    ],
+    "reviewed": {
+      "fr": "c8d7586e95962a37ffde972b969d3c90d278970c03edd2ef573871d0ee458da8",
+      "en": "c8d7586e95962a37ffde972b969d3c90d278970c03edd2ef573871d0ee458da8"
+    }
+  },
+  "footer": {
+    "source": "Fictieve wandelgids voor België",
+    "fingerprint": "e51da81e9f6cd46674521374fe137722dbac89f9801df1454510fc3bb3e1c4fb",
+    "ranges": [
+      {
+        "file": "src/layouts/Guide.kiem",
+        "line": 21,
+        "column": 38,
+        "endLine": 21,
+        "endColumn": 69
+      }
+    ],
+    "reviewed": {
+      "fr": "e51da81e9f6cd46674521374fe137722dbac89f9801df1454510fc3bb3e1c4fb",
+      "en": "e51da81e9f6cd46674521374fe137722dbac89f9801df1454510fc3bb3e1c4fb"
+    }
+  },
+  "home.document": {
+    "source": "Een dag aan het water · Day Return · Nederlands",
+    "fingerprint": "51503b9cb82debdba924aa2c3c074442721f15e07f64d5eb498250996351e05c",
+    "ranges": [
+      {
+        "file": "src/pages/docs/index.kiem",
+        "line": 3,
+        "column": 38,
+        "endLine": 3,
+        "endColumn": 85
+      }
+    ],
+    "reviewed": {
+      "fr": "51503b9cb82debdba924aa2c3c074442721f15e07f64d5eb498250996351e05c",
+      "en": "51503b9cb82debdba924aa2c3c074442721f15e07f64d5eb498250996351e05c"
+    }
+  },
+  "home.intro": {
+    "source": "Korte wandelingen langs het water in België. Kies een stad en neem de tijd.",
+    "fingerprint": "5bd4941f2adc8e7033c0d3b7730a8e4f984915495be3c88a21b3a882217db62e",
+    "ranges": [
+      {
+        "file": "src/pages/docs/index.kiem",
+        "line": 10,
+        "column": 42,
+        "endLine": 10,
+        "endColumn": 117
+      }
+    ],
+    "reviewed": {
+      "fr": "5bd4941f2adc8e7033c0d3b7730a8e4f984915495be3c88a21b3a882217db62e",
+      "en": "5bd4941f2adc8e7033c0d3b7730a8e4f984915495be3c88a21b3a882217db62e"
+    }
+  },
+  "home.title": {
+    "source": "Een dag aan het water",
+    "fingerprint": "9fb40794a688d182cfefe550b43fe1cfec8a9f1431034e2d58eaa38e18711ea6",
+    "ranges": [
+      {
+        "file": "src/pages/docs/index.kiem",
+        "line": 9,
+        "column": 30,
+        "endLine": 9,
+        "endColumn": 51
+      }
+    ],
+    "reviewed": {
+      "fr": "9fb40794a688d182cfefe550b43fe1cfec8a9f1431034e2d58eaa38e18711ea6",
+      "en": "9fb40794a688d182cfefe550b43fe1cfec8a9f1431034e2d58eaa38e18711ea6"
+    }
+  },
+  "min": {
+    "source": "minuten",
+    "fingerprint": "473893d11244f2cecddc7272c18633fdedf60fee952be8c92fc985b954589982",
+    "ranges": [
+      {
+        "file": "src/pages/docs/[topic].kiem",
+        "line": 18,
+        "column": 97,
+        "endLine": 18,
+        "endColumn": 104
+      },
+      {
+        "file": "src/pages/docs/index.kiem",
+        "line": 14,
+        "column": 64,
+        "endLine": 14,
+        "endColumn": 71
+      }
+    ],
+    "reviewed": {
+      "fr": "473893d11244f2cecddc7272c18633fdedf60fee952be8c92fc985b954589982",
+      "en": "473893d11244f2cecddc7272c18633fdedf60fee952be8c92fc985b954589982"
+    }
+  },
+  "price": {
+    "source": "Per persoon",
+    "fingerprint": "89a5ce72cc364d8a95c9c92e17274b8febc4298ff4069b001fde0cee395d293b",
+    "ranges": [
+      {
+        "file": "src/pages/docs/[topic].kiem",
+        "line": 19,
+        "column": 31,
+        "endLine": 19,
+        "endColumn": 42
+      }
+    ],
+    "reviewed": {
+      "fr": "89a5ce72cc364d8a95c9c92e17274b8febc4298ff4069b001fde0cee395d293b",
+      "en": "89a5ce72cc364d8a95c9c92e17274b8febc4298ff4069b001fde0cee395d293b"
+    }
+  },
+  "skip": {
+    "source": "Naar de inhoud",
+    "fingerprint": "08feb78d6eeb14eaa3691f7e2ffcae62dacb099dd61ad730e75960665ad6c34a",
+    "ranges": [
+      {
+        "file": "src/layouts/Guide.kiem",
+        "line": 12,
+        "column": 52,
+        "endLine": 12,
+        "endColumn": 66
+      }
+    ],
+    "reviewed": {
+      "fr": "08feb78d6eeb14eaa3691f7e2ffcae62dacb099dd61ad730e75960665ad6c34a",
+      "en": "08feb78d6eeb14eaa3691f7e2ffcae62dacb099dd61ad730e75960665ad6c34a"
+    }
+  },
+  "switcher": {
+    "source": "Taal",
+    "fingerprint": "532568d0860c656fe28dfa2e974b32fb503370e365e111ef97cb50b2fc0b9539",
+    "ranges": [
+      {
+        "file": "src/layouts/Guide.kiem",
+        "line": 16,
+        "column": 57,
+        "endLine": 16,
+        "endColumn": 61
+      }
+    ],
+    "reviewed": {
+      "fr": "532568d0860c656fe28dfa2e974b32fb503370e365e111ef97cb50b2fc0b9539",
+      "en": "532568d0860c656fe28dfa2e974b32fb503370e365e111ef97cb50b2fc0b9539"
+    }
+  },
+  "unavailable": {
+    "source": "Deze wandeling is nog niet beschikbaar in alle talen.",
+    "fingerprint": "74d89657f03d16cf3adfa6ad1ea5f83c25e9f718a0f461082c5bd136a823f46f",
+    "ranges": [
+      {
+        "file": "src/pages/docs/[topic].kiem",
+        "line": 21,
+        "column": 57,
+        "endLine": 21,
+        "endColumn": 110
+      }
+    ],
+    "reviewed": {
+      "fr": "74d89657f03d16cf3adfa6ad1ea5f83c25e9f718a0f461082c5bd136a823f46f",
+      "en": "74d89657f03d16cf3adfa6ad1ea5f83c25e9f718a0f461082c5bd136a823f46f"
+    }
+  }
+}

@@ -4,6 +4,7 @@ import { validateAdapters, resolveAdapter } from './adapter-packages.js'
 import { prepareInstall, prepareRemoval, type Installer } from './install-features.js'
 import { featurePlan, featuresList, featureDependencies, isPreset, projectManifest, type Extracted } from './feature-packages.js'
 import { contentTemplates } from './content-templates.js'
+import { parseLocales } from './locales.js'
 import { validateDataConfig } from './data.js'
 import { redirectConfig } from './redirects.js'
 import type { CloudflareBindings, ProjectConfig } from './route.js'
@@ -186,6 +187,7 @@ export function readConfig(root: string, options: { inspectOnly?: boolean } = {}
     ...(current.markdownHeadingIds === true && { markdownHeadingIds: true }),
     markdown: current.markdown === true || !!blog || !!docs,
     ...(current.data !== undefined && { data: current.data as ProjectConfig['data'] }),
+    ...(current.i18n !== undefined && { i18n: parseLocales(current.i18n) }),
     ...(blog && { blog }),
     ...(docs && { docs }),
     cloudflare: current.cloudflare === true,
@@ -284,6 +286,12 @@ function enable(current: Config, features: string[]) {
   }
   validateAdapters(current)
   return added
+}
+
+export function initLocales(root: string, i18n: import('./locales.js').I18nConfig) {
+  const current = config(root)
+  if (current.i18n !== undefined) throw issue('I18N_CONFIG', 'config', 'The project already has i18n settings.', { file: configFile })
+  commitConfig(root, { ...current, i18n })
 }
 
 function commitConfig(root: string, current: Config) {

@@ -1,3 +1,5 @@
+import { localEdition } from './locales.js'
+import { connectEditions, editionAliases } from './localized-content.js'
 import { posix } from 'node:path'
 import { issue } from './diagnostic.js'
 import { docsProvider } from './docs-provider.js'
@@ -31,7 +33,24 @@ export async function contentProviders(root: string, config: ProjectConfig, site
   for (const name of ['blog', 'docs'] as Preset[]) {
     const settings = config[name]
     if (!settings) continue
-    const provider = await (name === 'blog' ? blogProvider : docsProvider)(root, settings, site, config.trailingSlash)
+    const build = name === 'blog' ? blogProvider : docsProvider
+    const options = settings === true ? {} : settings
+    let provider: Provider
+    if (config.i18n) {
+      const cache = new Map<string, import('./document.js').MarkdownDocument>()
+      provider = { templates: [], entries: [], artifacts: [] }
+      for (const locale of config.i18n.locales) {
+        const local = localEdition(config.i18n, locale, name, String(options.base ?? '/' + name))
+        const localized = await build(root, { ...options, base: local.base }, site, config.trailingSlash, { local, cache })
+        provider.templates = localized.templates
+        // Keep ownership even when the last published edition is withdrawn,
+        // but do not advertise empty indexes, switches, feeds or search files.
+        if (!localized.entries.some(e => e.document && !e.draft)) continue
+        provider.entries.push(...localized.entries)
+        provider.artifacts!.push(...localized.artifacts ?? [])
+      }
+      connectEditions(config.i18n, name, options, provider, config.trailingSlash)
+    } else provider = await build(root, settings, site, config.trailingSlash)
     const excluded = new Set(settings === true ? [] : settings.excludeTemplates as string[] | undefined)
     for (const template of excluded)
       if (!provider.templates.includes(template)) invalid('Unknown ' + name + ' template ' + template + '.')
@@ -42,7 +61,8 @@ export async function contentProviders(root: string, config: ProjectConfig, site
       artifacts: provider.artifacts,
     })
   }
-  return { providers, overrides }
+  const aliases = config.i18n ? editionAliases(providers, config.trailingSlash) : []
+  return { providers, overrides, aliases }
 }
 
 // A file cannot also contain another output. Only inspect complete path

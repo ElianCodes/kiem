@@ -1,0 +1,19 @@
+<Guide data-bind-meta="meta" data-bind-i18n="i18n" data-bind-translations="translations">
+  <template slot="head">
+    <title data-i18n="home.document">Een dag aan het water · Day Return · Nederlands</title>
+    <meta name="description" content="Day Return · België / Belgique / Belgium · {{ i18n.locale }}">
+    <meta property="og:title" content="Day Return · {{ i18n.locale }}">
+    <meta property="og:description" content="Day Return · België / Belgique / Belgium · {{ i18n.locale }}">
+    <meta property="og:image" content="https://dayreturn.example/gent.svg">
+  </template>
+  <h1 data-i18n="home.title">Een dag aan het water</h1>
+  <p class="lead" data-i18n="home.intro">Korte wandelingen langs het water in België. Kies een stad en neem de tijd.</p>
+  <div class="grid">
+    <a data-each="card of pages" data-bind-href="card.href">
+      <img src="/{{ card.id }}.svg" alt="" width="760" height="490">
+      <small>{{ card.metadata.minutes }} <span data-i18n="min">minuten</span></small>
+      <h2>{{ card.title }} ↗</h2>
+      <p>{{ card.summary }}</p>
+    </a>
+  </div>
+</Guide>

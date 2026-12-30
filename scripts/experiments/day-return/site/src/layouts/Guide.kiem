@@ -1,0 +1,23 @@
+<!doctype html>
+<html data-bind-lang="props.i18n.locale" data-bind-dir="props.i18n.dir">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta property="og:url" data-bind-content="props.meta.canonical">
+    <meta property="og:type" content="website">
+    <link rel="stylesheet" href="/style.css">
+    <slot name="head" />
+  </head>
+  <body>
+    <a class="skip" href="#walks" data-i18n="skip">Naar de inhoud</a>
+    <header>
+      <a class="logo" data-bind-href="props.i18n.index">Day Return</a>
+      <nav aria-labelledby="language">
+        <span hidden id="language" data-i18n="switcher">Taal</span>
+        <a data-each="item of props.translations" data-bind-lang="item.locale" data-bind-href="item.href" data-bind-aria-current="item.current" data-bind-aria-label="item.name">{{ item.locale }}</a>
+      </nav>
+    </header>
+    <main id="walks"><slot /></main>
+    <footer><span data-i18n="footer">Fictieve wandelgids voor België</span><a href="/">NL / FR / EN</a></footer>
+  </body>
+</html>

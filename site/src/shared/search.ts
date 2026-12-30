@@ -54,6 +54,7 @@ const tasks: Record<string, string> = {
   'deployment#site': 'sitemap site map robots exclude omit remove hide page url noindex canonical',
   'deployment#host-actions': 'hostactions rewrite host-managed',
   'routing#collection': 'content collection collections markdown tag archive archives blog posts frontmatter static local notes draft social cards generate og:image kiem add docs presets',
+  'routing#languages': 'i18n translations data-i18n locale locales hreflang localized publishing multilingual catalogs stale messages i18n_missing i18n_stale',
   'routing#rss': 'rss feed blog.xml syndication guid pubdate',
   'styling#images': 'image images optimization srcset sizes responsive picture variants lazy loading webp',
   'styling#motion': 'motion scroll driven scroll-driven animation animations timeline reduced prefers-reduced-motion fade-up zoom-in',

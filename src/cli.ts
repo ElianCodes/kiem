@@ -49,7 +49,8 @@ const help = `Kiem ${pkg.version}   ·   Static HTML with opt-in interactivity
   kiem inspect [route]               Show sources, generator metadata and browser JS
   kiem why [route]                   Explain rendering, scripts and stylesheets
                                      Try kiem why --help for filters and examples
-  kiem check [route] [--static] [--links] [--seo] [--deny-warnings] [--max-js bytes]
+  kiem i18n <command>                Preview locale assignments and manage translation catalogs
+  kiem check [route] [--i18n] [--static] [--links] [--seo] [--deny-warnings] [--max-js bytes]
                                      Validate the site and enforce route budgets
   kiem fmt [paths...] [--check]      Format .kiem files or check without writing
   kiem lint [paths...] [--fix]       Diagnose templates or apply safe fixes
@@ -79,9 +80,10 @@ const commands: Record<string, { min?: number; max?: number; options?: string[] 
   build: {},
   routes: {},
   doctor: {},
-  inspect: { max: 1, options: ['bindings', 'locale', 'js', 'css', 'server', 'links'] },
+  inspect: { max: 1, options: ['bindings', 'locale', 'docs-version', 'js', 'css', 'server', 'links'] },
   why: { max: 1, options: ['js', 'css', 'server', 'links', 'motion', 'source'] },
-  check: { max: 1, options: ['static', 'max-js', 'links', 'seo', 'deny-warnings'] },
+  i18n: { min: 1, max: 1, options: ['locale', 'locales', 'key', 'write'] },
+  check: { max: 1, options: ['i18n', 'static', 'max-js', 'links', 'seo', 'deny-warnings'] },
 }
 
 const options = {
@@ -114,6 +116,11 @@ const options = {
   source: { type: 'boolean' },
   bindings: { type: 'boolean' },
   locale: { type: 'string' },
+  'docs-version': { type: 'string' },
+  locales: { type: 'string' },
+  key: { type: 'string' },
+  write: { type: 'boolean' },
+  i18n: { type: 'boolean' },
   server: { type: 'boolean' },
   links: { type: 'boolean' },
   seo: { type: 'boolean' },
@@ -302,6 +309,11 @@ export async function main(args: string[], wizard?: CreateWizard): Promise<void>
       root = join(root, 'starter')
     }
     const [first, second] = positionals
+    if (command === 'i18n') {
+      const { i18nCommand } = await import('./i18n-cli.js')
+      const result = await i18nCommand(root, first, values)
+      return output(result.fields, result.text)
+    }
     if (command === 'create') {
       const { createSite } = await import('./create-site.js')
       const result = await createSite(root, first, values, wizard)
@@ -433,6 +445,9 @@ export async function main(args: string[], wizard?: CreateWizard): Promise<void>
       return
     }
 
+    const docsVersion = values['docs-version']
+    if (docsVersion !== undefined && (values.bindings || !first?.startsWith('/') || !/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(docsVersion)))
+      throw new CliError('USAGE', 'Choose a published route and an exact documentation version.')
     if (values.locale !== undefined && (values.bindings || !first?.startsWith('/') || !/^[a-zA-Z0-9]+(?:-[a-zA-Z0-9]+)*$/.test(values.locale)))
       throw new CliError('USAGE', 'Choose an exact locale and a published route, for example kiem inspect /blog/first --locale nl.')
     if (command === 'inspect' && values.bindings) {
@@ -468,6 +483,14 @@ export async function main(args: string[], wizard?: CreateWizard): Promise<void>
       ? affectedOutputs(first.replace(/^\.\//, ''), inspection, reports) : undefined
     const selected = affected?.pages ?? selectRoutes(reports, path)
     const routes = values.locale ? [translatedRoute(selected[0], reports, values.locale)] : selected
+    if (docsVersion !== undefined) {
+      const edition = routes[0].publication?.edition
+      if (!edition || !['docs', 'docs-index'].includes(edition.sourceSet) || edition.version !== docsVersion)
+        throw issue('CONTENT_VERSION_UNAVAILABLE', 'project', 'No published documentation edition for version ' + docsVersion + '.', {
+          file: routes[0].file, route: routes[0].path,
+          hint: edition?.version ? 'This route provides ' + edition.version + '.' : 'Use a route from a versioned docs project.',
+        })
+    }
     if (inspection && first) {
       const templates = new Set(routes.map(r => r.file))
       inspection.templates = inspection.templates.filter(t => templates.has(t.template))
@@ -556,6 +579,12 @@ export async function main(args: string[], wizard?: CreateWizard): Promise<void>
     }
     const seo = audit?.report(routes)
     const warnings = checks ? routes.flatMap(r => checks.get(r.path) ?? []) : []
+    if (command === 'check' || command === 'build') {
+      const { translationDiagnostics } = await import('./i18n-cli.js')
+      const messages = translationDiagnostics(root, !!values.i18n)
+      if (values.i18n) failures.push(...messages)
+      else warnings.push(...messages)
+    }
     if (seo) warnings.push(...seo.warnings)
     // A route review is an explicit request to inspect publication. Keep the
     // normal build quiet and report a generated family once per source file.

@@ -197,3 +197,22 @@ test('dev matches encoded aliases before Vite and notices config changes', async
   await writeFile(config, '{}')
   assert.equal((await send(server, '/old%20page')).status, 404)
 })
+
+test('dev keeps translations and their review baselines private', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'kiem-message-inputs-'))
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 3 }))
+  await mkdir(join(root, 'src/pages'), { recursive: true })
+  await mkdir(join(root, 'src/locales'), { recursive: true })
+  await writeFile(join(root, 'kiem.config.json'), '{"i18n":{"default":"en","locales":["en","fr"]}}')
+  await writeFile(join(root, 'src/pages/index.kiem'), '<h1 data-i18n="home">Home</h1>')
+  await writeFile(join(root, 'src/locales/fr.json'), '{"home":"Accueil","draft":"Private"}')
+  await writeFile(join(root, 'src/locales/_messages.json'), '{}')
+  const server = await createDevServer(root, 4321, true)
+  t.after(() => server.close())
+  for (const file of ['fr.json', '_messages.json']) {
+    const response = await send(server, '/src/locales/' + file)
+    assert.equal(response.status, 404)
+    assert.doesNotMatch(response.body, /Private/)
+  }
+  assert.equal((await send(server, '/')).status, 200)
+})

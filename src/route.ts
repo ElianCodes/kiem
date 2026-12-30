@@ -41,6 +41,10 @@ export interface WorkerExecutionContext {
 export interface LoadContext<Env = Record<string, unknown>> {
   /** Available in static loaders when Markdown is enabled. Use trusted author content only. */
   markdown?: MarkdownRenderer
+  /** Static public path including the configured slash policy. Absent for requests. */
+  readonly path?: string
+  /** Configured origin, never inferred from the dev server. */
+  readonly site?: string
   params: Params
   request?: Request
   headers?: Headers
@@ -79,6 +83,8 @@ export interface Page {
   motionTrace?: MotionTrace
   tailwind?: boolean
   markdown?: MarkdownRenderer
+  binding?: import('./publication.js').Binding
+  site?: string
 }
 
 export function match(pattern: string, pathname: string): Params | undefined {
@@ -154,15 +160,17 @@ export async function renderPage(
   runtime?: RequestRuntime,
   onOmission?: OnOmission,
 ) {
+  const { binding, site } = page
   let data
   try {
     const context: LoadContext = { params, request, headers }
+    if (binding) Object.assign(context, { path: binding.href, ...(site && { site }) })
     if (page.markdown) context.markdown = page.markdown
     if (request) Object.assign(context, runtime ?? { env: {} })
-    data = mod.load ? await mod.load(context) : {}
+    data = binding?.data ?? (mod.load ? await mod.load(context) : {})
   } catch (error) {
     throw contextualize(error, 'LOADER_FAILED', 'loader', {
-      file: page.loader, route: pathnameFor(page.pattern, params),
+      file: page.loader, route: binding?.path ?? pathnameFor(page.pattern, params),
       hint: 'Check load() and its dependencies. Return a data object or a Response for a request route.',
     })
   }
@@ -171,7 +179,7 @@ export async function renderPage(
     const response = data instanceof Response
     throw issue(response ? 'STATIC_RESPONSE' : 'INVALID_LOADER_RESULT', 'loader',
       response ? 'returning a Response requires render = "request"' : 'load() must return an object', {
-        file: page.loader, route: pathnameFor(page.pattern, params),
+        file: page.loader, route: binding?.path ?? pathnameFor(page.pattern, params),
         hint: response ? 'Return an object for static HTML, or enable a server adapter and export const render = "request".'
           : 'Return an object such as { posts } from every branch of load().',
       })
@@ -179,7 +187,7 @@ export async function renderPage(
   try {
     return await documentFor(page, data, script, trace, onOmission)
   } catch (error) {
-    const context = { file: page.template.file, route: pathnameFor(page.pattern, params) }
+    const context = { file: page.template.file, route: binding?.path ?? pathnameFor(page.pattern, params) }
     const failure = contextualize(error, 'RENDER_FAILED', 'render', context)
     const d = failure.diagnostic
     if (d.file?.endsWith('.md') && d.line) d.origin = 'generated'

@@ -16,7 +16,8 @@ import { discover, files, type Route } from './project.js'
 import { planOutput } from './output-plan.js'
 import { emitAdapters } from './emit-adapters.js'
 import { assetRedirects, pageURL, planRedirects, redirectHandler } from './redirects.js'
-import { match, needsClient, renderPage } from './route.js'
+import type { Provider } from './publication.js'
+import { needsClient, renderPage } from './route.js'
 import { clientFeatures, type ClientFeature } from './client.js'
 import { possibleFeatures } from './template.js'
 import { readConfig, readSite } from './scaffold.js'
@@ -174,9 +175,9 @@ function resources(html: string, documentPath: string, assets: Assets, doc: DOM.
   }
 }
 
-interface AnalysisOptions { links?: boolean; seo?: SeoAudit; warnings?: Map<string, Diagnostic[]> }
+interface AnalysisOptions { providers?: Provider[]; links?: boolean; seo?: SeoAudit; warnings?: Map<string, Diagnostic[]> }
 
-async function prepare(root: string, { links, seo, warnings }: AnalysisOptions = {}) {
+async function prepare(root: string, { links, seo, warnings, providers }: AnalysisOptions = {}) {
   const pub = join(root, 'public')
   if (lstatSync(pub, { throwIfNoEntry: false })?.isSymbolicLink())
     throw issue('PUBLIC_SYMLINK', 'build', 'public cannot be a symlink', { hint: 'Use a regular public directory inside your project.' })
@@ -191,7 +192,7 @@ async function prepare(root: string, { links, seo, warnings }: AnalysisOptions =
     server: { host: '127.0.0.1', middlewareMode: true, watch: null, hmr: false, ws: false },
   })
   try {
-    const routes = await discover(root, (file) => vite.ssrLoadModule(file))
+    const routes = await discover(root, (file) => vite.ssrLoadModule(file), undefined, providers)
     const assets: Assets = new Map()
     for (const file of publicFiles) {
       if (file.startsWith('_kiem/')) throw issue('RESERVED_ASSET_PATH', 'build', 'public/_kiem is reserved for Kiem', { file: 'public/' + file, hint: 'Move the asset outside public/_kiem/ and update its URL.' })
@@ -270,14 +271,16 @@ async function prepare(root: string, { links, seo, warnings }: AnalysisOptions =
         }
         const trace = new Map<string, string[]>()
         let selected: ClientFeature[] | undefined
-        const html = await renderPage(motionTrace ? { ...route, motionTrace } : route, route.mod, match(route.pattern, path)!, features => {
+        const binding = route.bindings!.get(path)!
+        const params = Object.assign(Object.create(null), binding.params)
+        const html = await renderPage({ ...route, motionTrace, binding, site }, route.mod, params, features => {
           selected = [...features].sort()
           return clientFor(features)
         }, undefined, trace)
         if (typeof html !== 'string') throw new Error(`${route.loader}: static pages must render HTML`)
         // A numeric slug produced by paths() is still an ordinary page.
         const errorStatus = route.pattern === '/404' ? 404 : route.pattern === '/500' ? 500 : undefined
-        const target = errorStatus ? path + '.html' : path === '/' ? '/index.html' : path + '/index.html'
+        const target = binding.output
         if (assets.has(target)) throw issue('ASSET_CONFLICT', 'build', `Public file conflicts with route: ${target}`, {
           route: path, file: meta.file, related: [{ file: 'public' + target, message: 'Conflicting file' }],
           hint: 'Rename either the page or the public file so they have different output paths.',
@@ -337,8 +340,8 @@ export async function analyze(root: string, options: AnalysisOptions = {}): Prom
   return (await analyzeProject(root, options)).reports
 }
 
-export async function buildSite(root: string): Promise<Report[]> {
-  const { reports, assets, requests, config, redirects, site } = await prepare(root)
+export async function buildSite(root: string, providers?: Provider[]): Promise<Report[]> {
+  const { reports, assets, requests, config, redirects, site } = await prepare(root, { providers })
   const output = join(root, 'dist')
   const marker = 'kiem-manifest.json'
   const existing = lstatSync(output, { throwIfNoEntry: false })

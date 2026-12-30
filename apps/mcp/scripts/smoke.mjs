@@ -13,12 +13,19 @@ export async function smoke(url, revision) {
   try {
     await client.connect(new StreamableHTTPClientTransport(url))
     const { tools } = await client.listTools()
-    assert.deepEqual(tools.map(t => t.name).sort(), ['get_docs', 'search_docs'])
+    assert.deepEqual(tools.map(t => t.name).sort(), ['create_playground', 'get_docs', 'read_playground', 'search_docs'])
     async function call(name, args) {
       const result = await client.callTool({ name, arguments: args })
       assert.ok(!result.isError)
       return JSON.parse(result.content[0].text)
     }
+    // Fixed public fixture only. Never print the link or user-supplied source.
+    const example = { template: '<p>{{ title }}</p>', data: '{ "title": "🌱" }', css: 'p { color: green }' }
+    const link = await call('create_playground', example)
+    const restored = await call('read_playground', { url: link.url })
+    assert.ok(Object.entries(example).every(([key, value]) => restored[key] === value))
+    assert.equal(restored.formatVersion, link.formatVersion)
+    assert.equal(restored.diagnostics.length, 0)
     const latest = Object.keys(releases).sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))[0]
     for (const version of [undefined, 'main']) {
       const found = await call('search_docs', { query: 'data-show', version, limit: 1 })

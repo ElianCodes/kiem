@@ -1,3 +1,4 @@
+import { playgroundGuide } from './docs/guide-playground.mjs'
 import { galleryLinks } from './docs/gallery.mjs'
 import { motionCatalog } from './docs/motion.mjs'
 import { formSnippets } from './docs/snippets.mjs'
@@ -26,7 +27,6 @@ const files = [
   'src/components/Example.kiem',
   'src/components/Guide.kiem',
   'src/components/SiteFooter.kiem',
-  'src/content/guide.md',
   'src/shared/article.ts',
   'src/pages/guide.page.ts',
 ]
@@ -39,6 +39,7 @@ for (const file of files) {
 // Keep the docs identical to the form code exercised on Node and Workers.
 // Copy it as text so the docs build never imports a server handler.
 const read = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8')
+sync('src/content/guide.md', playgroundGuide(read))
 const signup = formSnippets(read, read('site/src/content/docs/forms.md'))
 sync('src/shared/signup.ts', 'export const signup = ' + JSON.stringify(signup, null, 2) + '\n')
 

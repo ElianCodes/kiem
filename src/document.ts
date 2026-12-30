@@ -1,10 +1,10 @@
-import { lstatSync, readFileSync, realpathSync } from 'node:fs'
+import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs'
 import { basename, isAbsolute, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Token, Tokens } from 'marked'
 import { headingIds, text } from './headings.js'
 import type { Plugin } from 'vite'
-import { parseJson, parseYaml } from './data.js'
+import { dataSources, parseJson, parseYaml } from './data.js'
 import { issue } from './diagnostic.js'
 import { markdownEntry } from './markdown.js'
 import { escape, Markdown } from './markup.js'
@@ -12,36 +12,14 @@ import { requireMarkdown } from './route-files.js'
 import { readConfig } from './scaffold.js'
 import { highlight } from './template.js'
 
-interface Span { line: number; column: number; start: number; end: number }
-interface Destination extends Span { rawHref: string; href: string }
-interface Heading extends Span { id: string; anchor: string; title: string; depth: number }
-interface Snippet extends Span { name: string }
-type Resolve = (href: string, kind: 'link' | 'image', source: string) => string
+import type { Destination, Heading, MarkdownDocument, Resolve, Snippet, Span } from './document-types.js'
+export type { MarkdownDocument } from './document-types.js'
+
 interface Options {
   sourceRoot?: string
   mode?: 'article' | 'docs' | 'fragment'
   snippets?: Record<string, string>
   resolve?: Resolve
-}
-
-/** Static author input. The document renders in full. Its body omits the opening title. */
-export interface MarkdownDocument extends Markdown {
-  readonly source: string
-  readonly raw: string
-  readonly metadata: Record<string, unknown>
-  readonly id: string
-  readonly slug: string
-  readonly locale: string | null
-  readonly title: string
-  readonly summary: string
-  readonly body: Markdown
-  readonly content: string
-  readonly headings: Heading[]
-  readonly links: Destination[]
-  readonly images: Destination[]
-  readonly snippets: Snippet[]
-  /** Rebind destinations after all public routes are known, without another file read or parse. */
-  resolve(resolve: Resolve): MarkdownDocument
 }
 
 // Preserve the identity check used by data-markdown, including across Vite's SSR boundary.
@@ -90,6 +68,10 @@ export async function readDocument(root: string, file: string, options: Options 
   const path = resolve(root, file)
   const dir = resolve(root, options.sourceRoot ?? '.')
   const source = relative(root, path).split(sep).join('/')
+  if (/^(?:public|dist|\.kiem|node_modules)\//i.test(source))
+    throw issue('DOCUMENT_SOURCE', 'project', 'Keep imported documents outside public, dependencies and build output.', {
+      file: source, hint: 'Move the source and its metadata to src/content. Files under public are served verbatim.',
+    })
   if (!source.endsWith('.md')) throw issue('DOCUMENT_SOURCE', 'project', 'Expected a Markdown file.', { file: source })
   const raw = read(root, dir, path, source)
   const startsWithHeader = /^\uFEFF?---[ \t]*\r?\n/.test(raw)
@@ -242,7 +224,16 @@ export function documentPlugin(root: string): Plugin {
   return {
     name: 'kiem:documents', enforce: 'pre',
     load(id, options) {
-      if (!/\.md(?:\?|$)/i.test(id)) return
+      const file = id.split(/[?#]/, 1)[0]
+      if (!options?.ssr && /\.(?:json|ya?ml)$/i.test(file)) {
+        const config = readConfig(root)
+        if (dataSources(config.data).some(path => resolve(root, path) === file) ||
+            (config.markdown && /\.json$/i.test(file) && existsSync(file.slice(0, -5) + '.md')))
+          throw issue('DOCUMENT_CLIENT', 'client', 'Declared data and Markdown sidecars are build-only.', {
+            hint: 'Render only the public fields in a static template.',
+          })
+      }
+      if (!/\.md$/i.test(file)) return
       if (!options?.ssr) throw issue('DOCUMENT_CLIENT', 'client', 'Document imports are build-only.', {
         hint: 'Import this source from a static page loader.',
       })

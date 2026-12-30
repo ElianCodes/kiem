@@ -101,13 +101,20 @@ test('single-language paths keep named parameters and never infer an origin', as
 
 test('dev resolves a translated base without rematching the template', { skip: !!globalThis.Deno || !!globalThis.Bun }, async t => {
   const { root, entries, providers } = fixture(t)
+  const detail = entries[1]
+  providers[0].artifacts = [{ owner: 'blog', path: detail.path + '.md', mediaType: 'text/markdown',
+    sources: detail.sources, edition: detail.edition, content: '# Kiem bouwen' }]
   const dev = await createDevServer(root, 0, false, providers)
   try {
     await dev.listen()
     const get = path => fetch('http://127.0.0.1:' + dev.httpServer.address().port + path)
     assert.match(await (await get(entries[1].path)).text(), /Kiem bouwen/)
+    const article = detail.path + '.md'
+    assert.equal(await (await get(article)).text(), '# Kiem bouwen')
+    providers[0].artifacts = []
     entries[1].draft = true
     assert.equal((await get(entries[1].path)).status, 404)
+    assert.equal((await get(article)).status, 404)
   } finally { await dev.close() }
 })
 

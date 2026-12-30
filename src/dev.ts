@@ -129,7 +129,8 @@ export async function createDevServer(
                 (decodeURIComponent(rule.from).replace(/\/$/, '') || '/') === path ||
                 (config.netlify && decodeURIComponent(rule.to).replace(/\/$/, '') === path))
               const page = config.trailingSlash && /^\/[\p{L}\p{N}_/ -]*$/u.test(path)
-              const artifact = (config.docs || config.blog) && /\.(?:md|xml|json|txt)$/i.test(path)
+              const artifact = providers?.some(p => p.artifacts?.some(item => item.path === path)) ||
+                (config.docs || config.blog) && /\.(?:md|xml|json|txt)$/i.test(path)
               if (alias || page || artifact) {
                 discovered = await discoverProject(root, file => vite.ssrLoadModule(file), undefined, providers)
                 const output = discovered.artifacts.get(path)

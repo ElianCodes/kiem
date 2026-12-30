@@ -71,15 +71,12 @@ export function buildIndex({ version = 'main', revision = git('rev-parse', 'HEAD
     ? path => readFileSync(root + path, 'utf8')
     : path => git('show', revision + ':' + path)
   const counter = { 'src/components/Counter.kiem': read('starter/src/components/Counter.kiem').trim() }
-  const pages = []
-  const topics = []
-  let guide
+  const articles = []
   for (const [group, names] of Object.entries({ Guide: ['guide'], ...(vocabulary?.navigation ?? navigation) })) {
     for (const topic of names) {
       const tutorial = topic === 'guide'
       const path = tutorial ? 'starter/src/content/guide.md' : 'site/src/content/docs/' + topic + '.md'
       const href = tutorial ? '/guide/' : '/docs/' + topic + '/'
-      const url = origin + href
       // The public article parser defines boundaries and preserves raw blocks.
       // Only main follows the current site's examples. Frozen releases read
       // their own guide without adding links, examples or fixture data.
@@ -87,27 +84,41 @@ export function buildIndex({ version = 'main', revision = git('rev-parse', 'HEAD
       const snippets = tutorial ? counter : topic === 'forms' ? formSnippets(read, source) : {}
       const raw = article(Object.assign(s => s, { blocks: markdown.blocks }), path, source)
       const rendered = article(markdown, path, source, snippets)
-      if (tutorial) guide = { steps: rendered.sections, further: [] }
-      else topics.push({ ...rendered, href, slug: topic })
-      const sections = raw.sections.map(section => {
-        const id = topic + section.anchor
-        const part = expand(section.body, snippets, url)
-        const failure = id === 'diagnostics#scope' || (version === 'main' && id === 'guide#fixes')
-        const kind = failure ? 'intentional-failure' : part.examples.length ? 'example' : 'reference'
-        const context = id === 'routing#collection' || id === 'routing#rss' || id === 'forms#start' || id === 'forms#mock' || id === 'getting-started#checkout' ? 'framework-checkout'
-          : id === 'guide#start' ? 'setup' : /demo project/i.test(section.body) ? 'demo' : 'generated-project'
-        return { id, section: section.id, title: section.title, url: url + section.anchor,
-          ...part, kind, context, related: dependencies[id] ?? [] }
-      })
-      pages.push({ id: topic, title: raw.title, description: raw.description, group, url,
-        source: 'https://github.com/Kiemlabs/kiem/blob/' + revision + '/' + path,
-        intro: expand(raw.intro, snippets, url).markdown, sections })
+      articles.push({ topic, path, group, href, raw, rendered, snippets })
     }
   }
-  const entries = new Map(searchIndex(guide, topics, vocabulary).map(row => [origin + row.href, row]))
+  return serializeIndex(articles, { version, revision, vocabulary }).index
+}
+
+// Both readers hand the same section boundaries to the site search and MCP
+// serializers. The version and revision belong to this set of pages only.
+export function serializeIndex(articles, { version, revision, vocabulary }) {
+  const pages = []
+  const topics = []
+  let guide
+  for (const { topic, path, group, href, raw, rendered, snippets } of articles) {
+    const url = origin + href
+    if (topic === 'guide') guide = { steps: rendered.sections, further: [] }
+    else topics.push({ ...rendered, href, slug: topic })
+    const sections = raw.sections.map(section => {
+      const id = topic + section.anchor
+      const part = expand(section.body, snippets, url)
+      const failure = id === 'diagnostics#scope' || (version === 'main' && id === 'guide#fixes')
+      const kind = failure ? 'intentional-failure' : part.examples.length ? 'example' : 'reference'
+      const context = id === 'routing#collection' || id === 'routing#rss' || id === 'forms#start' || id === 'forms#mock' || id === 'getting-started#checkout' ? 'framework-checkout'
+        : id === 'guide#start' ? 'setup' : /demo project/i.test(section.body) ? 'demo' : 'generated-project'
+      return { id, section: section.id, title: section.title, url: url + section.anchor,
+        ...part, kind, context, related: dependencies[id] ?? [] }
+    })
+    pages.push({ id: topic, title: raw.title, description: raw.description, group, url,
+      source: 'https://github.com/Kiemlabs/kiem/blob/' + revision + '/' + path,
+      intro: expand(raw.intro, snippets, url).markdown, sections })
+  }
+  const search = searchIndex(guide, topics, vocabulary)
+  const entries = new Map(search.map(row => [origin + row.href, row]))
   for (const section of pages.flatMap(p => p.sections)) {
     const { terms, scope } = entries.get(section.url)
     Object.assign(section, { terms, scope })
   }
-  return checkIndex({ schema: 1, version, revision, pages })
+  return { index: checkIndex({ schema: 1, version, revision, pages }), search }
 }

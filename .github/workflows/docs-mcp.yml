@@ -26,6 +26,8 @@ jobs:
           node-version: '24'
       - run: npm ci
       - run: npm run site:build
+      - name: Rehearse shared docs sections against the release and the current site
+        run: node --test scripts/docs/rehearsal.test.mjs
       - run: npm ci --prefix apps/mcp
       - run: npm test --prefix apps/mcp
       - name: Verify published releases and seal the tested bundle

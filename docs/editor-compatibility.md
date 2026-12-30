@@ -27,7 +27,22 @@ The test builds twice and compares the complete HTML of every route byte for byt
 | `data-bind-aria-expanded="open"` with only client state | A rendered check reports `UNKNOWN_PROPERTY` and explains the scope. A loader could supply `open`, so source tools leave it alone. |
 | `note.titel` in a named slot | With a row, the rendered check suggests `note.title`. With an empty list the expression never runs. Passing that check provides no evidence about the field. |
 
-After the trusted checks, the test adds a file-writing sentinel to the loader. Navigating from `note.title` locates the field in its TypeScript source without executing it. The packaged test also invokes the actual extension command handlers against an untrusted VS Code API stub. This checks command guards. Use the following steps to verify the real editor UI for [#54](https://github.com/Kiemlabs/kiem/issues/54).
+After the trusted checks, the test adds a file-writing sentinel to the loader. Navigating from `note.title` locates the field in its TypeScript source without executing it. The protocol suite also checks the command guards with a VS Code API stub. The [desktop workflow](../.github/workflows/editor-check.yml) tests the installed package in a real Restricted Mode window for [#54](https://github.com/Kiemlabs/kiem/issues/54).
+
+### Run the packaged desktop check
+
+On Linux with Node 24, Xvfb, `zip` and `unzip`, build the VSIX as above. Use the pinned official desktop release in a disposable directory.
+
+```sh
+mkdir "$work/code"
+curl -fsSL https://update.code.visualstudio.com/1.106.3/linux-x64/stable -o "$work/code.tar.gz"
+tar -xzf "$work/code.tar.gz" --strip-components=1 -C "$work/code"
+xvfb-run -a node scripts/editor-desktop.mjs "$work/code"
+```
+
+The [driver](../scripts/editor-desktop.mjs) installs the VSIX and a [separate test extension](../test/fixtures/editor-probe.cjs) into fresh directories. It checks the installed client and server bytes against the archive. It launches an ordinary desktop window without extension development or test flags. A loopback debugging connection declines the trust prompt and checks the Restricted Mode indicator. The test extension separately requires `workspace.isTrusted` to stay false.
+
+The probe opens the same blog review page, navigates to the loader field and component, and compares two format-on-save passes with the formatter. It checks the invalid closing tag's range, refuses formatting and waits for undo to clear the error. Both project commands must show their trust warning. Sentinels in the copied project's modules and local CLI must stay untouched. Each run removes its temporary project and profile. With no desktop available, `node scripts/editor-desktop.mjs --prepare-only` checks the fixture and builds the probe without launching VS Code.
 
 ### Manual check in a clean VS Code profile
 

@@ -14,6 +14,38 @@ export async function load() {
 
 > Run analysis commands only in trusted projects. Keep loader modules free of top-level side effects.
 
+**A public build flag in Node** · Read one explicit value in a static loader. Here the only switch is the exact string `1`. Missing or empty values, `0` and `false` all select the preview title and suppress the script.
+
+```ts src/pages/index.page.ts
+export function load() {
+  const publish = process.env.KIEM_DEMO_PUBLISH === '1'
+  return {
+    publish,
+    title: publish ? 'Garden' : 'Preview',
+    robots: publish ? 'index,follow' : 'noindex,nofollow',
+  }
+}
+```
+
+```kiem Inside the document head
+<title>{{ title }}</title>
+<meta name="robots" data-bind-content="robots">
+<script data-if="publish" type="module" src="/analytics.js"></script>
+```
+
+In a generated project, create `public/analytics.js` with the single comment `/* Demo only */`. In a POSIX shell, run `KIEM_DEMO_PUBLISH=1 npm run kiem -- check --links`, then `KIEM_DEMO_PUBLISH=1 npm run build`. Start `npm run preview` without the flag. Inspect the built title, robots tag and script URL. The file under `public` is always public, even when no page links to it.
+
+| Command | Static loader behavior |
+| --- | --- |
+| `dev` | Development mode. Restart with the new process environment after changing a shell flag. |
+| `check`, `routes`, `inspect`, `why` | Production mode. Evaluate the current sources and process flags without replacing the previous build. |
+| `build` | Production mode. Write the rendered result to disk. Rebuild to change published HTML. |
+| `preview` | Serve previously built static files. Changing the environment here cannot alter those files. |
+
+Kiem reads the environment inherited by the process. A per-command assignment overrides an exported shell value. The Node CLI does not load project `.env`, `.env.local` or mode files, and it has no `--mode` switch. A shell wrapper, hosting service or runtime can load its own files before Kiem starts. Vite's `import.meta.env.MODE` describes its mode. `DEV` and `PROD` can depend on the process environment, so use an explicit flag for publication.
+
+Only expose values intended for visitors. Keep private values out of the loader result, public files, rendered attributes and thrown messages. Shell variables with the `VITE_` prefix may be available to Vite client code. Kiem adds no public prefix of its own. [Worker bindings](#bindings) apply separately at request time.
+
 ## [Render a request](#request)
 
 Enable one adapter with `kiem add node` or `kiem add cloudflare`. Put `<h1>Hello, {{ name }}!</h1>` in `src/pages/hello.kiem`. Use the standard `Request` object in its loader. Try `/hello/?name=Ada`.

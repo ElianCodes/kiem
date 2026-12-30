@@ -12,6 +12,15 @@ npm create kiem my-site
 
 > Choose `minimal` for one static homepage or `demo` for a counter. Select any integrations you need from Tailwind, Markdown, Node and Cloudflare. You can also skip integrations. Decide whether to initialize Git and install dependencies.
 
+| Your starting point | Where to go |
+| --- | --- |
+| New project | [Follow the guide](/guide/#start) to add a schedule, components and a shared layout. |
+| Moving a site from Astro or plain HTML | [Build the two-page migration example](https://github.com/Kiemlabs/kiem/tree/main/examples/migration). Copy it into a generated minimal project or run it from a framework checkout. |
+| Existing Kiem project | [Add a page, component or feature](/docs/cli/#extend) and check the existing URLs. |
+| Broken build or unexpected output | [Find the failing binding](/docs/diagnostics/#scope) or [troubleshoot a missing route](/docs/troubleshooting/#paths). |
+
+Start a migration with one public article and its homepage. Carry over the [old URLs and draft rules](/docs/routing/#drafts), [head slots](/docs/layouts/#fill), [images](/docs/styling/#images) and [canonical origin](/docs/deployment/#site). Compare the built HTML, sitemap and [direct JS](/docs/cli/#check) before moving more pages. See how the browser handles a [disclosure](/docs/state/#disclosure) or a [labelled form](/docs/forms/#form).
+
 ## [Start the dev server](#start)
 
 If dependencies were not installed during setup, run `npm install` inside `my-site` before `npm run dev`. Open the URL Vite prints.

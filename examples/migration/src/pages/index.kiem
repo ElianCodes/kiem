@@ -1,0 +1,23 @@
+<Notebook data-bind-page="page">
+  <template slot="head">
+    <meta name="description" data-bind-content="description">
+    <script type="module" src="/preference.js"></script>
+  </template>
+  <div class="intro">
+    <div>
+      <h1>{{ page.title }}</h1>
+      <p>{{ description }}</p>
+      <a href="/notes/">Read the latest note</a>
+    </div>
+    <picture>
+      <source media="(min-width: 48rem)" srcset="/hills.svg">
+      <img src="/hill.svg" width="320" height="180" alt="">
+    </picture>
+  </div>
+  <form hidden id="width">
+    <label for="measure">Homepage line length in characters (35–75)</label>
+    <input id="measure" name="measure" type="number" min="35" max="75" required value="65">
+    <button>Apply</button>
+    <output for="measure"></output>
+  </form>
+</Notebook>

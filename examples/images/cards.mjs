@@ -58,9 +58,14 @@ export async function writeCards(root, cards, { render = garden, revision = 'gar
     if (meta.format !== 'png' || meta.width !== size.width || meta.height !== size.height)
       throw Error('Expected 1200×630 PNG for ' + id)
     next[id] = { key, digest: hash(bytes) }
-    writes.push({ path, bytes })
+    writes.push({ path, bytes, original: exists ? old[id].digest : undefined })
   }
   // Finish rendering and checking every collision before publishing any file.
+  // A custom renderer may take long enough for an author to edit a target.
+  for (const { path, original } of writes) {
+    if (original === undefined ? stat(path) : digest(path) !== original)
+      throw Error('Refusing to overwrite changed file ' + path)
+  }
   function write(path, bytes) {
     if (digest(path) === hash(bytes)) return
     const tmp = path + '.' + process.pid + '.tmp'

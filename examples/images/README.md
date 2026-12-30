@@ -9,7 +9,7 @@ From the repository root on Node 24, after `npm ci && npm run build`:
 ```sh
 npm ci --prefix examples/images
 node examples/images/prepare.mjs
-node --test examples/images/test.mjs
+node --test examples/images/test.mjs examples/images/cards.test.mjs
 npm run kiem -- check --root examples/images --links --static --max-js 0
 npm run kiem -- build --root examples/images
 npm run kiem -- preview --root examples/images
@@ -50,4 +50,56 @@ Rerun preparation before dev, check and build, and after changing inputs.
 Generated files live under public/_views and src/components/Views.kiem.
 The cache in .kiem/views.json records previous outputs. Only unmodified files
 listed in that cache can be removed. Losing the cache can leave orphaned files.
-Use one writer at a time. This is a project experiment, not a Kiem install step.
+Use one writer at a time.
+
+## Alpha.10 decision
+
+Keep the renderer optional and project-owned. The [example runner](../run.mjs)
+can prepare variants for checks and refresh them during development. Defer a
+core image pipeline until more sites need the same encoder and cache policy.
+Keep the guard on arbitrary `data-bind-srcset` strings. The helper validates
+positive integer dimensions and distinct widths, emits only local hashed URLs
+and constructs the descriptors itself. A handwritten alternative can use
+literal paths for files you already own.
+
+```html
+<picture>
+  <source type="image/webp" srcset="/garden-400.webp 400w, /garden-800.webp 800w"
+          sizes="(max-width: 800px) 100vw, 800px">
+  <img src="/garden.jpg" width="800" height="450" alt="Basil in the garden">
+</picture>
+```
+
+`kiem check --links` checks the fallback and every local candidate. The tests
+remove one candidate from a nested article, check both affected pages and
+repair the missing file. They also decode every served WebP and compare its
+actual dimensions with the generated descriptors.
+
+## Local measurements on 30 December 2026
+
+One Linux run with Node 24.24 and Sharp 0.35.5 used the two generated landscape
+illustrations. The empty cache took 373 ms for preparation and 136 ms for the
+site build. The warm run took 8 ms for preparation with zero encodes, then
+149 ms for the site build. Five distinct WebPs totaled 19,898 bytes and the
+page shipped 0 B of direct JavaScript. These timings describe one machine.
+
+Cold Chromium 158 contexts loaded the built site over loopback. Each row
+records the rendered CSS size, `currentSrc` width and encoded response bytes.
+Viewport height was 650 px.
+
+| Viewport and DPR | Hero | Detail |
+| --- | --- | --- |
+| 360 px × 1 | 360×203, 400w, 1,826 B | 360×203, 400w, 1,748 B |
+| 360 px × 2 | 360×203, 800w, 3,844 B | 360×203, 800w, 3,686 B |
+| 960 px × 1 | 800×450, 800w, 3,844 B | 400×225, 400w, 1,748 B |
+| 960 px × 2 | 800×450, 1600w, 8,794 B | 400×225, 800w, 3,686 B |
+
+With the earlier 250vh gap, Chromium fetched both images on page load. With
+the current 550vh gap, it fetched just the hero before scrolling. Every run
+made exactly two image requests in total and recorded zero layout shift.
+The gap simulates a long article. Browsers choose their own loading distance.
+
+Re-encoding the 8,794-byte hero at the same width produced an 8,644-byte WebP
+at quality 80 and a 4,587-byte AVIF at quality 50. RGB PSNR against the
+decoded source was 56.95 and 48.92 dB respectively. The quality settings
+differ, so this fixture leaves format selection to the project.

@@ -14,9 +14,10 @@ function image(items, alt, later) {
   if (typeof alt !== 'string' || /[{}]/.test(alt)) throw Error('Expected literal alt text')
   alt = alt.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
   const widths = new Set()
-  for (const { url, width } of items) {
+  for (const { url, width, height } of items) {
     if (!/^\/_views\/[a-f0-9]{64}\.webp$/.test(url) ||
-        !Number.isSafeInteger(width) || width < 1 || widths.has(width)) throw Error('Invalid candidate')
+        !Number.isSafeInteger(width) || width < 1 || widths.has(width) ||
+        !Number.isSafeInteger(height) || height < 1) throw Error('Invalid candidate')
     widths.add(width)
   }
   const fallback = items.at(-1)
@@ -69,7 +70,8 @@ export async function prepare(root = project) {
     for (const width of widths) {
       const key = digest(JSON.stringify([source, width, 'auto-webp-80-v2', sharp.versions]))
       let item = cache[key] ?? previous.cache?.[key]
-      if (!item || !/^[a-f0-9]{64}$/.test(item.id) || !outputs.has(item.id) && hash(asset(item.id)) !== item.id) {
+      if (!item || item.width !== width || !Number.isSafeInteger(item.height) || item.height < 1 ||
+          !/^[a-f0-9]{64}$/.test(item.id) || !outputs.has(item.id) && hash(asset(item.id)) !== item.id) {
         const { data, info } = await sharp(input).autoOrient().resize({ width, withoutEnlargement: true })
           .webp({ quality: 80 }).toBuffer({ resolveWithObject: true })
         const bytes = reusable && original === width && input.length <= data.length ? input : data

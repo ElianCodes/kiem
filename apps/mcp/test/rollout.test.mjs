@@ -49,12 +49,23 @@ test('rehearse the public smoke and exercise the Worker limits', async t => {
   const large = await send(JSON.stringify(batch))
   assert.equal(large.status, 413)
   assert.equal(await large.text(), '')
+  // Miniflare resets the bucket at a wall-clock boundary. Count a full
+  // window of requests even when this test starts just before that reset.
+  const windowId = () => Math.floor(Date.now() / (simple.period * 1000))
+  const first = windowId()
+  let bucket = first
   let response
-  for (let i = 0; i <= simple.limit; i++) {
+  for (let count = 0; count <= simple.limit; count++) {
     response = await send('{')
     await response.arrayBuffer()
     if (response.status === 429) break
     assert.equal(response.status, 400)
+    const current = windowId()
+    if (current !== bucket) {
+      assert.equal(current, first + 1, 'Expected at most one rate-limit window rollover')
+      bucket = current
+      count = -1 // Discard the request that may have overlapped the boundary.
+    }
   }
   assert.equal(response.status, 429)
   assert.equal(response.headers.get('retry-after'), '60')

@@ -11,7 +11,7 @@ jobs:
   contact:
     name: Contact · Orca and Chrome
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
@@ -29,9 +29,15 @@ jobs:
           node bin/kiem.mjs build --root "$RUNNER_TEMP/reader-site"
       - name: Install the Ubuntu screen reader and speech backend
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends orca speech-dispatcher speech-dispatcher-espeak-ng pulseaudio \
-            at-spi2-core python3-pyatspi dbus-x11 gsettings-desktop-schemas xvfb xauth xdotool openbox
+          # Use only the signed Ubuntu archives for this step. Avoid the runner's slow HTTP mirror.
+          sources="$RUNNER_TEMP/reader.list"
+          echo 'deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] https://archive.ubuntu.com/ubuntu noble main universe' > "$sources"
+          echo 'deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] https://archive.ubuntu.com/ubuntu noble-updates main universe' >> "$sources"
+          echo 'deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] https://security.ubuntu.com/ubuntu noble-security main universe' >> "$sources"
+          opts=(-o Dir::Etc::sourcelist="$sources" -o Dir::Etc::sourceparts=- -o Acquire::https::Timeout=15 -o Acquire::Retries=2)
+          sudo apt-get "${opts[@]}" update --error-on=any
+          sudo env DEBIAN_FRONTEND=noninteractive apt-get "${opts[@]}" install -y --no-install-recommends orca speech-dispatcher speech-dispatcher-espeak-ng pulseaudio \
+            at-spi2-core python3-pyatspi gsettings-desktop-schemas xvfb xauth xdotool xfwm4
           dpkg-query -W orca speech-dispatcher speech-dispatcher-espeak-ng
           google-chrome --version
       - name: Check focus and Orca speech in a disposable desktop

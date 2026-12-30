@@ -123,7 +123,7 @@ def main(root):
             ("127.0.0.1", 0), partial(SimpleHTTPRequestHandler, directory=root)))
         threading.Thread(target=server.serve_forever, daemon=True).start()
         session.callback(server.shutdown)
-        launch("openbox")
+        launch("xfwm4", "--compositor=off", "--sm-client-disable")
         subprocess.run(["gsettings", "set", "org.gnome.desktop.interface",
                         "toolkit-accessibility", "true"], check=True)
         subprocess.run(["pulseaudio", "--start", "--exit-idle-time=-1"], check=True)

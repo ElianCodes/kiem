@@ -29,6 +29,15 @@ Search for `kiem add motion` to find the opt-in command. Earlier snapshots
 An optional `v` prefix is accepted.
 Development docs require `"version":"main"`. Other versions return the supported list.
 
+Every successful result reports the requested version, resolved version,
+revision and `selection` (`default-release`, `explicit-release` or `development`).
+Pass the resolved version and revision to the next call. A newer default can
+otherwise select another document between search and retrieval. The optional
+`notes` on a search hit or section are separately sourced clarifications.
+For example, the published alpha.4 counted inline JSON-LD toward the script
+budget. A later review build had the same package version and different
+behavior. The pinned Markdown remains unchanged.
+
 ## Verify the artifacts
 
 `npm run index --prefix apps/mcp` verifies each pinned tag, package version and
@@ -51,6 +60,54 @@ directory and run the following against the static server or a deployed revision
 ```sh
 node scripts/docs/smoke.mjs http://127.0.0.1:8000 "$(git rev-parse HEAD)"
 ```
+
+The public text paths serve the site's development revision. When targeting a
+release, compare both the version and revision in each file before accepting an
+answer. A version query parameter does not select a historical export. Use
+`get_docs` with that exact release when the revision check fails.
+
+## Reproduce the first-session checks
+
+After building the site and installing the Worker dependencies, run the
+following from the repository root.
+
+```sh
+npm run index --prefix apps/mcp
+node --test apps/mcp/test/publishing.test.mjs
+npm test --prefix apps/mcp
+```
+
+The first test file checks every published example in the rendered site,
+`llms-full.txt` and the local MCP catalog at one revision. It copies the
+list-binding example from each channel into a separate temporary project,
+checks the intended error and builds the repaired page. The SDK test also
+retrieves every section through the Worker. These checks cover content
+parity and deterministic replay. They do not measure how quickly an agent
+can discover a working solution.
+
+For the [independent comparison](https://github.com/Kiemlabs/kiem/issues/69),
+pin one corpus revision and CLI, fix the model, tool permissions and budget,
+and keep new prompt variants out of the retrieval fixtures. Start each trial
+with a fresh project and conversation. Rotate the first channel across
+three repetitions (site, text, MCP), rotating the remaining two in the same
+order. Repeat the text and MCP runs after an editorial change on the same
+new corpus. Use only mock requests and synthetic content.
+
+| Task | Evidence to collect |
+| --- | --- |
+| Counter below zero | Initial HTML, negative and reset states, explicit unsupported-version response for alpha.2 |
+| Broken list binding | Source range, suggested correction and rendered title |
+| Static blog | Zero-byte budget before and after adding, tracing and removing the counter |
+| Draft and archive | Published and missing URLs, archive links and sitemap entries |
+| Metadata and JSON-LD | Parsed head, matching visible name and release-specific budget result |
+| JSON request | Six fields, labels, mock content type, recovery after 422 and no-script alternative |
+| Disclosure | Native and enhanced bytes, keyboard access, exposed state and focus return |
+| Image | Alt purpose, dimensions, chosen candidate at two widths and loading priority |
+
+Record source revision, unsupported answers, invented APIs, corrections,
+tool calls, retrieved bytes and elapsed time to first successful build.
+Grade DOM, requests and usability independently. Record skipped checks as
+untested and a correct limitation separately from a working implementation.
 
 ## Publish and verify
 

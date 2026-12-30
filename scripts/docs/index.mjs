@@ -51,14 +51,16 @@ export function expand(source, snippets, url) {
 
 export function checkIndex(index) {
   const ids = new Set()
+  const sections = new Set()
   for (const page of index.pages) {
     for (const item of [page, ...page.sections]) {
       if (ids.has(item.id)) throw Error('Duplicate ID ' + item.id)
       ids.add(item.id)
+      if (item !== page) sections.add(item.id)
     }
   }
   for (const section of index.pages.flatMap(p => p.sections))
-    for (const id of section.related) if (!ids.has(id)) throw Error('Unknown related section ' + id)
+    for (const id of section.related) if (!sections.has(id)) throw Error('Unknown related section ' + id)
   return index
 }
 

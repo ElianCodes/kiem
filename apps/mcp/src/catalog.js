@@ -2,6 +2,20 @@ import { pageText } from '../../../scripts/docs/text.mjs'
 
 const words = text => text.toLowerCase().match(/\.?[\w-]+(?:\.\w+)*/g) ?? []
 const ignored = new Set('a an the of to in into my how do i on is from put for with when it can and which see'.split(' '))
+
+// Keep later clarifications out of immutable release text and ranking. Each
+// note applies to one reviewed revision and cites its own source.
+function guidance(index, id) {
+  if (index.revision !== '430c23248dd463d2cdbfe5bd7e51ffa65d691d83' || id !== 'cli#check') return {}
+  return {
+    notes: [
+      { kind: 'limitation', source: 'https://github.com/Kiemlabs/kiem/issues/45',
+        text: 'This release counts inline JSON-LD toward the JavaScript budget, even in static HTML.' },
+      { kind: 'proposal', source: 'https://github.com/Kiemlabs/kiem/issues/47',
+        text: 'Generating structured data from a loader was proposed separately. This release has no such helper.' },
+    ],
+  }
+}
 function transpose(word, terms) {
   if (!/^[a-z]{4,32}$/.test(word)) return false
   for (let i = 1; i < word.length; i++) {
@@ -17,7 +31,7 @@ function prepare(index) {
     const excerpt = s.markdown.split('\n').slice(1).join(' ').trim().slice(0, 240)
     const { id, title, section, url, related, context, kind, scope } = s
     return { fields, result: { id, topic: page.id, section, title, url, source: page.source,
-      related, context, kind, scope, excerpt } }
+      related, context, kind, scope, excerpt, ...guidance(index, id) } }
   }))
   return { ...index, rows }
 }
@@ -50,7 +64,8 @@ export function catalog(indexes) {
     const version = requested === null ? versions[0] : requested.replace(/^v(?=\d)/, '')
     const index = available.get(version)
     if (!index) return { error: 'unsupported_version', requested, supported }
-    const identity = { requested, version, revision: index.revision, defaulted: requested === null }
+    const selection = requested === null ? 'default-release' : version === 'main' ? 'development' : 'explicit-release'
+    const identity = { requested, version, revision: index.revision, defaulted: requested === null, selection }
     if (args.revision && args.revision !== index.revision)
       return { ...identity, error: 'revision_mismatch', requestedRevision: args.revision }
     if (tool === 'search_docs') {
@@ -74,6 +89,6 @@ export function catalog(indexes) {
     const item = page.sections.find(s => s.section === section)
     if (!item) return { ...identity, error: 'unknown_section' }
     const { terms, ...content } = item
-    return { ...identity, topic, source: page.source, ...content }
+    return { ...identity, topic, source: page.source, ...content, ...guidance(index, item.id) }
   }
 }

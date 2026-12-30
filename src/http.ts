@@ -60,11 +60,12 @@ async function staticFile(directory: string, pathname: string): Promise<Response
     for (let depth = 0; depth < 2; depth++) {
       file = await realpath(file)
       const part = relative(root, file)
-      if (isAbsolute(part) || part.split(/[\\/]/).some((s) => s.startsWith('.') && s !== '.well-known')) {
+      if (isAbsolute(part) || part.split(/[\\/]/).some((s, i) => s.startsWith('.') && (i !== 0 || s !== '.well-known'))) {
         return missing()
       }
       const info = await stat(file)
       if (info.isFile()) {
+        if (part === '.well-known') return missing()
         const headers = {
           'Content-Type': part === join('.well-known', 'api-catalog')
             ? 'application/linkset+json'

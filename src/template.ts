@@ -31,6 +31,7 @@ type Element = Point & {
   when?: Expression
   text?: Expression
   markdown?: Expression
+  json?: Expression
 }
 export type TemplateElement = Element
 type Part = string | Expression | Element
@@ -59,6 +60,13 @@ const identifier = /^[a-zA-Z_$][\w$]*$/
 const forbidden = new Set(['__proto__', 'prototype', 'constructor'])
 const documentTags = ['!doctype', 'html', 'head', 'body']
 const slotName = /^[\w-]+$/
+const jsonHint = 'Return an object or array and bind it with <script type="application/ld+json" data-json="graph"></script>.'
+const jsonAttributes = new Set(['type', 'id', 'nonce', 'data-bind-id', 'data-bind-nonce', 'data-if', 'data-each', 'data-json'])
+
+function jsonScript(node: Element) {
+  const type = node.attrs.find(a => a.name.toLowerCase() === 'type' && !a.bind)?.value
+  return type?.length === 1 && typeof type[0] === 'string' && /^application\/(?:ld\+)?json$/i.test(type[0].trim())
+}
 
 // Index by UTF-16 offsets, including CRLF as a single newline. HTML token
 // columns count astral characters differently from editor positions.
@@ -277,7 +285,18 @@ export function compile(source: string, file: string, { kind, layouts, preserve 
   // Keep contiguous static subtrees as original HTML. The renderer can copy
   // them without traversing each tag or allocating an attributes object.
   const close = (node: Element, start: number, openEnd = offset, closeStart = offset) => {
-    if (node.component || node.tag === 'slot' || node.each || node.when || node.text || node.markdown) return
+    if (node.tag === 'script') {
+      const body = source.slice(openEnd, closeStart)
+      if (node.json && body.trim())
+        throw issue('JSON_SCRIPT_BODY', 'compile', 'A data-json script must have an empty body.', {
+          ...span(file, point(openEnd + body.search(/\S/))), hint: jsonHint,
+        })
+      if (jsonScript(node) && /^\s*\{\{[\s\S]*\}\}\s*$/.test(body))
+        throw issue('JSON_SCRIPT_INTERPOLATION', 'compile', 'Script bodies do not interpolate property paths.', {
+          ...span(file, point(openEnd + body.indexOf('{{')), 2), hint: jsonHint,
+        })
+    }
+    if (node.component || node.tag === 'slot' || node.each || node.when || node.text || node.markdown || node.json) return
     if (node.tag === 'code' && node.attrs.some(a => a.name === 'data-syntax')) return
     const plain = node.children.every(c => typeof c === 'string')
     if (!plain && (!preserve || !node.children.every(c => typeof c === 'string' || ('tag' in c && c.literalStart)))) return
@@ -402,6 +421,7 @@ export function compile(source: string, file: string, { kind, layouts, preserve 
             const index = source.slice(startOfValue, end).lastIndexOf(match[2])
             element.each = { alias: match[1], ...expression(match[2], startOfValue + Math.max(0, index)) }
           } else if (key === 'data-if') element.when = expression(value, startOfValue)
+          else if (key === 'data-json' && tag === 'script') element.json = expression(value, startOfValue)
           else if (key === 'data-markdown') {
             if (rawTags.has(name) || voidTags.has(name) || component || ['title', 'textarea', 'slot'].includes(name)
               || token.attrs.some(attr => attr.name === 'data-text'))
@@ -413,7 +433,7 @@ export function compile(source: string, file: string, { kind, layouts, preserve 
           } else if (key === 'data-text') {
             if (rawTags.has(name) || voidTags.has(name) || component)
               throw issue('INVALID_TEXT_TARGET', 'compile', `data-text is not supported on <${tag}>`, {
-                ...span(file, point(start), key.length), hint: 'Use data-text on a regular element such as <span>.',
+                ...span(file, point(start), key.length), hint: name === 'script' ? jsonHint : 'Use data-text on a regular element such as <span>.',
               })
             element.text = expression(value, startOfValue)
           } else {
@@ -466,6 +486,10 @@ export function compile(source: string, file: string, { kind, layouts, preserve 
             })
           }
         }
+        if (element.json && (!jsonScript(element) || token.attrs.some(a => !jsonAttributes.has(a.name))))
+          throw issue('INVALID_JSON_SCRIPT', 'compile', 'data-json requires an inline script with a literal application/json or application/ld+json type.', {
+            ...span(file, point(attrs!['data-json'].startOffset), 'data-json'.length), hint: jsonHint,
+          })
         if (component && layouts?.has(tag)) {
           if (kind !== 'page' || stack.length || element.each || element.when)
             throw issue('LAYOUT_ROOT', 'compile', `layout <${tag}> must be the only page root, without data-each or data-if`, {
@@ -689,6 +713,50 @@ function attrString(attrs: Data): string {
   return out
 }
 
+// Copy plain values without invoking getters or toJSON. JSON.stringify alone
+// silently drops fields, coerces non-finite numbers and runs user methods.
+function serializeScriptData(value: unknown, expr: Expression, file: string) {
+  const active = new Set<object>()
+  function copy(item: unknown): unknown {
+    if (item === null || typeof item === 'string' || typeof item === 'boolean' || Number.isFinite(item)) return item
+    if (!item || typeof item !== 'object' || active.has(item)) throw new TypeError()
+    const array = Array.isArray(item)
+    const proto = Object.getPrototypeOf(item)
+    if (!array && proto !== Object.prototype && proto !== null) throw new TypeError()
+    active.add(item)
+    const keys = Reflect.ownKeys(item)
+    const read = (key: string) => {
+      const field = Object.getOwnPropertyDescriptor(item, key)
+      if (!field?.enumerable || !('value' in field)) throw new TypeError()
+      return copy(field.value)
+    }
+    if (array) {
+      if (keys.length !== item.length + 1) throw new TypeError()
+      const items = Array.from({ length: item.length }, (_, i) => read(String(i)))
+      active.delete(item)
+      return items
+    }
+    const result: Data = Object.create(null)
+    for (const key of keys) {
+      if (typeof key !== 'string') throw new TypeError()
+      result[key] = read(key)
+    }
+    active.delete(item)
+    return result
+  }
+  try {
+    if (!value || typeof value !== 'object') throw new TypeError()
+    // JSON in script data is raw text. A literal '<' could end the script,
+    // and Vite expands %NAME% in development HTML.
+    return JSON.stringify(copy(value)).replaceAll('<', '\\u003c').replaceAll('&', '\\u0026').replaceAll('%', '\\u0025')
+  } catch {
+    throw issue('INVALID_JSON_VALUE', 'render', 'data-json expects a plain JSON object or array.', {
+      ...span(file, expr, expr.path.length),
+      hint: 'Pass data directly. Remove cycles, undefined, methods and non-finite numbers. Convert dates to strings.',
+    })
+  }
+}
+
 export type ClientTrace = Map<string, string[]>
 
 export function render(
@@ -770,6 +838,11 @@ export function render(
           }
           throw error
         }
+      }
+      if (node.json) {
+        const value = lookup(locals, node.json, t.file, state)
+        const json = serializeScriptData(value, node.json, t.file)
+        return `<script${attrString(props)}>${json}</script>`
       }
       if (node.markdown) {
         const value = lookup(locals, node.markdown, t.file, state)

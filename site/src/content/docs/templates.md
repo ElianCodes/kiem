@@ -47,10 +47,50 @@ Double braces interpolate an escaped property path. `data-text` replaces the con
 | --- | --- | --- |
 | `data-if` | Render data | Omits the element when the condition is falsy. |
 | `data-bind-*` | Render data | Writes the attribute once per render. |
+| `data-json` | Plain object or array | Writes JSON inside an inert inline script. |
 | `data-show` | Nearest `data-state` | Keeps the element in the DOM and toggles `hidden`. |
 | Custom JavaScript | Browser events | Updates attributes or moves focus as needed. |
 
 An `open` value from `load()` and an `open` key in `data-state` are independent. If the user can toggle a menu, see [how to keep visibility and accessible state in sync](/docs/state/#disclosure).
+
+For article metadata, pass a plain object to a script in the head. This loader supplies both the page title and a JSON-LD headline.
+
+```ts src/pages/article.page.ts
+export function load() {
+  const title = 'Basil & mint'
+  return {
+    title,
+    graph: { '@context': 'https://schema.org', '@type': 'Article', headline: title },
+  }
+}
+```
+
+```kiem src/layouts/Article.kiem
+<!doctype html>
+<html lang="en">
+  <head><title>{{ props.title }}</title><slot name="head" /></head>
+  <body><article><slot /></article></body>
+</html>
+```
+
+```kiem src/pages/article.kiem
+<Article data-bind-title="title">
+  <template slot="head">
+    <script type="application/ld+json" data-json="graph"></script>
+  </template>
+  <h1>{{ title }}</h1>
+</Article>
+```
+
+The resulting head contains this block. Read it with `JSON.parse(script.textContent)` to recover the original object.
+
+```html Rendered script
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Basil \u0026 mint"}</script>
+```
+
+Use an empty inline script with a literal `application/json` or `application/ld+json` type. Kiem escapes characters such as `<` inside strings so a title containing `</script>` stays data. The same binding works in a shared layout or component with `data-json="props.graph"`. In that case pass the object with `data-bind-graph="graph"`.
+
+Pass the original data directly. Pre-serialized strings, cycles, functions, dates, undefined values and non-finite numbers cause a render diagnostic. Script bodies are raw text. Avoid `data-text` and interpolation inside scripts. Static JSON blocks appear separately in [the JavaScript report](/docs/cli/#check).
 
 ## [Show code with syntax highlighting](#syntax)
 

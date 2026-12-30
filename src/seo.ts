@@ -136,7 +136,7 @@ export class SeoAudit {
     }
     for (const position of invalidJson)
       findings.push(warning(page, position, 'SEO_INVALID_JSON_LD', 'A JSON-LD script contains invalid JSON.',
-        'Check the rendered script with JSON.parse. Kiem preserves template expressions inside scripts as raw text.'))
+        'Check the rendered script with JSON.parse. Bind a loader object with data-json or use literal JSON.'))
   }
 
   // Group collisions once, even for thousands of pages from a single layout.

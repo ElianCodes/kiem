@@ -1,0 +1,17 @@
+<Page title="Contact" summary="Test a local reply address.">
+  <template slot="head">
+    <script src="/preference.js" defer></script>
+    <script src="/contact.js" type="module"></script>
+  </template>
+  <img src="/coast-400.svg" srcset="/coast-400.svg 400w, /coast-800.svg 800w"
+    sizes="(max-width: 640px) 90vw, 600px" width="600" height="150" alt="Sunset over the coast">
+  <p>Check an address locally. No message will be sent.</p>
+  <form novalidate>
+    <label for="email">Reply email</label>
+    <input id="email" type="email" required autocomplete="email" aria-describedby="error">
+    <p id="error" role="alert"></p>
+    <button type="submit">Check address</button>
+    <p role="status"></p>
+  </form>
+  <button type="button" id="theme" aria-pressed="false">Dark mode</button>
+</Page>

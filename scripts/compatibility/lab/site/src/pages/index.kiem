@@ -1,0 +1,5 @@
+<Page title="Field notes" summary="A coastal journal.">
+  <template slot="head"><script src="/preference.js" defer></script></template>
+  <p>Read the journal or suggest a place to visit.</p>
+  <button type="button" id="theme" aria-pressed="false">Dark mode</button>
+</Page>

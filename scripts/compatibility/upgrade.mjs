@@ -13,9 +13,22 @@ import { promisify } from 'node:util'
 import { archiveName } from '../release.mjs'
 
 const measure = process.argv[4] === '--measure'
-assert.equal(process.argv.length, measure ? 5 : 4, 'Pass the published alpha.10 and candidate archive directories [--measure]')
+assert.equal(process.argv.length, measure ? 5 : 4, 'Pass the published and candidate archive directories [--measure]')
 const [baseline, candidate] = process.argv.slice(2, 4).map(dir => resolve(dir))
-const published = '0.0.1-alpha.10'
+// Pin both archives before running the installer. Keep previous rehearsals reproducible.
+const checksums = new Map([
+  ['0.0.1-alpha.10', [
+    'PvnXECSMgjGBuc/uIYAQY18QL1vYahhOo8KYAMhNvpeyyIj6DcWtl3A0bcBtxDS1TMTRgDiB5N9QUPiPrSVZ4A==',
+    'kZjNnSEdim+LG7c27rt4LmDj/gJjPQki7wNFnBDl2svqEZa/0S6QDD1NNxxGcDHGYlzhAeXTp8lufG+jJ2K5yQ==',
+  ]],
+  ['0.0.1-alpha.11', [
+    'NK2lfZbNaK3s/15CCddMwzB0/lVv5+WaUpCDi505BMLnPegOOHejVQDf+OKUf0Zl75pfjAX3DL+NDYYR0gNhTA==',
+    'dIwrIAYSBpZhqznPlsAN1cWRS2rlH463JjrV/Ys7f1IKPbY4IH/EOqmqlxtdWzVRWbCnED8WPYwp+wbh79g5kw==',
+  ]],
+])
+const baselines = [...checksums.keys()].filter(v => existsSync(join(baseline, archiveName('create-kiem', v))))
+assert.equal(baselines.length, 1, 'Expected one known published installer')
+const [published] = baselines
 const core = '@kiemlabs/kiem'
 const pin = version => 'npm:' + core + '@' + version
 const json = file => JSON.parse(readFileSync(file, 'utf8'))
@@ -180,10 +193,9 @@ try {
     const path = join(cache, '_cacache/content-v2/sha512', hex.slice(0, 2), hex.slice(2, 4), hex.slice(4))
     register({ ...pkg, name }, path, pkg.integrity)
   }
-  const old = archive(baseline, core, published,
-    'PvnXECSMgjGBuc/uIYAQY18QL1vYahhOo8KYAMhNvpeyyIj6DcWtl3A0bcBtxDS1TMTRgDiB5N9QUPiPrSVZ4A==')
-  archive(baseline, 'create-kiem', published,
-    'kZjNnSEdim+LG7c27rt4LmDj/gJjPQki7wNFnBDl2svqEZa/0S6QDD1NNxxGcDHGYlzhAeXTp8lufG+jJ2K5yQ==')
+  const [frameworkHash, installerHash] = checksums.get(published)
+  const old = archive(baseline, core, published, frameworkHash)
+  archive(baseline, 'create-kiem', published, installerHash)
   const candidates = readdirSync(candidate).filter(name => /^kiemlabs-kiem-.*\.tgz$/.test(name))
   assert.equal(candidates.length, 1, 'Expected exactly one candidate framework archive')
   const version = candidates[0].slice('kiemlabs-kiem-'.length, -4)

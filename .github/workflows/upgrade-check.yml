@@ -1,0 +1,107 @@
+name: Consumer upgrade
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  upgrade:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    env:
+      BASELINE: 0.0.1-alpha.11
+      LAB: scripts/compatibility/lab
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Install pinned tools
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm ci --prefix "$LAB/tools" --ignore-scripts --no-audit --no-fund
+          "$LAB/tools/node_modules/.bin/playwright" install --with-deps --only-shell chromium
+      - name: Fetch published baseline and pack the checkout
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          report="$RUNNER_TEMP/kiem-upgrade"
+          mkdir -p .kiem/baseline "$report"
+          npm pack --ignore-scripts --pack-destination .kiem/baseline \
+            "@kiemlabs/kiem@$BASELINE" "create-kiem@$BASELINE"
+          source_version=$(node -p "require('./package.json').version")
+          # npm must see a distinct version even before the release PR exists.
+          if [[ "$source_version" == "$BASELINE" ]]; then
+            npm run release:version -- alpha
+          fi
+          npm run release:pack
+          {
+            echo "PR head $HEAD_SHA"
+            echo "Tested checkout $GITHUB_SHA ($source_version)"
+            echo "Node $(node -v) npm $(npm -v)"
+            uname -smr
+            sha512sum .kiem/baseline/*.tgz .kiem/artifacts/*.tgz
+          } | tee "$report/provenance.txt"
+      - name: Upgrade the published minimal and demo starters in place
+        run: |
+          node scripts/compatibility/upgrade.mjs .kiem/baseline .kiem/artifacts --measure \
+            | tee "$RUNNER_TEMP/kiem-upgrade/starters.log"
+      - name: Exercise the site and server examples with the installed candidate
+        run: |
+          report="$RUNNER_TEMP/kiem-upgrade"
+          old="$PWD/.kiem/baseline/kiemlabs-kiem-$BASELINE.tgz"
+          new=("$PWD"/.kiem/artifacts/kiemlabs-kiem-*.tgz)
+          # Populate the npm metadata cache once before both offline installs.
+          fixture="$RUNNER_TEMP/examples"
+          npm install --prefix "$fixture" --ignore-scripts --no-audit --no-fund \
+            "baseline@file:$old" "kiem@file:${new[0]}" \
+            "$PWD"/.kiem/artifacts/kiemlabs-{cloudflare,markdown,node,tailwind}-*.tgz
+          # Let the existing smoke script import the installed core. Its temporary
+          # projects must declare and resolve the same four integration packages.
+          mkdir "$fixture/scripts"
+          cp scripts/runtime-smoke.mjs "$fixture/scripts/"
+          ln -s node_modules/kiem/lib "$fixture/lib"
+          for project in site examples/node examples/cloudflare; do
+            mkdir -p "$fixture/$project"
+            cp -r "$project/src" "$project/kiem.config.json" "$fixture/$project/"
+            if [[ -d "$project/public" ]]; then cp -r "$project/public" "$fixture/$project/"; fi
+            cp "$fixture/package.json" "$fixture/$project/"
+          done
+          TMPDIR="$fixture" node "$fixture/scripts/runtime-smoke.mjs" node | tee "$report/examples.log"
+      - name: Compare content builds in both orders and exercise Chromium
+        run: |
+          report="$RUNNER_TEMP/kiem-upgrade"
+          old="$PWD/.kiem/baseline/kiemlabs-kiem-$BASELINE.tgz"
+          new=("$PWD"/.kiem/artifacts/kiemlabs-kiem-*.tgz)
+          work=$(node "$LAB/compare.mjs" "$old" "${new[0]}")
+          cp "$work/comparison.json" "$report/"
+          reverse=$(node "$LAB/compare.mjs" "${new[0]}" "$old")
+          cp "$reverse/comparison.json" "$report/comparison-reverse.json"
+          # Preserve any completed screenshots and axe findings on a failed assertion.
+          trap 'for f in browser.json accessibility.json focus-error.png reflow.png; do
+            if [[ -f "$work/$f" ]]; then cp "$work/$f" "$report/"; fi
+          done' EXIT
+          node "$LAB/web.mjs" "$work"
+          node "$LAB/summary.mjs" "$work" "$reverse" | tee "$report/summary.txt"
+          {
+            echo '### Upgrade lab results'
+            echo 'Measurements are observations on a shared runner. Review incomplete axe checks manually.'
+            echo '```'
+            cat "$report/summary.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: consumer-upgrade-${{ github.sha }}
+          path: ${{ runner.temp }}/kiem-upgrade/
+          retention-days: 7
+          if-no-files-found: warn

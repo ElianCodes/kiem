@@ -1,3 +1,4 @@
+import { explainError } from './explain.js'
 import { pageText } from '../../../scripts/docs/text.mjs'
 
 const words = text => text.toLowerCase().match(/\.?[\w-]+(?:\.\w+)*/g) ?? []
@@ -49,7 +50,7 @@ function score(fields, query) {
   return total
 }
 
-export function catalog(indexes) {
+export function catalog(indexes, diagnostics = {}) {
   const available = new Map()
   for (const index of indexes) {
     if (index.schema !== 1 || available.has(index.version)) throw Error('Invalid snapshot ' + index.version)
@@ -68,6 +69,7 @@ export function catalog(indexes) {
     const identity = { requested, version, revision: index.revision, defaulted: requested === null, selection }
     if (args.revision && args.revision !== index.revision)
       return { ...identity, error: 'revision_mismatch', requestedRevision: args.revision }
+    if (tool === 'explain_error') return explainError(diagnostics, identity, args)
     if (tool === 'search_docs') {
       const query = words(args.query).filter(w => !ignored.has(w))
       // Match a full topic ID ahead of incidental mentions, preserving section order.

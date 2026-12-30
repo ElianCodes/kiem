@@ -13,7 +13,7 @@ export async function smoke(url, revision) {
   try {
     await client.connect(new StreamableHTTPClientTransport(url))
     const { tools } = await client.listTools()
-    assert.deepEqual(tools.map(t => t.name).sort(), ['create_playground', 'get_docs', 'read_playground', 'search_docs', 'validate_template'])
+    assert.deepEqual(tools.map(t => t.name).sort(), ['create_playground', 'explain_error', 'get_docs', 'read_playground', 'search_docs', 'validate_template'])
     async function call(name, args) {
       const result = await client.callTool({ name, arguments: args })
       assert.ok(!result.isError)
@@ -34,6 +34,10 @@ export async function smoke(url, revision) {
     for (const version of [undefined, 'main']) {
       const found = await call('search_docs', { query: 'data-show', version, limit: 1 })
       assert.equal(found.version, version ?? latest)
+      const explanation = await call('explain_error', { code: 'MISSING_STATE', phase: 'validate', version })
+      assert.equal(explanation.revision, found.revision)
+      assert.equal(explanation.status, 'explained')
+      assert.ok(explanation.source.includes('/' + found.revision + '/src/template.ts#L'))
       assert.equal(found.revision, version ? revision : releases[latest].revision)
       assert.equal(found.results[0].id, 'state#visibility')
       const section = await call('get_docs', {

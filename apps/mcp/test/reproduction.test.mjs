@@ -51,6 +51,12 @@ test('replay the Build with AI reports with pinned checks and independent links'
       assert.equal(before.validated, false)
       for (const [field, value] of Object.entries(report.diagnostic)) assert.equal(diagnostic[field], value)
       if (diagnostic.edit) {
+        const why = await call('explain_error', {
+          code: diagnostic.code, phase: diagnostic.phase, ...source.compiler,
+        })
+        assert.equal(why.status, 'explained')
+        assert.equal(why.revision, source.compiler.revision)
+        assert.equal(why.edit, undefined)
         const { line, column, endColumn, edit } = diagnostic
         assert.equal(diagnostic.origin, 'source')
         assert.equal(source.template.split('\n')[line - 1].slice(column - 1, endColumn - 1), edit.before)

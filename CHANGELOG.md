@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.0.1-alpha.10
+
+- Preserve article links, exports and cards through a portfolio migration (#212) ([b5644c16](https://github.com/Kiemlabs/kiem/commit/b5644c16815f9464930de3d5bc6663af32d89991))
+- Align encoded tag paths with named parameters across routing and links (#211) ([f8c58978](https://github.com/Kiemlabs/kiem/commit/f8c58978ce8a8816f97648e1607d8912b53c136d))
+- Keep collections separate from standalone pages and isolate Markdown types (#210) ([8690b1e2](https://github.com/Kiemlabs/kiem/commit/8690b1e233a684327f492fb2f1128b7c9e3795b0))
+- Explain the HTML cost and source of generator metadata in kiem why (#209) ([9c6c7e62](https://github.com/Kiemlabs/kiem/commit/9c6c7e62eec4b6b8f8a0fd9ba758e0c769fcd597))
+- Preserve inbound Markdown anchors and verify edition-specific exports (#208) ([d664650a](https://github.com/Kiemlabs/kiem/commit/d664650a359e08b1567e032fd5856b5c6b47552f))
+- Compare highlighting and packed Kiem output across editor and runtimes (#207) ([f4b4da97](https://github.com/Kiemlabs/kiem/commit/f4b4da973d3bf1a866945b87d3444f5f41be7b79))
+- Publish local Markdown, structured data, blogs and docs with editable templates (#204) ([12cc92d3](https://github.com/Kiemlabs/kiem/commit/12cc92d301c556ba10bc4561c57099fb8804ea96))
+- Count a complete rate-limit window in the Docs MCP rollout test (#206) ([eadb59a8](https://github.com/Kiemlabs/kiem/commit/eadb59a83e0c250a8412d2f87268cedca9633283))
+- Walk through a two-page migration, static build flags and asset preparation (#205) ([1b2575bf](https://github.com/Kiemlabs/kiem/commit/1b2575bfa14072898ab13c5ee8d28fcd8b0cf7e3))
+- Check section integrity and version selection across docs, text and MCP (#203) ([cbd648a8](https://github.com/Kiemlabs/kiem/commit/cbd648a868f110db95fdb933de6bbb3d5870c3a1))
+- Verify responsive image selection and preserve edited social cards (#202) ([abd512f1](https://github.com/Kiemlabs/kiem/commit/abd512f19a663ad00e8ee0cd531ffee56668816f))
+- Render inert JSON data safely and verify public discovery files (#201) ([9eb7f5c8](https://github.com/Kiemlabs/kiem/commit/9eb7f5c88625b235c569635ef33a89a3edd0566a))
+- Start a Kiem project from a public GitHub template (#172) ([eaac4e50](https://github.com/Kiemlabs/kiem/commit/eaac4e50f7e3e5a59cc680e435c977310453810a))
+- Highlight encoded state keys and add native disclosure and reactive checkbox snippets (#180) ([c9ee1be1](https://github.com/Kiemlabs/kiem/commit/c9ee1be18347b823894e29a94f0d131b42725362))
+- docs: design for runtime portability across compiler and host boundaries (#181) ([4c755e64](https://github.com/Kiemlabs/kiem/commit/4c755e64ae368f234e5f3e073552c253aacd4597))
+- Preserve document identity and parameters across translated static routes (#200) ([49f2b2c8](https://github.com/Kiemlabs/kiem/commit/49f2b2c852c19c41509263b27b72ed5fae3bed94))
+- Pin alpha.9 in Docs MCP and find package management commands (#184) ([234899af](https://github.com/Kiemlabs/kiem/commit/234899af2fa6c7be8a0072634ed6fe4b50a8afc2))
+
 ## 0.0.1-alpha.9
 
 - Browse 9 starter sites, 15 feature demos and 10 integrations on /examples/ (#182) ([0fe8b51d](https://github.com/Kiemlabs/kiem/commit/0fe8b51d6e1fa6c5861dbb6838b6aa4af5d3f14b))

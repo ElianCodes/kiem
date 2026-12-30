@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.0.1-alpha.12
+
+- Upgrade existing consumers and exercise the contact form with Orca (#243) ([01ed19e9](https://github.com/Kiemlabs/kiem/commit/01ed19e9746a1e79ff95afca019e76585ecfb413))
+- Check the Kiem grammar with GitHub Linguist and record public usage (#242) ([d81522d5](https://github.com/Kiemlabs/kiem/commit/d81522d5d44567ebd6ecaf1e911ab37247d41240))
+- Verify the installed VSIX in a clean Restricted Mode desktop (#241) ([5a11836e](https://github.com/Kiemlabs/kiem/commit/5a11836e21b01e2bc5e0ddb472119c19f170bd7b))
+- Rehearse the redirect matrix on one disposable workers.dev service (#244) ([371cd0ac](https://github.com/Kiemlabs/kiem/commit/371cd0ac0d9b2c3b6df93d1939335ebf4bdf8834))
+- Respect Cloudflare redirect dispatch and verify it under Wrangler (#240) ([ccde1777](https://github.com/Kiemlabs/kiem/commit/ccde17771d752576a48cbb0df4e7c484e1f7c8be))
+- Exercise dev and preview from a separate network stack (#239) ([97d3470d](https://github.com/Kiemlabs/kiem/commit/97d3470d11f4b9ba7ac2b152dbe8ed221f36630b))
+- Publish localized blog and docs editions, review UI translations and rehearse Day Return (#238) ([1c4f1e33](https://github.com/Kiemlabs/kiem/commit/1c4f1e33f460b3c836ec76b2a561ca89ba144cf1))
+- Allow explicit network addresses in dev and preview (#237) ([c22c8173](https://github.com/Kiemlabs/kiem/commit/c22c81735e87be82fbd95edcc399e9533d630f5e))
+- Cache fingerprinted assets, serve single ranges and hash Tailwind stylesheets (#236) ([d6fcb1b4](https://github.com/Kiemlabs/kiem/commit/d6fcb1b411d0c02ce4828a728057bab4f0346b4e))
+- Exercise a separate CSS provider and record extension API decisions (#235) ([31bbe6ec](https://github.com/Kiemlabs/kiem/commit/31bbe6ec7e1bb7590993f5e92877e63124106c1c))
+- Bound static rendering and request bodies, add component and route tests (#234) ([34d4364f](https://github.com/Kiemlabs/kiem/commit/34d4364f541280e9e8509763c5fb5f607a3e5d8c))
+- Render initial form state, explain empty lists and guard unsupported branches (#233) ([98c1ddce](https://github.com/Kiemlabs/kiem/commit/98c1ddce5a4677f71bd76584e6292fe6b20d9052))
+- Pin Docs MCP and the playground to alpha.11 and carry runtime observations into bug reports (#232) ([c8757b91](https://github.com/Kiemlabs/kiem/commit/c8757b91c2b73d18bf24c8b904a9b2fd265a4560))
+- Rehearse alpha upgrades and review localized route ownership (#230) ([4bf2fe04](https://github.com/Kiemlabs/kiem/commit/4bf2fe046a742e6ab336225e98a259008efd5518))
+- Record the public compatibility contract and test real editor and browser fixtures (#229) ([36c5feb0](https://github.com/Kiemlabs/kiem/commit/36c5feb05a6a747815128e43bb7ce6d9eab403be))
+
 ## 0.0.1-alpha.11
 
 - Compare the first Kiem build with HTML, plain text and MCP (#228) ([6a12b2e2](https://github.com/Kiemlabs/kiem/commit/6a12b2e2e9af2f86584066607303b66aa89e6142))

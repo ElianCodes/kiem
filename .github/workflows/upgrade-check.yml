@@ -14,7 +14,7 @@ jobs:
       run:
         shell: bash
     env:
-      BASELINE: 0.0.1-alpha.11
+      BASELINE: 0.0.1-alpha.12
       LAB: scripts/compatibility/lab
     steps:
       - uses: actions/checkout@v7

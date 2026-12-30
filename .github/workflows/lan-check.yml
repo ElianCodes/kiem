@@ -1,0 +1,32 @@
+name: LAN browser
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/lan-check.yml'
+      - 'scripts/compatibility/lan/**'
+      - 'examples/forms/**'
+      - 'src/**'
+      - 'packages/node/**'
+      - 'package*.json'
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run release:pack
+      - name: Install the packed CLI and build the forms example
+        run: bash scripts/compatibility/lan/site.sh "$RUNNER_TEMP/lan"
+      - name: Exercise the server across two network stacks
+        run: CHROME="$(command -v google-chrome)" bash scripts/compatibility/lan/check.sh "$RUNNER_TEMP/lan"

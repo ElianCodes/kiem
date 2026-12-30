@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.1-alpha.13
+
+- Exercise the external starters and examples before publishing Kiem (#248) ([df9c6e54](https://github.com/Kiemlabs/kiem/commit/df9c6e543bddefdb85dc3853de5e28844e9d6368))
+- Pin Docs MCP and Playground to alpha.12 and bound escaped preview output (#247) ([0ea3707f](https://github.com/Kiemlabs/kiem/commit/0ea3707f44ef56d62a18ed0e14b9bd10d880f3f7))
+- Translate blog and docs collection titles across indexes, feeds and text exports (#245) ([6f9aab98](https://github.com/Kiemlabs/kiem/commit/6f9aab98e1a114bd2cb8aa673db1809da683ae52))
+
 ## 0.0.1-alpha.12
 
 - Upgrade existing consumers and exercise the contact form with Orca (#243) ([01ed19e9](https://github.com/Kiemlabs/kiem/commit/01ed19e9746a1e79ff95afca019e76585ecfb413))

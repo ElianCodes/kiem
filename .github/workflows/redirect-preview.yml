@@ -55,6 +55,27 @@ jobs:
             test -z "$(find client -type l -print -quit)"
             cd "$GITHUB_WORKSPACE"
           done
+      - name: Prepare the synthetic consumer for a real trailing-slash check
+        run: |
+          # Keep the migration fixtures intact. Use the same temporary name for
+          # a separate static consumer after the three migration probes finish.
+          if [[ $(node -p "require('./package.json').version") == 0.0.1-alpha.11 ]]; then
+            npm run release:version -- alpha
+          fi
+          npm run release:pack
+          archive=("$PWD"/.kiem/artifacts/kiemlabs-kiem-*.tgz)
+          sha512sum "${archive[0]}"
+          cp -R scripts/compatibility/lab/site "$RUNNER_TEMP/consumer"
+          cd "$RUNNER_TEMP/consumer"
+          npm install --ignore-scripts --no-fund --no-audit "kiem@file:${archive[0]}"
+          npm run build
+          cd dist
+          jq '.assets.html_handling="force-trailing-slash" | del(.assets.not_found_handling)' \
+            "$RUNNER_TEMP/static/dist/preview.json" > preview.json
+          jq -n --arg revision "$GITHUB_SHA" '{mode:"consumer", revision:$revision}' > client/kiem-redirect-probe.json
+          test -z "$(find client -type l -print -quit)"
+          test "$(find client -type f | wc -l)" -eq 9
+          if grep -rqF 'Unpublished interview' client; then exit 1; fi
       - name: Require an existing account subdomain and a previously unused script name
         id: reserve
         env:
@@ -80,7 +101,7 @@ jobs:
         run: |
           wrangler="$PWD/apps/mcp/node_modules/.bin/wrangler"
           # The CLI receives credentials only for deployment. Probes run without them.
-          for mode in worker control static; do
+          for mode in worker control static consumer; do
             cd "$RUNNER_TEMP/$mode/dist"
             "$wrangler" deploy --config preview.json --name "$NAME" 2>&1 | tee "$RUNNER_TEMP/$mode.log"
             published=$(grep -Eo 'https://[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev' "$RUNNER_TEMP/$mode.log" | grep -Fx "$ORIGIN" | head -1)
@@ -91,6 +112,24 @@ jobs:
               if env -u CLOUDFLARE_API_TOKEN -u CLOUDFLARE_ACCOUNT_ID curl -fsS --max-time 8 "$ORIGIN/kiem-redirect-probe.json" |
                 jq -e --arg mode "$mode" --arg sha "$GITHUB_SHA" '.mode == $mode and .revision == $sha' >/dev/null; then break; fi
             done
+            if [[ "$mode" == consumer ]]; then
+              curl -fsS --max-time 8 "$published/kiem-redirect-probe.json" | cmp - "$RUNNER_TEMP/consumer/dist/client/kiem-redirect-probe.json"
+              unset CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID
+              cd "$RUNNER_TEMP/consumer/dist/client"
+              for file in index.html contact/index.html archive/index.html site.css contact.js preference.js coast-{400,800}.svg; do
+                path=${file%index.html}
+                status=$(curl --silent --show-error --max-time 12 --output "$RUNNER_TEMP/download" -w '%{http_code}' "$published/$path")
+                [[ $status == 200 ]]
+                cmp "$file" "$RUNNER_TEMP/download"
+                echo "Matched /$path"
+              done
+              for path in contact archive; do
+                location=$(curl -sS --max-time 12 -o /dev/null -w '%{redirect_url}' "$published/$path")
+                [[ "$location" == "$published/$path/" ]]
+                echo "Verified direct /$path to /$path/"
+              done
+              continue
+            fi
             env -u CLOUDFLARE_API_TOKEN -u CLOUDFLARE_ACCOUNT_ID node scripts/cloudflare-redirects.mjs \
               --mode "$mode" --revision "$GITHUB_SHA" --origin "$published" --expect-origin "$ORIGIN"
           done

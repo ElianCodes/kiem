@@ -27,17 +27,35 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
+      id-token: write
     steps:
       - uses: actions/checkout@v7
         with:
           ref: main
           fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
           package-manager-cache: false
+      - name: Get a short-lived token scoped to the release repository
+        if: vars.KIEM_RELEASE_APP_CLIENT_ID != ''
+        id: app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.KIEM_RELEASE_APP_CLIENT_ID }}
+          owner: Kiemlabs
+          repositories: kiem
+          permission-contents: write
+          permission-pull-requests: write
       - name: Create or refresh the release PR
         env:
           BUMP: ${{ inputs.bump || 'auto' }}
-          GH_TOKEN: ${{ github.token }}
-        run: node scripts/release-pr.mjs prepare "$BUMP"
+          KIEM_RELEASE_APP_CLIENT_ID: ${{ vars.KIEM_RELEASE_APP_CLIENT_ID }}
+          KIEM_RELEASE_BOT_ID: ${{ vars.KIEM_RELEASE_BOT_ID }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+          GH_TOKEN: ${{ vars.KIEM_RELEASE_APP_CLIENT_ID == '' && github.token || steps.app.outputs.token }}
+        run: |
+          # Use the same identity for the branch push and the PR.
+          gh auth setup-git --hostname github.com
+          node scripts/release-pr.mjs prepare "$BUMP"

@@ -42,6 +42,7 @@ jobs:
         name: Verify the merged release tree or rehearse the current version
         env:
           GH_TOKEN: ${{ github.token }}
+          KIEM_RELEASE_BOT_ID: ${{ vars.KIEM_RELEASE_BOT_ID }}
         run: |
           if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
             node scripts/release-pr.mjs verify
@@ -249,4 +250,5 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
+      id-token: write
     uses: ./.github/workflows/version.yml

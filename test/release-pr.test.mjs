@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import test from 'node:test'
 import { nextVersion, releasePackages, versionFiles } from '../scripts/release.mjs'
-import { prepare, verifyPush } from '../scripts/release-pr.mjs'
+import { prepare, proposalIdentity, verifyPush } from '../scripts/release-pr.mjs'
 
 // A real local remote, tags and merges. Only the GitHub PR API is simulated.
 function project(t) {
@@ -41,7 +41,7 @@ function project(t) {
   git('tag', 'v' + current)
   const repo = { full_name: 'Kiemlabs/kiem' }
   const pr = { user: { login: 'github-actions[bot]' }, number: 42, base: { ref: 'main', repo }, head: { ref: branch, repo } }
-  const verify = (patch = {}, pages) => {
+  const verify = (patch = {}, pages, botId) => {
     const sha = head()
     const list = pages ?? [[{ number: pr.number, merge_commit_sha: sha }]]
     return verifyPush(dir, sha, (...args) => {
@@ -51,7 +51,7 @@ function project(t) {
       }
       assert.deepEqual(args, ['api', 'repos/Kiemlabs/kiem/pulls/42'])
       return JSON.stringify({ ...pr, merged: true, merge_commit_sha: sha, ...patch })
-    }, () => {})
+    }, () => {}, botId)
   }
   function gh(...args) {
     if (args[0] === 'api' && args[1].includes('pulls?')) {
@@ -241,4 +241,36 @@ test('an existing pre-Markdown release PR can be refreshed without publishing it
   git('merge', '--no-ff', '-m', 'Merge refreshed Markdown proposal', 'origin/' + branch)
   assert.equal((await verify()).version, version)
   assert.match(readFileSync(join(dir, docs[0]), 'utf8'), /create-kiem@latest/)
+})
+
+test('the configured release App can refresh and merge only a verified proposal', async t => {
+  const { dir, git, head, commit, verify, pr, current, gh, branch } = project(t)
+  const env = { KIEM_RELEASE_APP_CLIENT_ID: 'client', KIEM_RELEASE_BOT_ID: '12345', APP_SLUG: 'release-agent' }
+  const user = { login: 'release-agent[bot]', type: 'Bot', id: 12345 }
+  const noRequest = () => assert.fail('Unexpected identity request')
+  assert.equal(proposalIdentity({}, noRequest), undefined)
+  for (const key of Object.keys(env))
+    assert.throws(() => proposalIdentity({ ...env, [key]: '' }, noRequest), /Incomplete/)
+  for (const patch of [{ id: 12346 }, { type: 'User' }, { login: 'other[bot]' }])
+    assert.throws(() => proposalIdentity(env, () => JSON.stringify({ ...user, ...patch })), /Unexpected/)
+  const id = proposalIdentity(env, (...args) => {
+    assert.deepEqual(args, ['api', 'users/release-agent[bot]'])
+    return JSON.stringify(user)
+  })
+  commit('First feature')
+  const base = head()
+  prepare(dir, 'auto', gh)
+  git('switch', '-q', '--detach', base)
+  commit('Next feature')
+  // An existing Actions PR retains its author even after an App refresh.
+  prepare(dir, 'auto', gh, id)
+  pr.user = user
+  assert.throws(() => prepare(dir, 'auto', gh, '9999'), /Refusing to overwrite/)
+  prepare(dir, 'auto', gh, id)
+  git('merge', '--squash', 'origin/' + branch)
+  commit('Publish a reviewed release')
+  assert.equal((await verify({}, undefined, id)).version, nextVersion(current, current.includes('-') ? 'alpha' : 'patch'))
+  await assert.rejects(verify(), /Unexpected release PR author/)
+  await assert.rejects(verify({ user: { ...user, type: 'User' } }, undefined, id), /Unexpected release PR author/)
+  await assert.rejects(verify({ user: { ...user, id: 12346 } }, undefined, id), /Unexpected release PR author/)
 })

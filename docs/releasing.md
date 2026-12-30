@@ -126,4 +126,6 @@ Inspect the `kiem-release` artifact for one npm archive per entry in the release
 
 An accepted npm upload can take several minutes to appear in the registry. The workflow waits for the published versions and tags to resolve to the tested archives. With eight packages and two installation tags, the job may have to wait for 24 writes to become visible. It retries reads for up to six minutes per version or tag, sharing ten minutes across the whole batch. Each upload runs at most once per attempt.
 
+The publisher verifies the framework before uploading the optional integrations. It uploads those archives in order so npm can replicate them together, then verifies each digest before uploading the generator. Tag updates still happen one package at a time. A missing version or tag can use at most six minutes of the twenty-minute verification budget.
+
 If publication fails, check the registry and **re-run the failed jobs on the original Release run for the push to main**. This keeps the same commit and version. Matching npm uploads are skipped. Investigate conflicting package contents or tags before retrying. For an incomplete GitHub release, compare its assets with the tested checksums. If the published code needs a fix, ship a new version.

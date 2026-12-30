@@ -1,3 +1,4 @@
+import { articleMetadata, markdownArticle, metadataTitle, type BlogMetadata } from './blog-metadata.js'
 import { isPathSegment } from './path-segments.js'
 import { readCollection } from './content-files.js'
 import { issue } from './diagnostic.js'
@@ -85,7 +86,7 @@ export async function blogProvider(
   root: string, config: true | Record<string, unknown>, site?: string, slash?: RedirectConfig['trailingSlash'],
 ): Promise<Provider> {
   const options = settings(config, 'blog', ['source', 'base', 'title', 'dateField', 'tags', 'rss', 'markdown',
-    'readingTime', 'related', 'pageSize', 'excludeTemplates', 'socialImage'])
+    'readingTime', 'related', 'pageSize', 'excludeTemplates', 'socialImage', 'headingIds', 'metadata'])
   const { base = '/blog', source = 'src/content/blog', title = 'Blog', dateField = 'date' } = options
   if (typeof base !== 'string' || typeof source !== 'string' || typeof title !== 'string' || !title.trim() ||
       typeof dateField !== 'string' || !dateField) invalid('Use strings for blog.base, source, title and dateField.')
@@ -96,10 +97,35 @@ export async function blogProvider(
   const rate = number(settings(options.readingTime, 'blog.readingTime', ['wordsPerMinute']).wordsPerMinute, 'wordsPerMinute', 230)
   const limit = number(settings(options.related, 'blog.related', ['limit']).limit, 'related.limit', 3, 0)
   const pageSize = number(options.pageSize, 'blog.pageSize', Number.MAX_SAFE_INTEGER)
-  const rss = options.rss === true ? base + '.xml' : options.rss === false ? undefined : options.rss
+  if (options.headingIds !== undefined && options.headingIds !== 'github')
+    invalid('Use "github" for blog.headingIds or omit it to use Kiem headings.')
+  const feed = options.rss !== null && typeof options.rss === 'object'
+    ? settings(options.rss, 'blog.rss', ['path', 'title', 'description', 'language', 'author', 'categories', 'link'])
+    : undefined
+  for (const [field, value] of Object.entries(feed ?? {})) {
+    if (field === 'categories' ? typeof value !== 'boolean' : typeof value !== 'string' || !value.trim())
+      invalid('Invalid blog.rss.' + field + '.')
+  }
+  if (feed?.link !== undefined && feed.link !== '/' && feed.link !== base)
+    invalid('Use the site root "/" or the blog base for blog.rss.link.')
+  const rss = feed ? feed.path ?? base + '.xml'
+    : options.rss === true ? base + '.xml' : options.rss === false ? undefined : options.rss
   if (rss !== undefined && (typeof rss !== 'string' || !/^\/(?:[\w-]+\/)*[\w-]+\.xml$/.test(rss) || !site))
     invalid('RSS requires a site origin and a local XML path such as "/blog.xml".')
-  if (options.markdown !== undefined && typeof options.markdown !== 'boolean') invalid('Use a boolean for blog.markdown.')
+  const markdown = settings(options.markdown === false ? undefined : options.markdown, 'blog.markdown', ['preamble'])
+  if (options.markdown !== undefined && typeof options.markdown !== 'boolean' && typeof markdown.preamble !== 'boolean')
+    invalid('Use a boolean or { "preamble": true } for blog.markdown.')
+  const fields = settings(options.metadata === false ? undefined : options.metadata, 'blog.metadata',
+    ['siteName', 'language', 'homeLabel', 'authorId', 'updatedField', 'plainTitle'])
+  for (const [key, value] of Object.entries(fields))
+    if (key === 'plainTitle' ? typeof value !== 'boolean' : typeof value !== 'string' || !value.trim())
+      invalid('Invalid blog.metadata.' + key + '.')
+  const details = fields as BlogMetadata
+  if (details.authorId && (!details.authorId.startsWith('/') || details.authorId.startsWith('//') ||
+      /[\\?\s]/.test(details.authorId))) invalid('Use a local path such as "/#person" for blog.metadata.authorId.')
+  if ((options.metadata || markdown.preamble) && !site)
+    invalid('Set a site origin to publish article metadata or a Markdown preamble.')
+  const { updatedField = 'updatedDate' } = details
   const href = (path: string) => linkFor(path, slash)
   const canonical = (path: string) => site ? new URL(href(path), site).href : null
   const tagPath = (key: string) => base + '/tags/' + key
@@ -118,7 +144,9 @@ export async function blogProvider(
     const guid = doc.metadata.guid
     if (guid !== undefined && (typeof guid !== 'string' || !guid.trim()))
       throw issue('BLOG_GUID', 'project', 'Use a nonempty string for guid.', { file: doc.source })
-    return { ...published, names, guid }
+    const update = options.metadata || markdown.preamble ? doc.metadata[updatedField] : undefined
+    const updated = update === undefined ? null : new Date(publicationTime(update, doc.source, updatedField).time).toISOString()
+    return { ...published, names, guid, updated }
   }
   function socialImage(doc: MarkdownDocument) {
     const pattern = doc.metadata.socialImage ?? options.socialImage
@@ -131,8 +159,9 @@ export async function blogProvider(
     return new URL(linkFor(path, 'never'), site).href
   }
   const records = new Map<string, ReturnType<typeof metadata>>()
-  const items = await readCollection(root, source, base, 'article', slash, undefined, undefined,
-    doc => records.set(doc.id, metadata(doc)))
+  const items = await readCollection(root, source, base, 'article', slash, {
+    headingIds: options.headingIds, validate: doc => records.set(doc.id, metadata(doc)),
+  })
   items.sort((a, b) => records.get(b.doc.id)!.time - records.get(a.doc.id)!.time || order(a.doc.id, b.doc.id))
   const sources = [...new Set(items.flatMap(item => item.sources))]
   const frequencies = new Map<string, Map<string, number>>()
@@ -182,14 +211,26 @@ export async function blogProvider(
       url: canonical(path), ...(image && { image }),
       ...(typeof doc.metadata.author === 'string' && { author: { '@type': 'Person', name: doc.metadata.author } }),
     } : null
+    const { time, updated } = records.get(post.id)!
+    const article = {
+      doc, url: canonical(path)!, headline: metadataTitle(post.title, details.plainTitle),
+      published: new Date(time).toISOString(), updated,
+      author: typeof doc.metadata.author === 'string' ? doc.metadata.author : null,
+      description: String(doc.metadata.description ?? post.summary),
+      keywords: (doc.metadata.tags as string[] | undefined)?.join(', ') ?? '',
+    }
+    const alternate = options.markdown ? linkFor(path + '.md', 'never') : null
+    const extra = options.metadata
+      ? articleMetadata(article, details, { title, url: canonical(base)! }, image, alternate, rate)
+      : { graph, properties: [], markdown: markdown.preamble ? alternate : null }
     const edition = { sourceSet: 'blog', id: doc.id, locale: doc.locale, version: null }
     entries.push({ template: detail, document: doc, edition,
       params: { slug: post.slug }, path, sources: inputs,
-      data: { meta: { ...meta(path, post.title, post.summary), socialImage: image, graph },
+      data: { meta: { ...meta(path, post.title, post.summary), socialImage: image, ...extra },
         post: { ...post, body: doc.body, headings: doc.headings },
         related, hasRelated: !!related.length, previous: posts[i - 1] ?? null, next: posts[i + 1] ?? null } })
     if (options.markdown) artifacts.push({ edition, owner: 'blog', path: path + '.md', mediaType: 'text/markdown',
-      sources: inputs, content: '# ' + doc.title + '\n\n' + doc.content.trimEnd() + '\n' })
+      sources: inputs, content: markdown.preamble ? markdownArticle(article) : '# ' + doc.title + '\n\n' + doc.content.trimEnd() + '\n' })
   }
   if (options.tags) for (const tag of allTags.values()) {
     const path = tagPath(tag.key)
@@ -203,17 +244,23 @@ export async function blogProvider(
     const ids = new Set<string>()
     const content = [
       '<?xml version="1.0" encoding="UTF-8"?>', '<rss version="2.0"><channel>',
-      '<title>' + escape(title) + '</title><link>' + escape(canonical(base)) + '</link>',
-      '<description>' + escape(title) + '</description>',
+      '<title>' + escape(feed?.title ?? title) + '</title><link>' +
+        escape(feed?.link === '/' ? new URL(site).origin : canonical(base)) + '</link>',
+      '<description>' + escape(feed?.description ?? title) + '</description>',
+      ...(feed?.language ? ['<language>' + escape(feed.language) + '</language>'] : []),
       ...posts.map((post, i) => {
         const { time, guid } = records.get(post.id)!
         const link = new URL(post.href, site).href
         const id = guid ?? link
+        // Syndicate original spellings, independently of archive aliases and labels.
+        const categories = feed?.categories ? (items[i].doc.metadata.tags ?? []) as string[] : []
         if (ids.has(id)) throw issue('BLOG_GUID', 'project', 'Duplicate RSS identifier.', { file: items[i].doc.source })
         ids.add(id)
         return '<item><title>' + escape(post.title) + '</title><link>' + escape(link) + '</link>' +
           '<guid isPermaLink="' + String(!guid) + '">' + escape(id) + '</guid><pubDate>' + new Date(time).toUTCString() +
-          '</pubDate><description>' + escape(post.summary) + '</description></item>'
+          '</pubDate><description>' + escape(post.summary) + '</description>' +
+          categories.map(tag => '<category>' + escape(tag) + '</category>').join('') +
+          (feed?.author ? '<author>' + escape(feed.author) + '</author>' : '') + '</item>'
       }), '</channel></rss>', '',
     ].join('\n')
     if (/[^\u0009\u000A\u000D\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/u.test(content))

@@ -119,3 +119,36 @@ test('old tag URLs redirect once and a nested RSS feed keeps stable GUIDs across
   assert.equal((await withdrawn(alias)).status, 404)
   assert.doesNotMatch(read(feed), /legacy-id/)
 })
+
+test('migration options preserve GitHub fragments and feed fields independently of archive labels', async t => {
+  const { root, write, read } = portfolio(t)
+  const site = 'https://garden.example'
+  const rss = { title: 'Plants & tools', description: 'From <home>', language: 'en-gb',
+    link: '/', author: 'garden@example.org (A & B)', categories: true }
+  const blog = { headingIds: 'github', rss, tags: { aliases: { sweetpea: 'sweet pea', 'a & b': 'a-b' }, labels: { 'sweet pea': 'Peas' } } }
+  write('kiem.config.json', { site, blog })
+  add(root, ['blog'])
+  write('src/content/blog/sow.md', [
+    '---', 'date: 2026-03-01', 'tags: [SweetPea, "A & B"]', '---',
+    '# Seeds', '', '## Start & finish!', '', '## Start & finish!', '', '## [Earlier](#start--finish-1)',
+    '', '## *Café*’s tools', '', '## 🌱', '', '## 🌱', '',
+  ].join('\n'))
+  await buildSite(root)
+  const html = JSDOM.fragment(read('blog/sow/index.html'))
+  assert.deepEqual([...html.querySelectorAll('h2')].map(h => h.id),
+    ['start--finish', 'start--finish-2', 'start--finish-1', 'cafés-tools', 'section', 'section-1'])
+  assert.equal(html.querySelector('a[rel=tag]').textContent, 'Peas')
+  const xml = new JSDOM(read('blog.xml'), { contentType: 'application/xml' }).window.document
+  const get = selector => xml.querySelector(selector).textContent
+  for (const field of ['title', 'description', 'language']) assert.equal(get('channel > ' + field), rss[field])
+  assert.equal(get('channel > link'), site)
+  assert.equal(get('item author'), rss.author)
+  assert.deepEqual([...xml.querySelectorAll('category')].map(n => n.textContent), ['SweetPea', 'A & B'])
+  assert.equal(get('item guid'), get('item link'))
+  assert.equal(xml.querySelector('guid').getAttribute('isPermaLink'), 'true')
+  for (const option of [{ headingIds: 'auto' }, { rss: { link: '//outside.example' } },
+    { rss: { categories: 'true' } }, { rss: { path: null } }, { rss: { unknown: true } }]) {
+    write('kiem.config.json', { site, blog: { ...blog, ...option } })
+    await assert.rejects(buildSite(root), error => error.diagnostic.code === 'BLOG_CONFIG')
+  }
+})

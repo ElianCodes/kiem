@@ -72,7 +72,12 @@ function resolveLinks(root: string, item: ContentFile, published: Map<string, Co
 
 export async function readCollection(
   root: string, source: string, base: string, mode: 'article' | 'docs', slash?: RedirectConfig['trailingSlash'],
-  snippets?: Record<string, string>, knownIds?: Set<string>, validate?: (doc: MarkdownDocument) => void,
+  { snippets, knownIds, validate, headingIds }: {
+    snippets?: Record<string, string>
+    knownIds?: Set<string>
+    validate?: (doc: MarkdownDocument) => void
+    headingIds?: 'github'
+  } = {},
 ): Promise<ContentFile[]> {
   const directory = source.replace(/^\.\//, '').replace(/\/$/, '')
   const folder = contentRoot(root, directory)
@@ -80,7 +85,7 @@ export async function readCollection(
   const published = new Map<string, ContentFile>()
   for (const name of [...files(folder)].filter(file => file.endsWith('.md')).sort()) {
     const file = directory + '/' + name
-    const doc = await readDocument(root, file, { sourceRoot: directory, mode, snippets })
+    const doc = await readDocument(root, file, { sourceRoot: directory, mode, snippets, headingIds })
     const first = ids.get(doc.id)
     if (first) throw issue('CONTENT_DUPLICATE_EDITION', 'project', `Duplicate document ID "${doc.id}".`, {
       file, related: [{ file: first, message: 'First document with this ID.' }],

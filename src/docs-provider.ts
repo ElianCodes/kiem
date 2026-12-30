@@ -83,7 +83,7 @@ export async function docsProvider(
   }
   const { snippets, files } = readSnippets(root, options.snippets)
   const known = new Set<string>()
-  const topics = await readCollection(root, source, base, 'docs', slash, snippets, known)
+  const topics = await readCollection(root, source, base, 'docs', slash, { snippets, knownIds: known })
   const groups = groupsFor(topics, known, options.navigation, title)
   const ordered = groups.flatMap(group => group.topics)
   const sources = [...new Set([...ordered.flatMap(topic => topic.sources), ...Object.values(files)])]

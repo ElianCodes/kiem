@@ -13,7 +13,7 @@ export function text(tokens: Token[]): string {
 }
 
 // Reserve authored targets first, even when they follow a generated heading.
-export function headingIds(tokens: Token[], file?: string) {
+export function headingIds(tokens: Token[], file?: string, githubSlug?: (title: string) => string) {
   const explicitIds = new Set<string>()
   for (const token of tokens) {
     if (token.type !== 'heading' || token.tokens?.length !== 1) continue
@@ -44,13 +44,14 @@ export function headingIds(tokens: Token[], file?: string) {
     const title = text(heading.tokens).trim()
     if (explicit !== undefined && (!explicit || /[\s#]/.test(explicit)))
       throw issue('DOCUMENT_HEADING', 'parse', 'Expected a non-empty heading ID without spaces.', { file, line })
-    const base = explicit ?? (title.toLowerCase().replace(/[^\p{L}\p{N}_-]+/gu, '-').replace(/^-|-$/g, '') || 'section')
+    const base = explicit ?? ((githubSlug ? githubSlug(title)
+      : title.toLowerCase().replace(/[^\p{L}\p{N}_-]+/gu, '-').replace(/^-|-$/g, '')) || 'section')
     let id = base
     if (explicit && taken.has(base))
       throw issue('DOCUMENT_HEADING', 'parse', `Duplicate heading #${base}.`, {
         file, line, related: file ? [{ file, line: taken.get(id), message: 'First target.' }] : undefined,
       })
-    for (let i = 2; taken.has(id) || (!explicit && explicitIds.has(id)); i++) id = base + '-' + i
+    for (let i = githubSlug ? 1 : 2; taken.has(id) || (!explicit && explicitIds.has(id)); i++) id = base + '-' + i
     taken.set(id, line)
     Object.assign(heading, { anchorId: id })
     return { id, title }

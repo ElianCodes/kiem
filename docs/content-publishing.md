@@ -56,6 +56,50 @@ A list entry supplies an ID, slug, title, summary and resolved `href`. Render th
 
 With the example above, a tag with one entry still gets a readable page. The generated template sets `noindex`. Zero entries remove the archive. `draft: true` removes the article and all derived views on the next successful build. Do not put private information in public assets. Treat Markdown, including embedded HTML, as trusted author content.
 
+### Keep published links and exports stable
+
+Compare a feed and rendered pages from the same revision before migrating.
+Start with just the settings you need. These are optional fields inside `blog`
+when `site` is configured.
+
+```json
+{
+  "headingIds": "github",
+  "markdown": { "preamble": true },
+  "metadata": {
+    "siteName": "The Garden", "language": "en", "plainTitle": true,
+    "authorId": "/#writer", "updatedField": "revised"
+  },
+  "rss": {
+    "path": "/blog.xml", "title": "Field notes", "description": "Notes on growing herbs",
+    "link": "/", "language": "en-gb", "categories": true, "author": "garden@example.org (A. Writer)"
+  }
+}
+```
+
+- `headingIds` uses GitHub punctuation and repeat suffixes (`-1`, `-2`).
+  Explicit targets still win and an empty slug falls back to `section`.
+  Omit the option for Kiem's existing spelling. Check links after switching.
+- `markdown: true` exports a title and body. A preamble also publishes
+  author, dates, original tags, description and canonical URL. Check that
+  these values are intended for public use.
+- `metadata` publishes BlogPosting and BreadcrumbList, article and Open Graph
+  tags, and the Markdown alternate if enabled. `plainTitle` removes pictographs
+  for the schema headline, breadcrumb and exported heading. The visible title
+  and feed keep the original spelling. `updatedField` defaults to `updatedDate`.
+  The author is also the publisher in this preset. `homeLabel` changes the
+  first breadcrumb. An existing article template can opt into the new elements
+  by copying the `meta.properties` loop and `meta.markdown` link from a fresh
+  `kiem add blog` project. Kiem keeps existing templates intact.
+- `rss` still accepts `true` or a local XML path. The object can also set the
+  channel fields and a public author for all items. `link` points to the blog
+  by default or to the site root with `"/"`. `categories` uses the original
+  tags even if archive labels differ. An existing `guid` in article metadata
+  overrides the canonical URL as an opaque item identifier.
+
+See the [migration measurements](portfolio-rehearsal.md) and
+[optional card preparation](../examples/images/README.md).
+
 ## Reuse prose or structured data
 
 After enabling Markdown, a static page loader can use a plain import.

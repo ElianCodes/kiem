@@ -1,5 +1,6 @@
 import { marked, Renderer } from 'marked'
 export * as yaml from 'yaml'
+export { slug as githubSlug } from 'github-slugger'
 export const tokenize = source => marked.lexer(source)
 
 export function content({ escape, highlight }) {

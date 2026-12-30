@@ -67,6 +67,11 @@ jobs:
         timeout-minutes: 2
       - run: ${{ matrix.task }} site:check
       - run: ${{ matrix.task }} site:build
+      - name: Verify portfolio cards across edits and withdrawal
+        if: matrix.runtime == 'node' && matrix.version == '24'
+        run: |
+          npm ci --prefix examples/images
+          node --test examples/images/cards.test.mjs examples/images/preset-cards.test.mjs
       - name: Test the browser playground and package the editor extension
         if: matrix.runtime == 'node' && matrix.version == '24'
         run: |

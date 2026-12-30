@@ -52,6 +52,7 @@ const help = `Kiem ${pkg.version}   ·   Static HTML with opt-in interactivity
   kiem fmt [paths...] [--check]      Format .kiem files or check without writing
   kiem lint [paths...] [--fix]       Diagnose templates or apply safe fixes
   kiem doctor                        Check the environment without executing loaders
+  kiem mcp [--trust-workspace]       Serve local project tools over stdio. Discovery only until trusted
   kiem lsp [--stdio]                 Start the editor language server on standard input/output
 
   --root <dir>   Choose a project directory
@@ -69,6 +70,7 @@ const commands: Record<string, { min?: number; max?: number; options?: string[] 
   make: { min: 2, max: 2, options: ['dry-run'] },
   fmt: { max: Infinity, options: ['check', 'scripts'] },
   lint: { max: Infinity, options: ['fix', 'scripts', 'deny-warnings'] },
+  mcp: { options: ['trust-workspace'] },
   lsp: { options: ['stdio'] },
   dev: { options: ['port'] },
   preview: { options: ['port'] },
@@ -86,6 +88,7 @@ const options = {
   root: { type: 'string' },
   port: { type: 'string', short: 'p' },
   json: { type: 'boolean' },
+  'trust-workspace': { type: 'boolean' },
   stdio: { type: 'boolean' },
   check: { type: 'boolean' },
   fix: { type: 'boolean' },
@@ -114,7 +117,7 @@ const options = {
 } as const
 
 function isServer(command: string) {
-  return command === 'dev' || command === 'preview' || command === 'lsp'
+  return command === 'dev' || command === 'preview' || command === 'lsp' || command === 'mcp'
 }
 
 function commandFlags(command: string) {
@@ -273,6 +276,11 @@ export async function main(args: string[], wizard?: CreateWizard): Promise<void>
     root = resolve(values.root ?? '.')
     if (values.root === '' || !statSync(root, { throwIfNoEntry: false })?.isDirectory())
       throw new CliError('ROOT', `Expected a directory for --root: ${root}`)
+    if (command === 'mcp') {
+      const { serveProject } = await import('./mcp-stdio.js')
+      await serveProject(root, pkg.version, !!values['trust-workspace'])
+      return
+    }
     if (command === 'lsp') {
       const { runLanguageServer } = await import('./lsp.js')
       runLanguageServer(root)

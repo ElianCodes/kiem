@@ -2,6 +2,14 @@
 
 [Connect your editor](https://kiem.build/docs/build-with-ai/) and check a counter against the installed release, or use the [project instructions and skill](../skills/kiem/) offline.
 
+## Inspect a local project
+
+If the installed CLI lists `mcp`, [connect the project server](local-mcp.md) over stdio. Start with `project_info`. After reviewing the workspace, trace a counter to its component with `explain_javascript` and check the archive with `check_project`. The [static blog walkthrough](local-mcp.md) covers a loader, layout, component and zero-byte budget. If the command is missing, use the same local CLI checks directly.
+
+## Get complete examples
+
+Ask the hosted service for `get_examples` with a query like `native-form` or `negative counter` and an explicit version. Check the returned revision and read `kind`, `files`, `setup` and `verification` together. A partial snippet may need a host. An intentional failure comes with a correction. Read the [catalog and verification notes](../apps/mcp/README.md) before trying the files in an isolated project.
+
 **Only send a public example that the author explicitly selected.** The Docs MCP service receives the full template and fixture over the network. Keep private projects, customer records, credentials, internal links and real request data local. The Worker does not log or store submitted source. Your MCP client or chat may retain history.
 
 For a private checkout, start with `kiem lint --json`. Run `kiem check --static --links --json` in a trusted project to exercise its loaders and rendered routes. Leave out `--static` for a project that needs a server. Use the actual browser and server for interactive behavior and request handlers.

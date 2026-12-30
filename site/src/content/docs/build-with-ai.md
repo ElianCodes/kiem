@@ -25,9 +25,9 @@ For a longer workflow, see the [project template](https://github.com/Kiemlabs/ki
 
 Choose one client below. The public server uses Streamable HTTP at `https://mcp.kiem.build/mcp`. It needs no API key. Merge just the `kiem-docs` entry with any existing configuration. If that name is already in use, inspect it first. Review any connection or trust prompt yourself.
 
-The server receives the arguments your client sends. Use public search terms with `search_docs`, section IDs with `get_docs` and diagnostic codes with `explain_error`. Keep file paths, project source and logs on your machine. The optional `read_playground`, `create_playground` and `validate_template` tools transmit the entire shared example or snippet. Only use them for [explicitly selected public examples](https://github.com/Kiemlabs/kiem/blob/main/docs/build-with-ai.md).
+The server receives the arguments your client sends. Use public search terms with `search_docs`, section IDs with `get_docs`, example names with `get_examples` and diagnostic codes with `explain_error`. Keep file paths, project source and logs on your machine. The optional `read_playground`, `create_playground` and `validate_template` tools transmit the entire shared example or snippet. Only use them for [explicitly selected public examples](https://github.com/Kiemlabs/kiem/blob/main/docs/build-with-ai.md).
 
-The hosted server cannot open your checkout or run your build. A coding agent with terminal access can run local commands. Review your client's own data settings before sharing any output.
+The hosted server cannot open your checkout or run your build. If the installed CLI lists `kiem mcp`, you can [configure a separate local server](https://github.com/Kiemlabs/kiem/blob/main/docs/local-mcp.md) for project checks. A coding agent with terminal access can run local commands. Review your client's own data settings before sharing any output.
 
 ### Cursor
 

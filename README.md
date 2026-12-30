@@ -293,6 +293,8 @@ Remove `--check` to format files. Add `--fix` to lint to apply fixes. Use `kiem 
 
 [Build with AI](https://kiem.build/docs/build-with-ai/) connects Cursor, Claude Code, VS Code or Codex to the matching docs and walks through a local check. Use the [Kiem skill and project instructions](skills/kiem/) independently. The [Playground walkthrough](docs/build-with-ai.md) shows how to check one explicitly selected public template and JSON fixture with `validate_template`. You can also [create or read a Playground link through MCP](docs/playground-mcp.md). These tools receive the source remotely. Keep private data in your local project.
 
+[Local MCP tools](docs/local-mcp.md) can read diagnostics, inspect routes and explain JavaScript costs over stdio. Start with `kiem mcp --help` to check availability. Running project code requires explicit workspace trust.
+
 Run `npm run kiem -- check` to see the error code, file and highlighted range. For example, if `UNKNOWN_PROPERTY` underlines `posts.title` inside `data-each="post of posts"`, use `post.title` to read the current item.
 
 Run `npm run --silent kiem -- check --json` for one JSON object on stdout. A failed check exits with 1. Read every entry in `diagnostics` when `diagnosticsVersion` is 1. Follow `related` locations to inspect the loader or template. A passing check exits with 0 and an empty array. A successful `lint --json` can still contain warnings. The `fmt` and `lint` reports list selected files in `files` and actual writes in `changed`.

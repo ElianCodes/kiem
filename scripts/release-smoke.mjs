@@ -10,6 +10,7 @@ import { homedir, tmpdir } from 'node:os'
 import { delimiter, dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
+import { checkPackedMcp } from './mcp-client.mjs'
 import { archiveName, releasePackages } from './release.mjs'
 
 assert.equal(process.argv.length, 3, 'Usage: node scripts/release-smoke.mjs <tarball-directory>')
@@ -392,6 +393,7 @@ try {
   const modules = join(minimal, 'node_modules')
   for (const name of releases.slice(1)) assert.ok(!existsSync(join(modules, name)), 'Unexpected in plain install: ' + name)
   const minimalBin = join(modules, 'kiem/bin/kiem.mjs')
+  await checkPackedMcp(minimalBin, minimal, version, environment())
   motion(minimal, minimalBin)
   const output = join(minimal, 'dist/client/index.html')
   const original = readFileSync(output)

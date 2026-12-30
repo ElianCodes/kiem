@@ -10,7 +10,9 @@ import { JSDOM } from 'jsdom'
 import { motionCatalog } from '../../../scripts/docs/motion.mjs'
 import { examples } from '../browser/examples.js'
 import { decodeShare, encodeShare, readShare } from '../browser/share.js'
-import { alpha9, defaults, previousBuild } from '../browser/builds.js'
+import { alpha9, alpha10, defaults, previousBuild } from '../browser/builds.js'
+import { compileSnippet, renderSnippet } from '../browser/snippet.js'
+import * as compiler from '../../../lib/template.js'
 import { reproduction } from '../browser/report.js'
 import { assertHighlight, examples as highlights } from '../../../test/fixtures/highlight.mjs'
 import { candidate, evidence, release, reports } from '../../../test/fixtures/playground-reports.mjs'
@@ -770,7 +772,43 @@ test('leaving a shared example protects uncopied changes on either side', async 
   await until(() => el('frame').srcdoc.includes('Build a compiler'))
 })
 
-test('offline replay compares three compiler releases without changing the source link', async t => {
+test('repeated escaped state is charged before the preview renderer runs', () => {
+  const ast = compileSnippet(compiler, '<div data-each="row of rows" data-bind-data-state="initial"></div>')
+  const initial = { label: '&'.repeat(2500) }
+  for (const value of [initial, JSON.stringify(initial), { label: '🌱'.repeat(2600) }]) {
+    let calls = 0
+    const fake = { render() { calls++; return '' }, validate() { calls++; return '' } }
+    assert.throws(() => renderSnippet(fake, ast, { rows: Array(100).fill(1), initial: value }),
+      error => error.diagnostic?.code === 'PREVIEW_LIMIT')
+    assert.equal(calls, 0)
+  }
+})
+
+test('the preview counts escaped JSON script data before rendering repeated rows', () => {
+  const ast = compileSnippet(compiler,
+    '<div data-each="row of rows"><script type="application/json" data-json="value"></script></div>')
+  const data = { rows: Array(100).fill(1), value: { label: '<&%'.repeat(600) } }
+  assert.throws(() => renderSnippet({}, ast, data), error => error.diagnostic?.code === 'PREVIEW_LIMIT')
+  assert.match(renderSnippet(compiler, ast, { ...data, rows: [1] }), /script type="application\/json"/)
+})
+
+test('state interpolation charges literal percent escapes only for a dynamic attribute', () => {
+  const values = { rows: Array(100).fill(1), suffix: 'x' }
+  const ast = suffix => compileSnippet(compiler,
+    `<div data-each="row of rows" data-state='{"label":"${'%'.repeat(2000)}${suffix}"}'></div>`)
+  assert.doesNotThrow(() => renderSnippet(compiler, ast('x'), values))
+  assert.throws(() => renderSnippet({}, ast('{{suffix}}'), values),
+    error => error.diagnostic?.code === 'PREVIEW_LIMIT')
+})
+
+test('a preserved static start tag includes its attribute bytes exactly once', () => {
+  const template = `<div data-each="row of rows"><i data-scroll="fade-up" title="${'x'.repeat(6000)}"></i></div>`
+  const ast = compileSnippet(compiler, template, { preserve: key => key === 'data-scroll' })
+  const values = { rows: Array(100).fill(1) }
+  assert.equal(renderSnippet(compiler, ast, values), compiler.render(ast, values))
+})
+
+test('offline replay compares four compiler releases without changing the source link', async t => {
   const inputs = { template: '<script type="application/ld+json">{{ graph }}</script>', data: '{"graph":{}}', css: '' }
   const earlier = { compiler: alpha9.version, previewRuntime: alpha9.version }
   const hash = encodeShare(inputs, earlier)
@@ -781,8 +819,8 @@ test('offline replay compares three compiler releases without changing the sourc
   assert.equal(el('compiler').value, alpha9.version)
   assert.equal(el('runtime').value, alpha9.version)
   assert.doesNotMatch(el('frame').srcdoc, /<script/)
-  // Alpha.10 and alpha.11 emit the same diagnostic but keep independent identities.
-  for (const compiler of [previousBuild.version, defaults.compiler]) {
+  // Alpha.10 through alpha.12 emit the same diagnostic but keep independent identities.
+  for (const compiler of [alpha10.version, previousBuild.version, defaults.compiler]) {
     el('compiler').value = compiler
     el('compiler').dispatchEvent(new window.Event('change'))
     await until(() => el('status').textContent.includes('JSON_SCRIPT_INTERPOLATION'))
@@ -810,7 +848,48 @@ test('offline replay compares three compiler releases without changing the sourc
   await replay.until(() => replay.el('status').textContent.includes('JSON_SCRIPT_INTERPOLATION'))
 })
 
-test('the previous pinned compiler and runtime survive copying a working offline example', async t => {
+test('state expansion follows the actual pinned compiler even when the preview runtime differs', async t => {
+  const state = JSON.stringify({ label: '%'.repeat(2000) })
+  const inputs = {
+    template: '<div data-each="row of rows" data-bind-data-state="state"></div>',
+    data: JSON.stringify({ rows: Array(100).fill(1), state }), css: '',
+  }
+  for (const { version } of [alpha9, alpha10, previousBuild]) {
+    const hash = encodeShare(inputs, { compiler: version, previewRuntime: defaults.previewRuntime })
+    const { el, window, until, change } = page(t, hash, 'file:///local/playground.html')
+    await until(() => el('frame').srcdoc.includes('%'.repeat(2000)))
+    assert.equal(el('compiler').value, version)
+    assert.equal(el('runtime').value, defaults.previewRuntime)
+    el('compiler').value = defaults.compiler
+    el('compiler').dispatchEvent(new window.Event('change'))
+    await until(() => el('status').textContent.includes('PREVIEW_LIMIT'))
+    el('tab-data').click()
+    change(JSON.stringify({ rows: [1], state }))
+    await until(() => el('frame').srcdoc.includes('\\u0025'.repeat(2000)))
+  }
+})
+
+test('a pinned alpha.11 state error stays reproducible after the alpha.12 fix', async t => {
+  const inputs = {
+    template: '<div data-bind-data-state="initial"><output data-value="count"></output></div>',
+    data: '{"initial":{"count":7}}', css: '',
+  }
+  const requested = { compiler: previousBuild.version, previewRuntime: previousBuild.version }
+  const hash = encodeShare(inputs, requested)
+  const { el, window, until, copied } = page(t, hash, 'file:///local/playground.html')
+  await until(() => el('status').textContent.includes('INVALID_STATE'))
+  el('share').click()
+  assert.equal(copied(), hash)
+  el('compiler').value = defaults.compiler
+  el('compiler').dispatchEvent(new window.Event('change'))
+  await until(() => el('frame').srcdoc.includes('>7</output>'))
+  assert.equal(el('runtime').value, requested.previewRuntime)
+  assert.equal(window.location.hash, hash)
+  el('share').click()
+  assert.deepEqual(readShare(copied()), { inputs, requested: { ...requested, compiler: defaults.compiler } })
+})
+
+test('the older pinned compiler and runtime survive copying a working offline example', async t => {
   const requested = { compiler: '0.0.1-alpha.10', previewRuntime: '0.0.1-alpha.10' }
   const inputs = { template: '<h1>{{ title }}</h1>', data: '{"title":"Pinned"}', css: '' }
   const hash = encodeShare(inputs, requested)

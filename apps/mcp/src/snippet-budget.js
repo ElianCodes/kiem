@@ -1,7 +1,6 @@
-import { problem } from '../../playground/browser/snippet.js'
+import { attributeText, problem, scriptDataText, size } from '../../playground/browser/snippet.js'
 
-const encoder = new TextEncoder()
-export const size = value => encoder.encode(value).byteLength
+export { size }
 const reduce = 'Reduce the fixture or nesting, or run kiem check locally.'
 
 function exceeded(message, file) {
@@ -54,10 +53,8 @@ export function renderBudget(ast, data) {
   }
   function charge(value, escape = false) {
     const text = String(value ?? '')
-    bytes -= size(text)
-    if (escape) {
-      for (const token of text.match(/[&<>"]/g) ?? []) bytes -= token === '"' ? 5 : token === '&' ? 4 : 3
-    } else tags -= text.split('<').length - 1
+    bytes -= size(text, escape)
+    if (!escape) tags -= text.split('<').length - 1
     if (bytes < 0 || tags < 0) exceeded('The render plan exceeds 48 KiB or 1,024 markup delimiters.')
   }
   function lookup(scope, expr) {
@@ -95,17 +92,13 @@ export function renderBudget(ast, data) {
       if (node.tag === 'code' && attr.name.toLowerCase() === 'data-syntax')
         problem('LOCAL_ONLY', 'Syntax highlighting requires a local check.', reduce)
       charge(' ' + attr.name + '=""')
-      for (const part of attr.value) {
+      for (const text of attributeText(attr, part => lookup(scope, part))) {
         spend()
-        charge(typeof part === 'string' ? part : lookup(scope, part), true)
+        charge(text, true)
       }
     }
     if (node.text) charge(lookup(scope, node.text), true)
-    if (node.json) {
-      const serialized = JSON.stringify(lookup(scope, node.json) ?? null)
-      // The serializer replaces these three characters with six-byte escapes.
-      charge(serialized.replace(/[<&%]/g, '000000'))
-    }
+    if (node.json) charge(scriptDataText(lookup(scope, node.json)))
     visit(node.children, scope, depth + 1)
   }
   visit(ast.body, data, 0)

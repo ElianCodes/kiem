@@ -38,7 +38,7 @@ Call `validate_template` with these arguments.
 {
   "template": "<ul><li data-each=\"post of posts\">{{ post.titel }}</li></ul>",
   "data": { "posts": [] },
-  "version": "0.0.1-alpha.11"
+  "version": "0.0.1-alpha.12"
 }
 ```
 
@@ -61,7 +61,7 @@ Start with the exact Playground link from **Report a bug**. Keep the original UR
 
 ### Three regression cases
 
-All six links request Kiem `0.0.1-alpha.11` for both compiler and preview runtime. The compiler revision is `1fd61c10707d86d85b768e5bea5778032370f1fb`. Open each link in a fresh tab.
+All six links request Kiem `0.0.1-alpha.12` for both compiler and preview runtime. The compiler revision is `57aa488005960d4e0bc1399826ba33679774fff2`. Open each link in a fresh tab.
 
 | Original report | Expected | Observed on original | Proposed example and observed result |
 | --- | --- | --- | --- |
@@ -123,9 +123,9 @@ The combined template and fixture limit is 8 KiB of UTF-8. Keep the fixture shal
 
 For a shareable reproduction, see [Playground links through MCP](playground-mcp.md). For exact documentation, use [search_docs and get_docs](../apps/mcp/README.md) with a pinned version and revision.
 
-[binding-original]: https://play.kiem.build/#code=2.eJxdzrENAjEMheFVItdwXNroRMEI1Gmsw1IiOZco8UERZQN2YAY2YwRMS2n9n6zXQSgVRiFwsAR77t1IFGIzxnLSGw5wQ0Gt3YMWJg_OwwVbZPN5Pd8ehpq1NSXBmm7WzLk6I4T6RFPKEvMGTupOCnMqkamqnqd5skfkEnCyVmWpdI_0uO6bxPQb9CfGF6GwOC0
-[binding-proposed]: https://play.kiem.build/#code=2.eJxdzrENwjAQheFVrKshxK0VUTACtZtTOCmWzrFlX6CwvAE7MAObMQIXSsqn_yteA6GYGYXAwbTYc2tGgjCZ3qeTbjjADQW1Ng-_4sF5uGANbD6v59tDVzPXqmSxppk5cSrOCCGbPcUkIa3gpGykMMUcmIrqcRgHe0TOCw7WqsyF7oEe122VEPdDf6J_AaG3OC0
-[data-original]: https://play.kiem.build/#code=2.eJxdzTsKwzAQRdGtDFM7itUKkx2kSa1GOEMk0A95khRCe_fYpcvHufA6MqUaHRMaXLx-9A4cOBKMsdxl44Rvx060WzzForH4DJktTkN43TZRr6HDWmJpBj6NKMNpJdUQqUkwq1npm4vVO6W1WG30C_R_fTOHdNxfirEDLMMwhQ
-[data-proposed]: https://play.kiem.build/#code=2.eJxdzbsKAjEQheFXGabWuGnD4hvYWKcJ62ACuZEdtRjy7o5bWh6-H44gU-k5MKHDNdqrCHDiTDDnetGNJ3wEDqri8RCPzuMtVfY4Vbd9V4wWBLaW23DwHEQVDmulp0xDg8Usxp5D7jEYa9X6oHeiz_1VOZXf-18xvwiNMFk
-[click-original]: https://play.kiem.build/#code=2.eJxdz70OwiAQAOBXISwu0pa1oSS-gnMXpKcS-Qs96kD67lJbF7fL3Xd_hSK4aBUC7alwyngyKVRsxpoaTmWkOmSPI-279STFLSOGgwTPtDX6NRyGsZHKyzSR4EG0u5QiZIwZ945F2Qw_XnEn2r0sRbutlvRMN1hPKWuN9TzX8JhQiFPpYTyzcMee8ASOfFFw0VhIVXZN13CmbHyqhvNaiwkWA-9rXWfc9uGfWD-SMlSU
-[click-proposed]: https://play.kiem.build/#code=2.eJxdzzsOwjAMANCrRFkYSj9ZqzQSV2DuElIDEfkpdcoQ9e6ktCxslv38yxTBBiMRaE-5ldqRSaKsZyyp4ZRHqnxyONK-W0-C3xKiP4h3tTJavYbDVNVIxWWaiHfA210K7hOGhHvHIk2CHy-44-1eFrzdVgt6phssp-S1xGqeS3hMyMTK-NCuNnDHnrAIlnyRt0EbiEV2TdewWprwlA1jpRYiLBre17JO2-3DP7F-AI9kVJA
+[binding-original]: https://play.kiem.build/#code=2.eJxdzjEOwjAMheGrRJ6hNIxRxcARmLNYxVIjOU2UuDBEuQF34AzcjCNg1o7W_8l6DYRiZhQCB9NiL60ZCUJsep9OesMB7iiotXnQwuTBebhiDWy-79fHQ1cz16pksaaZOXEqzgihPtEUk4S0gpOykcIUc2AqqsdhHOwROS842LPKXOgR6HnbVgnxP2gn-g-h2Dgv
+[binding-proposed]: https://play.kiem.build/#code=2.eJxdzrENwjAQheFVrKshxJRWRMEI1G5O4aRYOseWc4HC8gbswAxsxghcKFM-_V_xKgjFzCgEDobJXmo1EoTJtDacdMMB7iiotXr4Fw_OwxWXwOb7fn08NDXjsiiZrKlmTJyKM0LIZksxSUgzOCkrKUwxB6aiuu_6zh6R84SdPavMhR6Bnrd1lhC3QzvRfqHfOC8
+[data-original]: https://play.kiem.build/#code=2.eJxdzTsOwjAQRdGtjKYOJqa0InZAQ-3GCiNsyT85AxSW984kZcqnc6XXkSnV6JjQ4OL1vXfgwJFgjOUqGyd8OXai3eIhFo3FR8hscRrC67aJeg0d1hJLM_BuRBkOK6mGSE2CWc1KX1ys3il9E6uNvoF-z0_mkPb7UzH-LOswhw
+[data-proposed]: https://play.kiem.build/#code=2.eJxdzTsOwjAQRdGtjKYGE1NaETugoXZjhRG25J-cAQrLe88kZcqnc6XXkSnV6JjQ4Oz1o3fgwJFgjPkmGy_4duxEu8VDLBqLz5DZ4hBd1lXQa-iwlFiagU8jynBYSTVEahJMalL66mL1Tum7WG30C_R_fTOHtL-firEBCLUwWw
+[click-original]: https://play.kiem.build/#code=2.eJxdzzsOwjAMANCrRFm6kH4YqzQSV2DuElIDEfkpdcoQ9e6ktCxslv38yxTBBiMRaE-5ldqRSaJkM5bUUOWRKp8cjrRv10rwW0L0B_GOKaPVazgMYyMVl2ki3gFvdim4TxgS7h2LNAl-vOCWN3tZ8GZbLeiJbrCcktcSq3ku4TEhEyvjQztm4I496SJY8kXeBm0gFtnWbd0xacJT1t251EKERcP7WtZpu334J9YPklpUlg
+[click-proposed]: https://play.kiem.build/#code=2.eJxdzzsOwjAMANCrRFk6lP4YqzQSV2DuElIDEfkpdcoQ9e6ktCxslv38SxTBeC0QaE-ZEcqSSaCoZsypoUgjlS5aHGnfrgVnt4joDuJsJbWSr-EwZTlSfpkm4iywZpecuYg-4t6xCB3hxzNuWbOXOWu21Zye6AbzKWnNsZznHB4TEjEiPJStNNyxJ10AQ77IGa80hCzbuq27Smj_FHV3zjUfYFHwvuZ1ymwf_on1A4-MVJI

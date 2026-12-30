@@ -80,8 +80,8 @@ behavior separately when the CDN owns static file routing.
 
 ## Limit concurrent static renders
 
-In the development checkout, allow static loaders to overlap while they
-wait for independent reads. Set an integer in `kiem.config.json`.
+Starting in alpha.12, static loaders can overlap while they wait for
+independent reads. Set `renderConcurrency` in `kiem.config.json` to opt in.
 
 ```json
 { "renderConcurrency": 4 }

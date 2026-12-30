@@ -5,6 +5,7 @@
   "dependencies": {
     "kiem-replay-10": "npm:@kiemlabs/kiem@0.0.1-alpha.10",
     "kiem-replay-11": "npm:@kiemlabs/kiem@0.0.1-alpha.11",
+    "kiem-replay-12": "npm:@kiemlabs/kiem@0.0.1-alpha.12",
     "kiem-replay-9": "npm:@kiemlabs/kiem@0.0.1-alpha.9"
   }
 }

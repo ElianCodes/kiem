@@ -33,6 +33,7 @@ test('the pinned release and Playground compiler boundary agree on shared exampl
   assert.equal(pkg.name, '@kiemlabs/kiem')
   for (const [template, data, expected] of [
     [counter, {}, undefined],
+    ['<div data-bind-data-state="initial"><output data-value="count"></output></div>', { initial: { count: 7 } }, undefined],
     [`<section data-state='{"count":0}'><p data-show="count == 1">One</p></section>`, {}, 'INVALID_SHOW'],
     [typo, { items: [] }, undefined], [typo, one, 'UNKNOWN_PROPERTY'],
     [typo.replace('titel', 'title'), one, undefined],
@@ -85,6 +86,8 @@ test('work and expansion are checked before rendering, including JSON, escapes a
   const many = { rows: Array(100).fill(1), value: { marker: '%'.repeat(150) }, label: '"'.repeat(120) }
   for (const inner of [
     '<b data-each="other of rows">{{ other }}</b>',
+    '<p data-bind-data-state="value"></p>',
+    `<p data-state='{"label":"${'%'.repeat(100)}{{row}}"}'></p>`,
     '<p data-bind-title="label"></p>', '<p data-text="label"></p>',
     '<script type="application/json" data-json="value"></script>',
     '<span>' + '🌱'.repeat(150) + '</span>',

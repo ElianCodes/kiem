@@ -1,0 +1,9 @@
+<section>
+  <h2>{{ props.title }}</h2>
+  <ul>
+    <li data-each="note of props.items">🌱 {{ note.title }}
+      <a data-if="note.url" data-bind-href="note.url">Read</a>
+    </li>
+  </ul>
+  <slot name="footer">All notes</slot>
+</section>

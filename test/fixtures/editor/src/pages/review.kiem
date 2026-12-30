@@ -1,0 +1,16 @@
+<Journal title="Garden review" image="">
+  <main>
+    <NoteCard data-each="note of notes" data-bind-featured="note.featured">
+      <template slot="heading">🌱 {{note.title}}</template>
+      <p>Harvest  <em>{{note.title}}</em>!</p>
+    </NoteCard>
+    <pre> A   B
+  C</pre>
+    <section data-state='{"count":5}'>
+      <div data-state='{"count":2}'>
+        <button type="button" data-on-click="count++">Add one</button>
+        <p data-show="count>=2">Ready</p>
+      </div>
+    </section>
+  </main>
+</Journal>

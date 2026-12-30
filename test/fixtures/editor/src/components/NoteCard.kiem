@@ -1,0 +1,5 @@
+<article>
+  <h2><slot name="heading">Untitled</slot></h2>
+  <b data-if="props.featured">Featured</b>
+  <slot />
+</article>

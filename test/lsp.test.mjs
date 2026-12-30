@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { PassThrough } from 'node:stream'
+import { editorCorpus } from './fixtures/editor-corpus.mjs'
 import { receive, send } from '../lib/rpc.js'
 
 const bin = fileURLToPath(new URL('../bin/kiem.mjs', import.meta.url))
@@ -35,32 +36,12 @@ test('conflicting LSP frame lengths stop the reader', () => {
   assert.deepEqual(failures, [true])
 })
 
-test('stdio LSP diagnoses unsaved code, offers a checked fix and navigates to the local component', { timeout: 20000 }, async t => {
-  const root = mkdtempSync(join(tmpdir(), 'kiem lsp-'))
-  const project = join(root, 'site')
-  mkdirSync(join(project, 'src/pages'), { recursive: true })
-  mkdirSync(join(project, 'src/components'))
-  const sentinel = join(root, 'loader-ran')
-  const loader = join(project, 'src/pages/index.page.ts')
-  writeFileSync(loader, `import fs from 'node:fs'; fs.writeFileSync(${JSON.stringify(sentinel)}, 'ran')
-export function load() {
-  return {
-    posts: [
-      { title: "Test" }
-    ]
-  }
-}`)
-  const component = join(project, 'src/components/Counter.kiem')
-  writeFileSync(component, '<output>0</output>')
-  const uri = url(join(project, 'src/pages/index.kiem'))
+function client(t) {
   const invocation = process.env.KIEM_TEST_SERVER ? [process.env.KIEM_TEST_SERVER] : [bin, 'lsp', '--stdio']
   if (globalThis.Deno) invocation.unshift('run', '--allow-read', '--allow-env')
   const child = spawn(process.execPath, invocation)
   const done = once(child, 'close')
-  t.after(() => {
-    if (child.exitCode === null) child.kill()
-    rmSync(root, { force: true, recursive: true })
-  })
+  t.after(() => { if (child.exitCode === null) child.kill() })
   let stderr = ''
   child.stderr.on('data', chunk => { stderr += String(chunk) })
   const queue = []
@@ -87,6 +68,29 @@ export function load() {
     return payload.result
   }
   const notify = (method, params) => send(child.stdin, { method, params })
+  return { child, done, next, call, notify, stderr: () => stderr }
+}
+
+test('stdio LSP diagnoses unsaved code, offers a checked fix and navigates to the local component', { timeout: 20000 }, async t => {
+  const root = mkdtempSync(join(tmpdir(), 'kiem lsp-'))
+  const project = join(root, 'site')
+  mkdirSync(join(project, 'src/pages'), { recursive: true })
+  mkdirSync(join(project, 'src/components'))
+  const sentinel = join(root, 'loader-ran')
+  const loader = join(project, 'src/pages/index.page.ts')
+  writeFileSync(loader, `import fs from 'node:fs'; fs.writeFileSync(${JSON.stringify(sentinel)}, 'ran')
+export function load() {
+  return {
+    posts: [
+      { title: "Test" }
+    ]
+  }
+}`)
+  const component = join(project, 'src/components/Counter.kiem')
+  writeFileSync(component, '<output>0</output>')
+  const uri = url(join(project, 'src/pages/index.kiem'))
+  t.after(() => rmSync(root, { force: true, recursive: true }))
+  const { child, done, next, call, notify, stderr } = client(t)
   const textDocument = { uri }
   async function diagnostics() {
     const packet = await next()
@@ -308,5 +312,15 @@ export function load() {
   send(child.stdin, { id: 'late', method: 'textDocument/formatting', params: { textDocument } })
   assert.equal((await next()).error.code, -32600)
   notify('exit')
-  assert.equal((await done)[0], 0, stderr)
+  assert.equal((await done)[0], 0, stderr())
 })
+
+test('blog templates agree across the CLI, formatter and language server', { timeout: 60000 },
+  t => editorCorpus(t, client(t)))
+
+if (process.env.KIEM_TEST_SERVER) {
+  test('the VSIX blocks project commands in an untrusted workspace', async () => {
+    const { restrictedCommands } = await import('./fixtures/vsix-host.mjs')
+    restrictedCommands(process.env.KIEM_TEST_SERVER)
+  })
+}

@@ -1,0 +1,5 @@
+<Metadata data-bind-title="heading" data-bind-noindex="draft">
+  <Notes title="false" data-bind-items="items">
+    <template slot="footer"><p>{{ heading }}</p></template>
+  </Notes>
+</Metadata>

@@ -26,7 +26,7 @@ const script = await bundle('browser/main.js', {
 writeFileSync('public/play.js', script)
 for (const file of ['style.css', 'kiem.svg', 'mark.svg'])
   copyFileSync('../../starter/public/' + file, 'public/' + file)
-const notices = ['parse5', 'entities'].map(dep =>
+const notices = ['parse5', 'entities', 'fflate'].map(dep =>
   dep + '\n' + readFileSync('../../node_modules/' + dep + '/LICENSE', 'utf8'))
 writeFileSync('public/ThirdPartyNotices.txt', notices.join('\n\n'))
 console.log('Playground JS ' + Buffer.byteLength(script) + ' B, including compiler and isolated preview runtime.')

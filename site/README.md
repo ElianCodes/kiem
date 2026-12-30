@@ -83,9 +83,10 @@ component and its CSS. The intentionally broken loop in `#fixes` shares the
 The Playground reports `UNKNOWN_PROPERTY` until the reader changes
 `posts.title` to `post.title`.
 
-The [share codec](../apps/playground/browser/share.js) versions the fragment
-as `#code=1.` and limits the combined template, JSON and CSS to 40,000 UTF-8
-bytes. The link opens the deployed compiler. It cannot pin a framework
+The [share codec](../apps/playground/browser/share.js) uses compressed
+`#code=2.` fragments when shorter and keeps `#code=1.` links readable.
+It limits the combined template, JSON and CSS to 40,000 UTF-8 bytes.
+The link opens the deployed compiler. It cannot pin a framework
 release. Include only public example data and keep loaders, partial edits
 and multi-file projects in the local instructions.
 

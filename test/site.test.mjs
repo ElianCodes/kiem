@@ -147,7 +147,7 @@ test('kiem.build uses the local Kiem compiler, route budgets and Cloudflare adap
   assert.equal(tutorial.querySelector('#server a[href^="https://play.kiem.build/"]'), null)
   for (const link of guideLinks) {
     assert.equal(link.textContent, 'Open in Playground')
-    assert.match(link.hash, /^#code=1\./)
+    assert.match(link.hash, /^#code=2\./)
   }
   const [counter, broken] = guideLinks.map(link => decodeShare(link.hash))
   assert.equal(counter.template, readFileSync(new URL('../starter/src/components/Counter.kiem', import.meta.url), 'utf8').trim())

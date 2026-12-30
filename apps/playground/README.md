@@ -42,7 +42,7 @@ Select **Motion · Stacking cards** or open `#stack` and scroll the Ghent itiner
 
 Open **Settings** beside the source tabs and check **Motion** to try the experimental compiler on any draft. Your template, data and CSS stay editable. Turning it off hides the **Motion CSS** tab and removes generated styles from the preview. The compiler leaves authored CSS alone. **Reset** restores the starting files and setting.
 
-Ordinary examples and existing links default to Motion off, even when they contain `data-scroll`. The two Motion examples start with it on. **Copy link** saves the current setting with the three source files. Offline, **Copy fragment** does the same. Only an explicit `motion: true` in a `#code=1.` project enables the feature on import. The setting belongs to the project and never carries over to another example.
+Ordinary examples and existing links default to Motion off, even when they contain `data-scroll`. The two Motion examples start with it on. **Copy link** saves the current setting with the three source files. Offline, **Copy fragment** does the same. Both fragment versions require an explicit `motion: true` to enable the feature on import. The setting belongs to the project and never carries over to another example.
 
 ### Build and test
 
@@ -55,6 +55,23 @@ The page is written in Kiem. A Web Worker runs the framework’s TypeScript comp
 Examples are limited to one template, JSON data and CSS (40,000 bytes combined). Use a local Kiem project for multiple components, loaders, databases and arbitrary scripts. The worker limits output and loop sizes.
 
 **Copy link** encodes the files in the URL fragment. Anyone with the link can read them. Keep credentials and private data out of examples. When opened from disk, **Copy fragment** copies only the fragment. Append it to another playground URL to reopen the project.
+
+### Link sizes and fallback
+
+The browser, offline build and [MCP tools](../../docs/playground-mcp.md) use the same [codec](browser/share.js). It encodes the UTF-8 project JSON with base64url. It chooses the zlib-compressed `#code=2.` form only when smaller, otherwise it keeps `#code=1.`. Existing links still open. Compression happens locally wherever the codec runs, without a storage service or link shortener.
+
+Run `node apps/playground/measure-links.mjs` from the repository root to reproduce these measurements. Values include the full HTTPS URLs in bytes. The GitHub columns include the issue template, Kiem 0.0.1-alpha.9, the encoded inner fragment and the steps “Open Data & CSS 🌱”. A diagnostic or more steps change the total.
+
+| Example | Source bytes | Playground v1 | Playground now | GitHub v1 | GitHub now |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Tiny template | 6 | 86 | 86 | 241 | 241 |
+| Water a seedling | 2,354 | 3,358 | 1,523 | 3,513 | 1,678 |
+| Repeated CSS | 19,006 | 26,086 | 238 | 26,241 | 393 |
+| Distinct Unicode characters in JSON | 39,999 | 53,415 | 35,960 | 53,570 | 36,115 |
+
+The playground tests its own GitHub prefill budget at 4,096 encoded bytes. The final row exceeds it. Other apps may cut off shorter links. If a link fails or reopens with different text, **copy the source** from each of the Template, Data and CSS tabs into separate code blocks or attachments. Include the Motion setting. Preserve invalid JSON as text. Review each file for private information before sharing.
+
+The reader accepts fragments up to 325,000 characters, including older links with escaped control characters. Version 2 limits the compressed input to 50,000 bytes and inflates into a fixed buffer. The JSON envelope allows up to 240,128 bytes for escaping and keys. Both formats enforce the same 40,000-byte limit on the three decoded files.
 
 ## Deployment
 

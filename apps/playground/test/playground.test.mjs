@@ -244,7 +244,7 @@ test('offline sharing omits local file paths', async t => {
   const local = page(t, '', 'file:///local/path/playground.html')
   await local.until(() => local.el('frame').srcdoc.includes('Grow a little basil.'))
   local.el('share').click()
-  assert.match(local.copied(), /^#code=1\./)
+  assert.match(local.copied(), /^#code=2\./)
   assert.equal(decodeShare(local.copied()).template, examples[0].template)
   local.el('motion').click()
   local.el('share').click()

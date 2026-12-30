@@ -66,6 +66,15 @@ test('snippet defaults and linked tab stops produce working Kiem templates', () 
   assert.equal(render(page('kiem-if'), { visible: false }), '')
   const link = compile('<a ' + expand('kiem-bind') + '>Link</a>', 'link.kiem')
   assert.match(render(link, { item: { url: '/guide/' } }), /href="\/guide\/"/)
+  const toggle = page('kiem-toggle')
+  assert.equal(toggle.interactive, true)
+  const html = render(toggle, {})
+  validate(html, 'index.kiem')
+  assert.match(html, /type="checkbox" data-model="open"/)
+  assert.match(html, /data-show="open"/)
+  const details = page('kiem-details')
+  assert.equal(details.interactive, false)
+  assert.match(render(details, {}), /<summary>Details<\/summary>/)
   const Card = compile(expand('kiem-slot'), 'Card.kiem')
   assert.deepEqual(Card.slots, ['heading'])
   assert.deepEqual(page('kiem-tag').components, ['Card'])
@@ -94,4 +103,19 @@ test('VS Code scopes data-show keys, operators and JSON literals separately from
     const string = new RegExp(patterns.find(p => p.name === 'string.quoted.double.kiem').match)
     assert.equal(string.exec('message !== ' + literal)[0], literal)
   }
+})
+
+test('state highlighting accepts literal and HTML-encoded JSON keys', () => {
+  const { injections } = read('syntaxes/kiem.tmLanguage.json')
+  const { patterns } = injections['L:text.html.kiem meta.attribute.directive.state string.quoted - meta.binding']
+  const key = new RegExp(patterns.find(p => p.name === 'support.type.property-name.kiem').match)
+  for (const quote of ['"', '&quot;', '&QUOT;', '&#034;', '&#x22;', '&#X022;']) {
+    const name = quote + 'open' + quote
+    const state = '{' + name + ':false}'
+    assert.equal(key.exec(state)[0], name)
+    const outer = quote === '"' ? "'" : '"'
+    const page = compile('<div data-state=' + outer + state + outer + '></div>', 'index.kiem', { kind: 'page' })
+    validate(render(page, {}), 'index.kiem')
+  }
+  assert.doesNotMatch('&quot;value&quot;}', key)
 })

@@ -35,9 +35,9 @@
         { "include": "#path" }
       ]
     },
-    "L:text.html.kiem meta.attribute.directive.state string.quoted.single.html - meta.binding": {
+    "L:text.html.kiem meta.attribute.directive.state string.quoted - meta.binding": {
       "patterns": [
-        { "match": "\"[a-zA-Z_$][a-zA-Z0-9_$]*\"(?=\\s*:)", "name": "support.type.property-name.kiem" },
+        { "match": "(?:\"|&(?:quot|QUOT|#0*34|#[xX]0*22);)[a-zA-Z_$][a-zA-Z0-9_$]*(?:\"|&(?:quot|QUOT|#0*34|#[xX]0*22);)(?=\\s*:)", "name": "support.type.property-name.kiem" },
         { "match": "\\b(?:true|false)\\b(?=\\s*[,}])", "name": "constant.language.boolean.kiem" },
         { "match": "-?\\b[0-9]+(?:\\.[0-9]+)?(?=\\s*[,}])", "name": "constant.numeric.kiem" }
       ]

@@ -1,0 +1,41 @@
+name: Linguist grammar
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/linguist-check.yml'
+      - 'packages/vscode/syntaxes/**'
+      - 'packages/vscode/package.json'
+      - 'scripts/compatibility/linguist.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: github-linguist/linguist
+          ref: ebda35ed17a8c60935e25f0a9845507b1417e479
+          path: .kiem/linguist
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Check Kiem's real path with the upstream compiler
+        run: |
+          set -euo pipefail
+          upstream=.kiem/linguist
+          target="$upstream/vendor/grammars/kiem"
+          mkdir "$target"
+          git archive HEAD | tar -xf - -C "$target"
+          node scripts/compatibility/linguist.mjs "$upstream"
+          cd "$upstream"
+          script/grammar-compiler add vendor/grammars/kiem 2>&1 | tee "$RUNNER_TEMP/grammar.log"
+          grep -A1 '^vendor/grammars/kiem:$' grammars.yml | grep -Fx -- '- text.html.kiem'
+          if grep -Eq 'Missing include|unknown scope' "$RUNNER_TEMP/grammar.log"; then exit 1; fi

@@ -1,6 +1,7 @@
 import { describeMotion } from './motion.js'
 import { quote, serverOutput } from './server-requirements.js'
 import { describeClient } from './describe-client.js'
+import { describeGenerator } from './generator.js'
 import type { Report } from './build.js'
 import { describeLink, type LocalLink } from './links.js'
 
@@ -164,6 +165,12 @@ export function formatWhy(routes: Report[], options: Options, width = process.st
     if (r.errorStatus) row('Fallback', 'HTTP ' + r.errorStatus + ' · ' + r.errorStatus + '.html')
     if (action(r)) row('Action', 'The loader handles POST on the server')
     if (request || action(r)) row('Deploy', serverOutput(options.root))
+    if (r.generator) {
+      const [source, purpose, settings] = describeGenerator(r.generator, '')
+      row('Generator', source)
+      row('Purpose', purpose)
+      row('Config', settings)
+    }
   }
   if (request && (js || css || links || all))
     lines.push('', wrap('Possible output only. No request was made.', width))

@@ -11,6 +11,7 @@ import { quote, rootFlag, serverOutput, traceServer } from './server-requirement
 import { match } from './route.js'
 import { describeMotion, motionCSS } from './motion.js'
 import { describeClient } from './describe-client.js'
+import { describeGenerator } from './generator.js'
 import { describeLink } from './links.js'
 import type { Report } from './build.js'
 import type { CreateWizard } from './create-site.js'
@@ -40,7 +41,7 @@ const help = `Kiem ${pkg.version}   ·   Static HTML with opt-in interactivity
   kiem preview [--port 4173]         Serve the last production build
 
   kiem routes                        List routes and their rendering modes
-  kiem inspect [route]               Show source files, components and browser JS
+  kiem inspect [route]               Show sources, generator metadata and browser JS
   kiem why [route]                   Explain rendering, scripts and stylesheets
                                      Try kiem why --help for filters and examples
   kiem check [route] [--static] [--links] [--seo] [--deny-warnings] [--max-js bytes]
@@ -173,6 +174,7 @@ function explain(r: Report, { js, css, server, links, motion, root }: Filters): 
     if (r.methods?.includes('POST') && r.file !== r.loader)
       lines.push(`Form action · POST handled on the server by ${r.loader}.`)
     if (request || r.methods?.includes('POST')) lines.push(serverOutput(root))
+    if (r.generator) lines.push(...describeGenerator(r.generator))
   }
   const size = (bytes: number | null) => (bytes === null ? 'unknown size' : `${bytes} B`)
   if (js || all) {
@@ -490,6 +492,10 @@ export async function main(args: string[], wizard?: CreateWizard): Promise<void>
         lines.push((r.file === r.loader ? '  Endpoint: ' : '  Page: ') + r.file)
         if (r.loader && r.loader !== r.file) lines.push('  Loader: ' + r.loader)
         if (r.components.length) lines.push('  Components: ' + r.components.join(', '))
+        if (r.generator && !values.js && !values.css && !values.server && !values.links) {
+          reasons[r.path] = describeGenerator(r.generator)
+          lines.push(...reasons[r.path].map(reason => '  ' + reason))
+        }
       }
       if (command === 'why' || values.js || values.css || values.server || (command === 'inspect' && values.links)) {
         reasons[r.path] = explain(r, values)

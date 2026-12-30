@@ -17,7 +17,7 @@ import { motionCatalog } from '../scripts/docs/motion.mjs'
 import { renderPreview } from '../scripts/preview.mjs'
 import { queries, paraphrases } from './fixtures/docs-search.mjs'
 
-test('kiem.build uses the local Kiem compiler, route budgets and Cloudflare adapter', async (t) => {
+async function buildDocs(t) {
   const root = mkdtempSync(join(tmpdir(), 'kiem-docs-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
   for (const file of ['src', 'public', 'kiem.config.json', 'package.json']) {
@@ -25,6 +25,11 @@ test('kiem.build uses the local Kiem compiler, route budgets and Cloudflare adap
   }
   const read = (file) => readFileSync(join(root, 'dist', file), 'utf8')
   const routes = await buildSite(root)
+  return { root, read, routes }
+}
+
+test('kiem.build uses the local Kiem compiler, route budgets and Cloudflare adapter', async (t) => {
+  const { root, read, routes } = await buildDocs(t)
   const topics = routes.filter((r) => r.path.startsWith('/docs/'))
   assert.ok(topics.length >= 14)
   assert.ok(topics.every((r) => r.jsBytes === 0 && r.components.includes('DocsShell')))
@@ -305,6 +310,18 @@ test('kiem.build uses the local Kiem compiler, route budgets and Cloudflare adap
   assert.equal(diagnostics.querySelector('#loader .tok-keyword').textContent, 'export')
   assert.equal(JSON.parse(diagnostics.querySelector('#edit pre code').textContent).edit.after, 'post.title')
   assert.ok(pages.get('/examples/').querySelector('.example .tok-tag'))
+  // The counter and guest pass have different clients in production, but
+  // share one document in the tour. Keep one mount plus the docs search.
+  assert.notEqual(pages.get('/').querySelector('script[src^="/_kiem/client-"]').src,
+    pages.get('/examples/').querySelector('script[src^="/_kiem/client-"]').src)
+  for (const file of ['play.js', 'play.css', 'play/index.html', 'preview.html', 'wrangler.jsonc', 'kiem-manifest.json', 'src/pages/guide.page.ts']) {
+    assert.equal((await app(new Request('https://kiem.build/' + file))).status, 404)
+  }
+})
+
+test('the offline docs tour combines working clients, search and deep links', async t => {
+  const { root } = await buildDocs(t)
+  const catalog = motionCatalog()
   const preview = await renderPreview(pathToFileURL(join(root, 'dist') + '/'))
   const { window } = new JSDOM(preview, { url: 'https://kiem.build/preview.html', runScripts: 'outside-only' })
   t.after(() => window.close())
@@ -313,10 +330,6 @@ test('kiem.build uses the local Kiem compiler, route budgets and Cloudflare adap
   assert.equal(new Set(ids).size, ids.length)
   for (const link of doc.querySelectorAll('a[href^="#"]'))
     assert.ok(doc.getElementById(link.hash.slice(1)), link.hash)
-  // The counter and guest pass have different clients in production, but
-  // share one document in the tour. Keep one mount plus the docs search.
-  assert.notEqual(pages.get('/').querySelector('script[src^="/_kiem/client-"]').src,
-    pages.get('/examples/').querySelector('script[src^="/_kiem/client-"]').src)
   assert.equal(doc.scripts.length, 2)
   for (const tag of doc.scripts) window.eval(tag.textContent)
   doc.dispatchEvent(new window.Event('DOMContentLoaded'))
@@ -355,18 +368,10 @@ test('kiem.build uses the local Kiem compiler, route budgets and Cloudflare adap
   assert.equal(doc.querySelector('script[src], link[rel="stylesheet"]:not([href^="data:text/css;base64,"]), a[href^="/"]'), null)
   const sheet = doc.querySelector('link[rel="stylesheet"]').href
   assert.equal(Buffer.from(sheet.split(',')[1], 'base64').toString(), catalog.fade.css)
-  // Every hash change makes jsdom rescan the whole tour for :target.
-  // Collapse highlighted tokens only after checking the full document.
-  for (const code of doc.querySelectorAll('pre code')) {
-    if (!code.querySelector('[id]')) code.textContent = code.textContent
-  }
+  // Check every destination on the intact DOM. Chromium checks the full tour's
+  // computed visibility and navigation with and without scripts in CI.
   for (const [hash, id] of [['#docs', 'docs'], ['#docs-state-model', 'docs-state'], ['#pass', 'examples'], ['#scroll-fold', 'motion']]) {
-    window.location.hash = hash
-    const visible = [...doc.querySelectorAll('main > div')].filter((el) => window.getComputedStyle(el).display !== 'none')
-    assert.deepEqual(visible.map((page) => page.id), [id])
-  }
-  for (const file of ['play.js', 'play.css', 'play/index.html', 'preview.html', 'wrangler.jsonc', 'kiem-manifest.json', 'src/pages/guide.page.ts']) {
-    assert.equal((await app(new Request('https://kiem.build/' + file))).status, 404)
+    assert.equal(doc.getElementById(hash.slice(1))?.closest('main > [data-page]')?.id, id, hash)
   }
 })
 

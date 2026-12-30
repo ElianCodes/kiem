@@ -9,7 +9,7 @@
   <form novalidate>
     <label for="email">Reply email</label>
     <input id="email" type="email" required autocomplete="email" aria-describedby="error">
-    <p id="error" role="alert"></p>
+    <p id="error"></p>
     <button type="submit">Check address</button>
     <p role="status"></p>
   </form>

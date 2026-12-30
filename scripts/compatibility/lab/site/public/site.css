@@ -11,5 +11,5 @@ input, button { box-sizing: border-box; max-width: 100%; font: inherit; padding:
 input { display: block; width: 100%; }
 button { color: white; background: #174e45; border: 2px solid currentColor; cursor: pointer; }
 #error { color: #a12040; }
-[role] { min-height: 1.5em; }
+#error, [role=status] { min-height: 1.5em; }
 .dark #error { color: #ffcf65; }

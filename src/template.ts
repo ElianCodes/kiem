@@ -6,6 +6,7 @@ import {
   type DefaultTreeAdapterTypes as DOM,
   type Token,
 } from 'parse5'
+import { generatorDecision, isDocument, type GeneratorReport } from './generator.js'
 import { stateBindings, type StateBinding } from './compiler-state.js'
 import { escape, Markdown } from './markup.js'
 import { tokenize } from './highlight.js'
@@ -875,11 +876,11 @@ export function render(
 
 /** Validate the composed document and apply initial visibility and head metadata. */
 export function validate(
-  html: string, file: string, page?: { template: Template; components: Record<string, Template>; generator?: string },
+  html: string, file: string, page?: { template: Template; components: Record<string, Template>; generator?: string; traceGenerator?: (report: GeneratorReport) => void },
   features?: Set<ClientFeature>,
   motionHref?: string,
 ): string {
-  const doc = /^\s*(?:<!--[\s\S]*?-->\s*)*(?:<!doctype\b|<html\b)/i.test(html)
+  const doc = isDocument(html)
   const root = (doc ? parse : parseFragment)(html, {
     sourceCodeLocationInfo: true,
     onParseError(err) {
@@ -1002,26 +1003,11 @@ export function validate(
     }
   }
   visit(root)
-  if (doc && (page?.generator || motionHref)) {
-    // Use the composed document and the same offsets as validation. Look only
-    // at direct head children so script text, template contents and body tags
-    // cannot suppress the generator. HTML also allows omitted head tags.
-    const element = (parent: DOM.ParentNode, name: string) =>
-      parent.childNodes.find((n): n is DOM.Element => 'tagName' in n && n.tagName === name)
-    const document = element(root, 'html')
-    const head = document && element(document, 'head')
-    const generator = head && !head.childNodes.some(n => 'tagName' in n && n.tagName === 'meta' &&
-        n.attrs.some(a => a.name === 'name' && a.value.toLowerCase() === 'generator')) ? page?.generator : undefined
-    if (head && (generator || motionHref)) {
-      const offset = head.sourceCodeLocation?.endTag?.startOffset
-        ?? head.sourceCodeLocation?.startTag?.endOffset
-        ?? head.childNodes[0]?.sourceCodeLocation?.startOffset
-        ?? document?.sourceCodeLocation?.startTag?.endOffset
-        ?? root.childNodes.find(n => n.nodeName === '#documentType')?.sourceCodeLocation?.endOffset
-      if (offset !== undefined) edits.push({ start: offset, end: offset,
-        text: (generator ? `<meta name="generator" content="${escape(generator)}">` : '') +
-          (motionHref ? `<link rel="stylesheet" href="${escape(motionHref)}">` : '') })
-    }
+  if (doc && (page?.generator || page?.traceGenerator || motionHref)) {
+    const { offset, tag, report } = generatorDecision(root, page?.generator)
+    page?.traceGenerator?.(report('rendered'))
+    if (offset !== undefined && (tag || motionHref)) edits.push({ start: offset, end: offset,
+      text: tag + (motionHref ? `<link rel="stylesheet" href="${escape(motionHref)}">` : '') })
   }
   // Patch only the relevant spans. Serializing the parsed tree would
   // rewrite author HTML, and tree repair can change the order of nodes.

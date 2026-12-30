@@ -21,6 +21,7 @@ import { fileDirectoryConflicts } from './content-providers.js'
 import type { Provider } from './publication.js'
 import { needsClient, renderPage } from './route.js'
 import { clientFeatures, type ClientFeature } from './client.js'
+import { requestGenerator, type GeneratorReport } from './generator.js'
 import { possibleFeatures } from './template.js'
 import { readConfig, readSite } from './scaffold.js'
 import { createApp, serve, type Handler } from './http.js'
@@ -46,6 +47,7 @@ export interface Report {
   scripts: Resource[]
   dataBlocks?: Array<{ type: 'application/json' | 'application/ld+json'; bytes: number }>
   motion?: MotionReport
+  generator?: GeneratorReport
   stylesheets: Resource[]
   jsBytes: number
   unmeasuredScripts: boolean
@@ -265,7 +267,7 @@ async function prepare(root: string, { links, seo, warnings, providers }: Analys
           const jsBytes = script ? assets.get(script)!.byteLength : 0
           const sheet = assets.get(tailwindPath)
           reports.push({
-            ...meta,
+            ...meta, generator: requestGenerator(route),
             ...(script && { clientFeatures: [...features].sort() }),
             scripts: script ? [{ source: script, bytes: jsBytes }] : [],
             ...(motion && { motion }),
@@ -283,7 +285,9 @@ async function prepare(root: string, { links, seo, warnings, providers }: Analys
         const binding = route.bindings!.get(path)!
         if (links && binding.document) documents.set(path, binding.document)
         const params = Object.assign(Object.create(null), binding.params)
-        const html = await renderPage({ ...route, motionTrace, binding, site }, route.mod, params, features => {
+        let generator: GeneratorReport | undefined
+        const traceGenerator = (info: GeneratorReport) => { generator = info }
+        const html = await renderPage({ ...route, motionTrace, binding, site, traceGenerator }, route.mod, params, features => {
           selected = [...features].sort()
           return clientFor(features)
         }, undefined, trace)
@@ -312,7 +316,7 @@ async function prepare(root: string, { links, seo, warnings, providers }: Analys
         // A trusted Markdown fragment can supply all bindings from its loader.
         if (selected && !trace.size && route.loader) trace.set(route.loader, [meta.file, route.loader])
         reports.push({
-          ...meta,
+          ...meta, generator,
           ...(motion && { motion }),
           ...(errorStatus && { errorStatus }),
           ...(selected && { clientFeatures: selected }),

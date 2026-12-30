@@ -428,6 +428,8 @@ npm run kiem -- why /meetup
 
 Kiem builds `meetup.kiem` ahead of time. The counters share one client module. The stylesheet comes from `public/style.css`. A static page can still be interactive.
 
+Set `"generator": "name"` in `kiem.config.json`. Run `npm run kiem -- inspect /meetup --json` and find `routes[0].generator`. Its `htmlBytes` counts the 38 UTF-8 bytes of `<meta name="generator" content="Kiem">`. The `jsBytes` total stays the same. Try `false` and inspect again. Kiem adds zero bytes and keeps any generator tag you wrote. For request pages the report shows possible HTML without calling the loader.
+
 </div>
 
 <div class="js">

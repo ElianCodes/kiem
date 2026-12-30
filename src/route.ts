@@ -3,6 +3,7 @@ import type { RedirectConfig } from './redirects.js'
 import type { ClientFeature } from './client.js'
 import { isRead, methodNotAllowed, runEndpoint, type Handlers } from './endpoint.js'
 import { contextualize, DiagnosticError, issue } from './diagnostic.js'
+import { isDocument, type GeneratorReport } from './generator.js'
 import { escape } from './markup.js'
 import { logServerError } from './server-error.js'
 import { render, validate, type ClientTrace, type Template } from './template.js'
@@ -84,6 +85,7 @@ export interface Page {
   clientSources: string[]
   clientScript?: string
   generator?: string
+  traceGenerator?: (report: GeneratorReport) => void
   motionHref?: string
   motionTrace?: MotionTrace
   tailwind?: boolean
@@ -134,7 +136,7 @@ export async function documentFor(
   let motionHref: string | undefined
   const visit = page.motionHref ? () => { motionHref = page.motionHref } : page.motionTrace?.visit
   let html = render(page.template, data, page.components, trace, visit, onOmission)
-  if (!/^\s*(?:<!--[\s\S]*?-->\s*)*(?:<!doctype\b|<html\b)/i.test(html)) {
+  if (!isDocument(html)) {
     const meta = page.binding?.data?.meta as Data | undefined
     const title = escape(meta?.title ?? (page.pattern.replace(/^\//, '') || 'Home'))
     const head = [

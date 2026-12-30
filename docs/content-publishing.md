@@ -1,0 +1,131 @@
+# Publish a portfolio, blog or reference site
+
+These features are available in the development checkout targeting alpha.10. The alpha.9 recipe in [examples/blog](../examples/blog) remains available. Use a matching framework and Markdown package when testing from archives.
+
+## Start with an article
+
+Run `kiem add blog --dry-run` to see the file and dependency plan. Apply it with `kiem add blog`. Kiem adds ordinary HTML templates under `src/pages/blog` and creates the default source directory. The blog works with an empty directory. Put this in `src/content/blog/first-talk.md`.
+
+```md
+---
+date: "2026-03-01"
+tags: [Community, Speaking]
+---
+# The first five minutes
+
+Start with the bug you fixed this morning.
+
+## [Show the problem](#demo)
+
+Let the audience see what fails.
+```
+
+Open `/blog/first-talk/`. The index and article need no project loader. Both views work without browser JavaScript. Keep the structure in Markdown and change presentation in the templates. To avoid frontmatter, put the metadata in the matching `first-talk.json`. Defining a field in both places reports an error.
+
+A blog can use custom paths, tag aliases, paging and optional exports. Change `kiem.config.json`, then repeat `kiem add blog --dry-run` and `kiem add blog` to create the missing tag template. Existing templates stay intact.
+
+```json
+{
+  "site": "https://example.org",
+  "blog": {
+    "title": "Field notes",
+    "base": "/writing",
+    "tags": {
+      "aliases": { "reactnative": "react native" },
+      "labels": { "react native": "React Native" },
+      "indexFrom": 2
+    },
+    "pageSize": 10,
+    "rss": "/blog.xml",
+    "markdown": true
+  }
+}
+```
+
+Use a date or a timestamp with an explicit offset. Calendar dates start at midnight UTC. The article with the newest instant comes first, with document ID breaking ties. The default field is `date`. Set `dateField` to keep an existing field. Keep a stable explicit `id` and `slug` when moving a source. The default ID is the case-sensitive path below the collection root without its extension. The default slug is the lowercased basename. A slug is one decoded segment. Spaces between words become `%20` in links. This does not change parameter validation in ordinary `paths()`.
+
+| Template | Data |
+| --- | --- |
+| `blog/index.kiem` | `posts`, `empty`, `years`, `tags`, optional `pagination` |
+| `blog/[slug].kiem` | `post`, `related`, `hasRelated`, `previous`, `next` |
+| `blog/tags/[tag].kiem` | `tag`, `posts`, `years`, `noindex` |
+| `docs/index.kiem` | `navigation`, `pages`, optional `search` |
+| `docs/[topic].kiem` | `page`, `navigation`, `previous`, `next` |
+
+A list entry supplies an ID, slug, title, summary and resolved `href`. Render the title and use `<article data-markdown="post.body" />` for the text. An opening H1 appears only once. Related entries rank by shared normalized tags, then publication order. Use `related.limit` and `readingTime.wordsPerMinute` to change the defaults of 3 and 230. Reading time excludes fenced code. Archive membership, dates, related links and feed items use published records only.
+
+With the example above, a tag with one entry still gets a readable page. The generated template sets `noindex`. Zero entries remove the archive. `draft: true` removes the article and all derived views on the next successful build. Do not put private information in public assets. Treat Markdown, including embedded HTML, as trusted author content.
+
+## Reuse prose or structured data
+
+After enabling Markdown, a static page loader can use a plain import.
+
+```ts
+import intro from '../content/intro.md'
+
+export function load() {
+  return { intro }
+}
+```
+
+Render the complete fragment with `<section data-markdown="intro" />`. Add `/// <reference types="kiem/documents" />` to a project declaration file for TypeScript using the starter's `kiem` package alias. The old text import and `markdown(source)` remain supported. Source metadata and raw text stay on the build side unless you explicitly render them.
+
+A portfolio only needs JSON for simple records. Install `yaml@2` locally for YAML data. Declare only the files needed by static pages.
+
+```json
+{
+  "data": {
+    "projects": "src/data/projects.json",
+    "talks": "src/data/talks.yaml",
+    "events": {
+      "source": "src/data/tour.yaml",
+      "references": { "talkId": "talks" }
+    }
+  }
+}
+```
+
+```html
+<a data-each="project of data.projects" data-bind-href="project.url">{{ project.name }}</a>
+<article data-each="event of data.events">
+  <h2>{{ event.name }}</h2>
+  <span data-if="event.references.talkId">{{ event.references.talkId.title }}</span>
+</article>
+```
+
+Use a stable string or safe integer ID of the same type at both ends. An event may omit the field. Reverse summaries are available under `talk.referencedBy.events`. References are shallow. Store a partial date like `2026-11` as a string. For a legacy archive, convert unambiguous aliases to IDs once, review multiple matches by hand and leave panels without a related talk unlinked.
+
+## Publish documentation
+
+Run `kiem add docs`. Add topics under `src/content/docs`. The default navigation follows source paths. To control ordering, list every published topic once by ID.
+
+```json
+{
+  "docs": {
+    "navigation": { "First steps": ["getting-started", "forms"] },
+    "snippets": { "signup": "examples/signup.ts" },
+    "search": true,
+    "llms": true
+  }
+}
+```
+
+Create the `forms.md` topic and referenced source before using these settings. An empty fenced block with the info string `ts @signup` inserts that file as text. Unknown or out-of-project snippets fail. Kiem emits a static search index under the docs base, plus `/llms.txt` and `/llms-full.txt` when enabled. The site does not acquire a search client or an MCP server.
+
+### Keep inbound links working
+
+Blog and docs readers and ordinary document imports use the same heading rules. Headings use lowercase text, keeping letters, numbers, underscores and hyphens. Other runs become a hyphen. Repeated names use `-2`, `-3` and so on. Reserve an existing ID explicitly with `## [New title](#old-id)`. Fenced examples do not contribute headings. Use `page.headings` for an outline. Standalone Markdown pages and the older raw Markdown rendering helpers retain their existing behavior.
+
+Write `[Forms](./forms.md#submit)` within a collection. Kiem resolves the target's public slug and checks the anchor. An unmatched bracket in `[http://example.test]` may become part of the parsed address. Use `<http://example.test>` for an autolink. Run `kiem check --links --json` for the concrete route and generated line. When a unique broken destination can be matched to the rendered Markdown body, the diagnostic also identifies its source file, line and column. Ambiguous or custom HTML retains the generated location.
+
+## Ownership and publication
+
+Give one template its own loader with `"excludeTemplates": ["blog/index.kiem"]` inside the blog configuration. Add `src/pages/blog/index.page.ts` and keep that route's expected public path. A replacement loader owns the entire view. Other templates keep their preset. Remove a preset only after giving its templates a replacement or moving them out of the route tree. Preview changes with `kiem remove blog --dry-run`. Source files stay yours.
+
+- All preset views expose `meta.title`, `meta.description` and `meta.canonical`. Use the generated head or supply the corresponding tags in your own layout. Article templates can render `meta.graph` as JSON-LD. With a configured origin, use `"socialImage": "/cards/{slug}.png"` for existing cards or set the path on one post. Image creation remains an optional [separate step](../examples/images).
+- For static loaders see [public paths](static-paths.md). The generated sitemap uses the rendered HTML. Pages marked `noindex` or `none`, multiple canonical tags and canonicals other than the exact absolute public URL are excluded. Pages without a canonical remain eligible. Only concrete static pages qualify. Request pages, error documents and redirect sources do not. User-owned sitemap and robots files win.
+- RSS requires an explicit origin. Preserve an existing GUID in `guid` when changing the URL. The default is the absolute post URL. Public Markdown uses the article path with a `.md` suffix, the title and the resolved body. Neither output dumps frontmatter.
+- Dev re-reads declared sources when handling a page or generated file. Check validates the plan without writing public files. A successful build replaces owned output, including deleted entries. A failed build leaves the last successful output intact. Glob membership changes use conservative re-discovery. No implicit user preparation script runs.
+- The internal plan carries separate document, language and version keys. Public locale routing and message catalogs are tracked separately in #197 and #198. A language-looking filename has no special meaning yet.
+
+Check the site with `kiem check --links --static --max-js 0`, build it and test the actual response types in preview. An external host can use different header rules.

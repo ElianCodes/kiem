@@ -30,7 +30,7 @@ function mock(files = fixture) {
     if (url.includes('/git/trees/')) return Response.json({ sha: tree, truncated: false, tree:
       Object.entries(files).map(([path, value]) => ({ path, type: 'blob', mode: '100644', size: Buffer.byteLength(value) })),
     })
-    return new Response(files[url.split('/' + revision + '/')[1]])
+    return new Response(files[decodeURIComponent(url.split('/' + revision + '/')[1])])
   }
 }
 function scratch(t) {
@@ -96,4 +96,28 @@ test('a destination created while downloading stays untouched', async t => {
     return mock()(url)
   }), code('ALREADY_EXISTS'))
   assert.equal(readFileSync(file, 'utf8'), 'user file')
+})
+
+test('GitHub presets keep source and templates, create missing views and only depend on Markdown', async t => {
+  const root = scratch(t)
+  const data = {
+    ...fixture,
+    'kiem.config.json': JSON.stringify({ blog: { tags: true } }),
+    'src/pages/blog/[slug].kiem': '<article data-markdown="post.body" />',
+    'src/content/blog/first.md': '# My article',
+  }
+  const run = dry => createGithubSite(root, 'site', repository, ['docs'], dry, mock(data))
+  const plan = await run(true)
+  assert.deepEqual(readdirSync(root), [])
+  assert.deepEqual(plan.features, ['blog', 'docs'])
+  assert.deepEqual(await run(false), { ...plan, dryRun: false })
+  const read = path => readFileSync(join(root, 'site', path), 'utf8')
+  assert.deepEqual(Object.keys(JSON.parse(read('package.json')).devDependencies), ['kiem', '@kiemlabs/markdown'])
+  assert.equal(read('src/pages/blog/[slug].kiem'), data['src/pages/blog/[slug].kiem'])
+  assert.equal(read('src/content/blog/first.md'), '# My article')
+  assert.match(read('src/pages/blog/tags/[tag].kiem'), /tag.label/)
+  assert.match(read('src/pages/docs/index.kiem'), /navigation/)
+  const conflict = { ...data, 'src/pages/blog/index.page.ts': 'throw Error("do not run")' }
+  await assert.rejects(createGithubSite(root, 'other', repository, [], false, mock(conflict)), code('CONTENT_OWNER'))
+  assert.deepEqual(readdirSync(root), ['site'])
 })

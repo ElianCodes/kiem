@@ -132,14 +132,13 @@ The guide and these reference articles use the same Markdown adapter. A static l
 Plant **basil** after the last frost.
 ```
 
-Import the file as text. The adapter returns a rendered value that Kiem can insert into the page.
+In the development version targeting alpha.10, import the document directly. Add `/// <reference types="kiem/documents" />` to a project declaration file with the starter's package alias. On alpha.9, import `../content/intro.md?raw` as text and call `markdown(intro)` inside a static loader.
 
 ```ts src/pages/garden.page.ts
-import type { MarkdownRenderer } from 'kiem/types'
-import intro from '../content/intro.md?raw'
+import intro from '../content/intro.md'
 
-export function load({ markdown }: { markdown: MarkdownRenderer }) {
-  return { intro: markdown(intro) }
+export function load() {
+  return { intro }
 }
 ```
 

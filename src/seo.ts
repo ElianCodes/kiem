@@ -33,6 +33,28 @@ function excluded(content: string) {
   return content.toLowerCase().replace(/:\s+/g, ':').split(/[,\s]+/).some(t => t === 'noindex' || t === 'none')
 }
 
+// The generated sitemap is a list of self-canonical, indexable static URLs.
+// A noindex route can still serve HTML and remain a valid link destination.
+export function includeInSitemap(doc: DOM.Document, href: string) {
+  let indexable = true
+  let canonical = false
+  function visit(parent: DOM.ParentNode) {
+    for (const el of parent.childNodes) {
+      if (!('tagName' in el) || el.namespaceURI !== html.NS.HTML) continue
+      if (el.tagName === 'meta' && attr(el, 'name').toLowerCase() === 'robots' && excluded(attr(el, 'content')))
+        indexable = false
+      if ('tagName' in parent && parent.tagName === 'head' && el.tagName === 'link' &&
+          attr(el, 'rel').toLowerCase().split(/\s+/).includes('canonical')) {
+        if (canonical || absolute(attr(el, 'href'))?.href !== href) indexable = false
+        canonical = true
+      }
+      visit(el)
+    }
+  }
+  visit(doc)
+  return indexable
+}
+
 function record(index: Map<string, Match[]>, key: string, page: Page, element: DOM.Element) {
   const matches = index.get(key) ?? []
   matches.push({ path: page.path, file: page.file, line: line(element) })

@@ -1,9 +1,12 @@
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { existsSync, readFileSync } from 'node:fs'
+import { resolve, sep } from 'node:path'
 import { createServer, type ViteDevServer } from './vite.js'
+import { documentPlugin } from './document.js'
+import { dataSources } from './data.js'
 import { readConfig, readSite } from './scaffold.js'
 import { planRedirects, redirectHandler } from './redirects.js'
-import { discover, files } from './project.js'
+import { sourceRoots } from './content-providers.js'
+import { discoverProject, files } from './project.js'
 import { isRead, methodNotAllowed, runEndpoint, supported } from './endpoint.js'
 import { nodeRequest, sendResponse } from './http.js'
 import { match, renderPage } from './route.js'
@@ -38,14 +41,16 @@ export async function createDevServer(
       middlewareMode,
       preTransformRequests: false,
       fs: { allow: [resolve(root)] },
+      watch: { ignored: ['**/.kiem-build-*/**', '**/dist/**', '**/.kiem/**'] },
       ...(middlewareMode ? { watch: null, hmr: false, ws: false } : {}),
     },
     plugins: [
+      documentPlugin(root),
       {
         name: 'kiem:pages',
         hotUpdate({ file }) {
-          if (this.environment.name !== 'client') return
-          if (apiModule.test(file) || /\.(kiem|md|html|css|page\.[cm]?[jt]s)$|[/\\]kiem\.config\.json$/.test(file)) {
+          if (this.environment.name !== 'client' || /[/\\](?:\.kiem-build-[^/\\]+|dist|\.kiem)[/\\]/.test(file)) return
+          if (apiModule.test(file) || /\.(kiem|md|json|ya?ml|html|css|page\.[cm]?[jt]s)$|[/\\]kiem\.config\.json$/.test(file)) {
             this.environment.hot.send({ type: 'full-reload', path: '*' })
             return []
           }
@@ -105,17 +110,36 @@ export async function createDevServer(
               res.end(req.method === 'HEAD' ? undefined : client)
               return
             }
-            let discovered: Awaited<ReturnType<typeof discover>> | undefined
+            let discovered: Awaited<ReturnType<typeof discoverProject>> | undefined
+            let privateSource = false
             try {
               const config = readConfig(root)
+              // Keep whole author directories private, including notes and
+              // sidecars. A public URL can share a path with its source file.
+              // Serve the selected publication before considering Vite's disk fallback.
+              const file = path.startsWith('/@fs/') ? resolve('/', path.slice(5)) : resolve(root, '.' + path)
+              if (!file.startsWith(resolve(root, 'public') + sep)) {
+                privateSource = sourceRoots(config).some(p => file.startsWith(resolve(root, p) + sep) && existsSync(file)) ||
+                  dataSources(config.data).some(p => file === resolve(root, p)) ||
+                  (config.markdown && (/\.md$/i.test(file) && existsSync(file) ||
+                    /\.json$/i.test(file) && existsSync(file.slice(0, -5) + '.md')))
+              }
               // Avoid loading every page for Vite's modules and unrelated public assets.
               const alias = config.redirects?.some(rule =>
                 (decodeURIComponent(rule.from).replace(/\/$/, '') || '/') === path ||
                 (config.netlify && decodeURIComponent(rule.to).replace(/\/$/, '') === path))
               const page = config.trailingSlash && /^\/[\p{L}\p{N}_/ -]*$/u.test(path)
-              if (alias || page) {
-                discovered = await discover(root, file => vite.ssrLoadModule(file), undefined, providers)
-                const plan = planRedirects(config, discovered, [...files(resolve(root, 'public'), '', true)], readSite(root))
+              const artifact = (config.docs || config.blog) && /\.(?:md|xml|json|txt)$/i.test(path)
+              if (alias || page || artifact) {
+                discovered = await discoverProject(root, file => vite.ssrLoadModule(file), undefined, providers)
+                const output = discovered.artifacts.get(path)
+                if (output && isRead(req.method ?? 'GET')) {
+                  res.writeHead(200, { 'Content-Type': output.mediaType + '; charset=utf-8', 'Cache-Control': 'no-store' })
+                  res.end(req.method === 'HEAD' ? undefined : output.content)
+                  return
+                }
+                const paths = [...files(resolve(root, 'public'), '', true), ...[...discovered.artifacts.keys()].map(p => p.slice(1))]
+                const plan = planRedirects(config, discovered.routes, paths, readSite(root))
                 if (plan) {
                   const response = await redirectHandler(plan)(new Request(origin + target, { method: req.method }))
                   if (response) {
@@ -127,7 +151,11 @@ export async function createDevServer(
             } catch (error) {
               return report(error)
             }
-            // Leave Vite's own modules and public assets to its standard middleware.
+            // Only Vite's own modules and public assets may fall through.
+            function serveAsset() {
+              if (privateSource) return res.writeHead(404).end('Not Found')
+              next()
+            }
             if (
               path !== '/' &&
               !path
@@ -135,13 +163,13 @@ export async function createDevServer(
                 .split('/')
                 .every((part) => /^[\p{L}\p{N}_ -]+$/u.test(part))
             )
-              return next()
+              return serveAsset()
             const method = req.method ?? 'GET'
             if (!supported(method)) return sendResponse(methodNotAllowed(), res)
 
             try {
               // Discover on demand so new pages, components and config changes appear without restart.
-              const routes = discovered ?? await discover(root, (file) => vite.ssrLoadModule(file), undefined, providers)
+              const { routes } = discovered ?? await discoverProject(root, (file) => vite.ssrLoadModule(file), undefined, providers)
               const exact = routes.find((r) => r.mode === 'static' && r.paths.includes(path))
               const fallback = routes.find((r) => r.mode === 'static' && r.pattern === '/404')
               const candidates = exact ? [exact] : routes.filter((r) => r.mode === 'request')
@@ -170,7 +198,7 @@ export async function createDevServer(
                 return await sendResponse(response, res, req.method === 'HEAD')
               }
               if (!isRead(method)) return await sendResponse(methodNotAllowed(), res)
-              next()
+              serveAsset()
             } catch (error) {
               return report(error)
             }

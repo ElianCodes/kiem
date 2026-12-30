@@ -1,13 +1,15 @@
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { readData } from './data.js'
+import { collectArtifacts, contentProviders } from './content-providers.js'
 import { loadMarkdown } from './markdown.js'
 import { resolveFeature } from './feature-packages.js'
 import { compileDocument, type Compiler } from './compiler.js'
 import { componentLocation, unknownComponent, type Template } from './template.js'
 import { contextualize, DiagnosticError, DiagnosticGroup, issue } from './diagnostic.js'
 import { motionAttributes, planMotion } from './motion.js'
-import { readCloudflareBindings, readConfig } from './scaffold.js'
+import { readCloudflareBindings, readConfig, readSite } from './scaffold.js'
 import { allowedMethods } from './endpoint.js'
 import { bind, planPublication, type Binding, type Provider } from './publication.js'
 import { pathnameFor, type ApiRoute, type Loader, type Page } from './route.js'
@@ -90,7 +92,11 @@ function motionPath(css: string) {
   return `/_kiem/motion-${hash}.css`
 }
 
-export async function discover(root: string, loadModule: (file: string) => Promise<Loader>, backend?: Compiler, providers: Provider[] = []) {
+export async function discover(root: string, loadModule: (file: string) => Promise<Loader>, backend?: Compiler, providers?: Provider[]) {
+  return (await discoverProject(root, loadModule, backend, providers)).routes
+}
+
+export async function discoverProject(root: string, loadModule: (file: string) => Promise<Loader>, backend?: Compiler, providers: Provider[] = []) {
   const config = readConfig(root)
   const content = config.markdown ? await loadMarkdown(root) : undefined
   // CSS is built later, but every route needs its provider before any loader runs.
@@ -194,7 +200,23 @@ export async function discover(root: string, loadModule: (file: string) => Promi
   })
   failIfAny([...references.values()])
 
-  const publication = planPublication(providers, config.trailingSlash)
+  const site = readSite(root)
+  const shared = await readData(root, config.data)
+  const generated = await contentProviders(root, config, site)
+  const allProviders = [...providers, ...generated.providers]
+  const publication = planPublication(allProviders, config.trailingSlash)
+  const outputsToCheck = [...publication.templates.values()].flatMap(list => list.map(item => item.output))
+  const artifacts = collectArtifacts(allProviders, files(join(root, 'public'), '', true), outputsToCheck, site)
+  for (const name of ['blog', 'docs'] as const) {
+    const settings = config[name]
+    if (!settings || settings === true) continue
+    for (const file of (settings.excludeTemplates ?? []) as string[]) {
+      if (!pending.find(page => page.template.file === 'src/pages/' + file)?.loader)
+        throw issue('CONTENT_OWNER', 'config', 'An excluded template requires its own loader.', {
+          file: 'src/pages/' + file, hint: 'Provide a .page.ts loader or remove this template from excludeTemplates.',
+        })
+    }
+  }
   for (const file of publication.templates.keys()) {
     const page = pending.find(p => p.template.file === file)
     if (!page) throw issue('CONTENT_TEMPLATE', 'project', 'Missing required content template.', {
@@ -311,13 +333,28 @@ export async function discover(root: string, loadModule: (file: string) => Promi
     if (mode === 'static' && !planned && !pattern.includes('['))
       bindings.set(pattern, bind(template.file, pattern, {}, config.trailingSlash, undefined, ['/404', '/500'].includes(pattern)))
     for (const output of paths) claimOutput(output, planned ? bindings.get(output)?.sources[0] ?? where.file : where.file)
-    routes.push({ ...page, bindings, methods, tailwind: config.tailwind, mod, mode, paths,
+    routes.push({ ...page, bindings, methods,
+      ...(mode === 'static' && config.data && { sharedData: shared.data }), tailwind: config.tailwind, mod, mode, paths,
       generator: config.generator === true ? `Kiem v${version}` : config.generator === 'name' ? 'Kiem' : undefined,
       ...(mode === 'static' && content ? { markdown: content.markdown } : {}) })
   }
   if (config.cloudflare && !routes.some(route => route.mode === 'request' || route.methods))
     readCloudflareBindings(root, false)
-  return routes.sort((a, b) => a.pattern.split('[').length - b.pattern.split('[').length)
+  // Never publish links or exports for an excluded view unless its
+  // replacement loader supplies the same public route.
+  for (const entry of generated.overrides) {
+    const file = 'src/pages/' + entry.template
+    const owner = routes.find(route => 'template' in route && route.template.file === file)
+    if (!owner || owner.mode !== 'static' || !owner.bindings?.has(entry.path))
+      throw issue('CONTENT_OWNER', 'project', 'The replacement loader does not publish ' + entry.path + '.', {
+        file, hint: 'Return the required static paths or let the preset own this template.',
+      })
+  }
+  for (const provider of allProviders) {
+    for (const item of provider.artifacts ?? []) claimOutput(item.path, item.sources[0] ?? 'kiem.config.json')
+  }
+  routes.sort((a, b) => a.pattern.split('[').length - b.pattern.split('[').length)
+  return { routes, artifacts }
 }
 
 // Both adapters consume an identical dispatch table. A static page action

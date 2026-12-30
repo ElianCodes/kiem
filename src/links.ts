@@ -9,6 +9,7 @@ export interface LocalLink {
   kind: 'page' | 'file' | 'request' | 'host' | 'broken'
   method?: 'POST'
   problem?: string
+  source?: { file: string; line: number; column: number }
 }
 
 interface Reference { value: string; line: number; offset: number; method?: 'POST' }
@@ -56,6 +57,7 @@ export function traceLinks(
   routes: Report[], assets: Map<string, Buffer>, site = 'https://kiem.invalid',
   { hostActions, trailingSlash }: Pick<ProjectConfig, 'hostActions' | 'trailingSlash'> = {},
   redirects?: RedirectPlan,
+  documents?: ReadonlyMap<string, import('./document.js').MarkdownDocument>,
 ) {
   const anchors = new Map<string, Set<string>>()
   const flatPages = flatPagePaths(redirects)
@@ -143,6 +145,35 @@ export function traceLinks(
     sources.push({ route, base: base ?? page, refs })
   }
   for (const { route, base, refs } of sources) {
+    const document = documents?.get(route.path)
+    const sourceLocations = new Map<string, LocalLink['source']>()
+    const repeated = new Set<string>()
+    if (document) {
+      // Only attribute unique authored destinations to a verified rendered body.
+      const file = (route.path === '/' ? '' : route.path) + '/index.html'
+      const html = assets.get(file)?.toString() ?? ''
+      const start = html.indexOf(document.body.html)
+      const end = start + document.body.html.length
+      if (start >= 0 && start === html.lastIndexOf(document.body.html)) {
+        const offsets = new Map<string, number>()
+        for (const ref of refs) {
+          if (offsets.has(ref.value)) repeated.add(ref.value)
+          offsets.set(ref.value, ref.offset)
+        }
+        for (const { href, line, column } of [...document.links, ...document.images]) {
+          // Markdown encodes punctuation in bare URLs. Match the rendered spelling
+          // only when it is unique, including malformed autolinks such as a final ].
+          let value = href
+          if (!offsets.has(value)) {
+            try { value = encodeURI(href) } catch { continue }
+          }
+          const offset = offsets.get(value)
+          if (offset === undefined || offset < start || offset >= end) continue
+          if (sourceLocations.has(value)) repeated.add(value)
+          sourceLocations.set(value, { file: document.source, line, column })
+        }
+      }
+    }
     const seen = new Set<string>()
     const links: LocalLink[] = []
     for (const { value, line, method } of refs) {
@@ -150,6 +181,8 @@ export function traceLinks(
       // No network access. Never put credentials or query values into reports.
       if (url && (url.origin !== site || !['https:', 'http:'].includes(url.protocol))) continue
       const target = url ? url.pathname + (method ? '' : url.hash) : '(invalid URL)'
+      const source = repeated.has(value) ? undefined : sourceLocations.get(value)
+      const from = source ? { source } : {}
       const key = method ? method + ' ' + target : target
       if (seen.has(key)) continue
       seen.add(key)
@@ -159,7 +192,7 @@ export function traceLinks(
         path = decodeURIComponent(url.pathname)
         hash = method ? '' : decodeURIComponent(url.hash.slice(1))
       } catch {
-        links.push({ line, target, method, kind: 'broken', problem: 'invalid URL' })
+        links.push({ line, target, method, kind: 'broken', problem: 'invalid URL', ...from })
         continue
       }
       if (method) {
@@ -175,14 +208,14 @@ export function traceLinks(
       const file = published.has(path) ? path : pathname + (flatPages.has(pathname) ? '.html' : '/index.html')
       const ids = anchors.get(file)
       if (ids && hash && !ids.has(hash) && hash.toLowerCase() !== 'top')
-        links.push({ line, target, kind: 'broken', problem: 'missing anchor' })
+        links.push({ line, target, kind: 'broken', ...from, problem: 'missing anchor' })
       else if (ids) links.push({ line, target, kind: 'page' })
       else if (published.has(file)) links.push({ line, target, kind: 'file' })
       else {
         const receiver = dynamic.find(r => match(r.path, path))
-        if (!receiver) links.push({ line, target, kind: 'broken', problem: 'missing page or file' })
+        if (!receiver) links.push({ line, target, kind: 'broken', ...from, problem: 'missing page or file' })
         else if (receiver.methods && !receiver.methods.includes('GET'))
-          links.push({ line, target, kind: 'broken', problem: 'missing GET handler' })
+          links.push({ line, target, kind: 'broken', ...from, problem: 'missing GET handler' })
         else links.push({ line, target, kind: 'request' })
       }
     }

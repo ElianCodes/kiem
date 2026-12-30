@@ -54,6 +54,8 @@ A single template produces both pages. Run `kiem routes` to confirm the concrete
 
 ## [Build a Markdown collection](#collection)
 
+In the development version targeting alpha.10, run `kiem add blog --dry-run` and `kiem add blog`. Add `src/content/blog/first-talk.md` with an opening H1 and a date in frontmatter or in `first-talk.json`. The index and article templates receive `posts` and `post` automatically. Run `kiem add docs` for ordered reference pages, previous and next links, and heading outlines. Bind local JSON under `data` in the config for a simple portfolio. See [content publishing](https://github.com/Kiemlabs/kiem/blob/main/docs/content-publishing.md) for all settings and template bindings.
+
 The [blog example](https://github.com/Kiemlabs/kiem/tree/main/examples/blog) keeps draft posts out of the list, article routes and tag archives. It uses ordinary TypeScript in the project. Kiem has no collection API to import.
 
 Run these commands from a built framework checkout. Open the homepage and follow both tags to see how one post can appear in several archives.
@@ -89,6 +91,8 @@ Enable Markdown in the project and [render the fragment](/docs/styling/#fragment
 For optional Open Graph social cards, run `npm ci --prefix examples/images` and enable `examples/blog/src/cards.json` in the checkout. Run `node examples/run.mjs blog check --links` and `node examples/run.mjs blog build`. The project writes a default 1200×630 PNG and one per published slug. Set the site origin for absolute image links. Update the font revision when changing local fonts. No image library is required for the default blog.
 
 ## [Publish a static RSS feed](#rss)
+
+In the development version targeting alpha.10, set `"site": "https://example.org"` and `"blog": { "rss": "/blog.xml" }`. The preset uses the same published records for HTML and RSS. It regenerates the feed on dev requests and during a build. Keep the existing URL or set `guid` on migrated entries. An existing public file with the same name is a conflict.
 
 The [blog example](#collection) generates RSS from the same published posts as the archive. From the framework checkout, run the trusted project script before each build.
 

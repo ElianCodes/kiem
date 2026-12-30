@@ -18,6 +18,7 @@ export interface PublicationEntry {
   sources: string[]
   data: Data
   draft?: boolean
+  document?: import('./document.js').MarkdownDocument
 }
 
 export interface Artifact {
@@ -44,6 +45,7 @@ export interface Binding {
   readonly template: string
   readonly sources: readonly string[]
   readonly data?: Readonly<Data>
+  readonly document?: import('./document.js').MarkdownDocument
 }
 
 export function linkFor(path: string, slash?: RedirectConfig['trailingSlash']) {
@@ -58,7 +60,7 @@ export function bind(template: string, path: string, params: Params, slash?: Red
     template, path, href: linkFor(path, slash),
     output: errorPage ? path + '.html' : (path === '/' ? '' : path) + '/index.html',
     params: Object.freeze({ ...params }), sources: Object.freeze([...sources]),
-    ...(entry && { edition: Object.freeze({ ...entry.edition }), data: Object.freeze({ ...entry.data }) }),
+    ...(entry && { document: entry.document, edition: Object.freeze({ ...entry.edition }), data: Object.freeze({ ...entry.data }) }),
   })
 }
 

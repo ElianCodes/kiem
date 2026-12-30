@@ -20,7 +20,7 @@ Start with the bug you fixed this morning.
 Let the audience see what fails.
 ```
 
-Open `/blog/first-talk/`. The index and article need no project loader. Both views work without browser JavaScript. Keep the structure in Markdown and change presentation in the templates. To avoid frontmatter, put the metadata in the matching `first-talk.json`. Defining a field in both places reports an error.
+Open `/blog/first-talk/`. The index and article need no project loader. Both views work without browser JavaScript. Keep source directories separate from `src/pages`, which discovers standalone pages independently of draft metadata. Files in `public` ship verbatim. Keep the structure in Markdown and change presentation in the templates. To avoid frontmatter, put the metadata in the matching `first-talk.json`. Defining a field in both places reports an error.
 
 A blog can use custom paths, tag aliases, paging and optional exports. Change `kiem.config.json`, then repeat `kiem add blog --dry-run` and `kiem add blog` to create the missing tag template. Existing templates stay intact.
 

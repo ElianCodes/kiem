@@ -19,7 +19,7 @@ import {
   unlinkSync,
   writeFileSync,
 } from 'node:fs'
-import { dirname, join, relative, sep } from 'node:path'
+import { dirname, join, posix, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { issue, suggest } from './diagnostic.js'
 import { files as projectFiles, isEndpointFile, isPageFile, routeIdentity, routePattern } from './route-files.js'
@@ -122,6 +122,14 @@ function parseConfig(text: string): Config {
       throw issue('CONTENT_CONFIG', 'config', 'Invalid ' + name + ' settings.', {
         file: configFile, hint: 'Use true or an object with a local source and a public base such as "/' + name + '".',
       })
+    // Reject overlapping roots before discovery can publish a draft as a standalone page.
+    if (item.source) {
+      const dir = posix.normalize(item.source).replace(/\/$/, '').toLowerCase()
+      if (dir === '.' || dir === 'src' || dir === 'src/pages' || dir.startsWith('src/pages/'))
+        throw issue('CONTENT_SOURCE', 'config', name + '.source overlaps the public page directory.', {
+          file: configFile, hint: 'Move the collection outside src/pages, for example to src/content/' + name + '.',
+        })
+    }
   }
   const { experimental, hostActions } = value
   if (hostActions !== undefined && (!Array.isArray(hostActions) || !hostActions.every(hostActionPath)))

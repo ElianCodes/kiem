@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { analyze, buildSite } from '../lib/build.js'
 import { createDevServer } from '../lib/dev.js'
 import { discover } from '../lib/project.js'
+import { documentPlugin, readDocument } from '../lib/document.js'
 import { add } from '../lib/scaffold.js'
 
 function project(t) {
@@ -75,3 +76,45 @@ test('dev serves a public Markdown export over its same-named source and keeps a
         assert.equal((await get(path)).status, 404, path)
     } finally { await dev.close() }
   })
+
+test('draft metadata cannot become a standalone page through an overlapping collection root', async t => {
+  const { root, write } = project(t)
+  write('kiem.config.json', { blog: true, docs: true })
+  add(root, ['blog', 'docs'])
+  await buildSite(root)
+  const home = () => readFileSync(join(root, 'dist/client/blog/index.html'), 'utf8')
+  const good = home()
+  write('src/pages/notes/hidden.md', '---\ndraft: true\nprivate: hidden-field\n---\n# Editorial notes')
+  write('src/pages/index.kiem', 'Home')
+  write('src/pages/index.page.ts', 'throw new Error("never import")')
+  const blocked = error => error.diagnostic.code === 'CONTENT_SOURCE' &&
+    error.diagnostic.file === 'kiem.config.json' && !JSON.stringify(error.diagnostic).includes('hidden-field')
+  for (const name of ['blog', 'docs']) {
+    for (const source of ['src/pages/notes', './src/pages/', 'src', 'SRC/Pages/Notes', '.']) {
+      write('kiem.config.json', { markdown: true, [name]: { source } })
+      assert.throws(() => add(root, [name], true), blocked)
+      await assert.rejects(analyze(root, { links: true }), blocked)
+      await assert.rejects(buildSite(root), blocked)
+      assert.equal(home(), good)
+    }
+  }
+})
+
+test('the document reader and browser plugin respect the build-only input boundary', async t => {
+  const { root, write } = project(t)
+  write('kiem.config.json', { markdown: true, data: { projects: 'src/projects.yaml' } })
+  for (const dir of ['public', 'dist', '.kiem', 'node_modules']) {
+    write(dir + '/bio.md', '# Bio')
+    await assert.rejects(readDocument(root, dir + '/bio.md'), error => error.diagnostic.code === 'DOCUMENT_SOURCE')
+  }
+  write('src/bio.md', '# Bio')
+  write('src/bio.json', { internal: true })
+  write('src/projects.yaml', '[]')
+  const plugin = documentPlugin(root)
+  for (const file of ['bio.md#intro', 'bio.md?raw', 'bio.json?import', 'projects.yaml?raw']) {
+    const path = join(root, 'src', file)
+    assert.throws(() => plugin.load(path, { ssr: false }), error => error.diagnostic.code === 'DOCUMENT_CLIENT')
+    assert.equal(plugin.load(path, { ssr: true }), undefined)
+  }
+  assert.equal(plugin.load(join(root, 'src/ordinary.json'), { ssr: false }), undefined)
+})

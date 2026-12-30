@@ -38,7 +38,7 @@ Call `validate_template` with these arguments.
 {
   "template": "<ul><li data-each=\"post of posts\">{{ post.titel }}</li></ul>",
   "data": { "posts": [] },
-  "version": "0.0.1-alpha.10"
+  "version": "0.0.1-alpha.11"
 }
 ```
 
@@ -61,7 +61,7 @@ Start with the exact Playground link from **Report a bug**. Keep the original UR
 
 ### Three regression cases
 
-All six links request Kiem `0.0.1-alpha.10` for both compiler and preview runtime. The compiler revision is `c24d6c44551d707934d12e8dbbe24618fb3a25f2`. Open each link in a fresh tab.
+All six links request Kiem `0.0.1-alpha.11` for both compiler and preview runtime. The compiler revision is `1fd61c10707d86d85b768e5bea5778032370f1fb`. Open each link in a fresh tab.
 
 | Original report | Expected | Observed on original | Proposed example and observed result |
 | --- | --- | --- | --- |
@@ -123,9 +123,9 @@ The combined template and fixture limit is 8 KiB of UTF-8. Keep the fixture shal
 
 For a shareable reproduction, see [Playground links through MCP](playground-mcp.md). For exact documentation, use [search_docs and get_docs](../apps/mcp/README.md) with a pinned version and revision.
 
-[binding-original]: https://play.kiem.build/#code=2.eJxdzrENAjEMheFVItdwXNroRMEI1Gmsw1IiOZco8UERZQN2YAY2YwRMS2n9n6zXQSgVRiFwsAR77t1IFGIzxnLSGw5wQ0Gt3YMWJg_OwwVbZPN5Pd8ehpq1NSXBmm7WzLk6I4T6RFPKEvMGTupOCnMqkamqnqd5skfkEnCys8pS6R7pcd03iek36E-ML6GIOCs
-[binding-proposed]: https://play.kiem.build/#code=2.eJxdzrENwjAQheFVrKshxK0VUTACtZtTOCmWzrFlX6CwvAE7MAObMQIXSsqn_yteA6GYGYXAwbTYc2tGgjCZ3qeTbjjADQW1Ng-_4sF5uGANbD6v59tDVzPXqmSxppk5cSrOCCGbPcUkIa3gpGykMMUcmIrqcRgHe0TOCw52VJkL3QM9rtsqIe6H_kT_AqGPOCs
-[data-original]: https://play.kiem.build/#code=2.eJxdzbsOAiEQheFXmUy9IrRk4xvYWNOQdSIk3MKOWhDe3XHLLU--PzkDmXJLngktrsHcxgCOnAjmXK-yccGnZy86HB7i0Dq8x8IOlym87btoMDBgq6l2C69OVOCwmltM1CXQSitz8akFr4wWa50-kb6Pd-GY__enYv4ALJswgw
-[data-proposed]: https://play.kiem.build/#code=2.eJxdzbsOAiEQheFXmUytCC3Z-AY21jRknQgJt7CjFoR3d3bLLU--PzkDmXJLngktLsHcxwCOnAjmXG6y8YIvz150ODzEoXX4iIUdTtF12wSDgQFrTbVbeHeiAofV3GKiLoFWWpmrTy14ZbRY6_SN9Ht-Cse8v5-K-QcIZTBX
-[click-original]: https://play.kiem.build/#code=2.eJxdz70OwiAQAOBXISwu0tK1oSS-gnMXpKcS-Qs96kD67lJbF7fL3Xd_hSK4aBUC7alwyngyKVRsxpoaTmWkOmSPI-35epLilhHDQYJn2hr9Gg7D2EjlZZpI8CDaXUoRMsaMe8eibIYfr5iLdi9L0W6rJT3TDdZTylpjPc81PCYU4lR6GM8s3LEnXQJHvii4aCykKnnDm44pG5-q6XitxQSLgfe1rjNu-_BPrB-SClSS
-[click-proposed]: https://play.kiem.build/#code=2.eJxdz70OgjAQAOBXabo4IFBWUpr4Cs4stZza2L-UKw4N724RXNwud9_9ZYpgg5EItKfcSu3IJFHWM5bUcMojVT45HGnP1pPgt4ToD-JdrYxWr-EwVTVScZkm4h3wdpeC-4Qh4d6xSJPgxwtmvN3LgrfbakHPdIPllLyWWM1zCY8JmVgZH9rVBu7Yky6CJV_kbdAGYpGsYU1XSxOesulYqYUIi4b3tazTdvvwT6wfjzxUjg
+[binding-original]: https://play.kiem.build/#code=2.eJxdzrENAjEMheFVItdwXNroRMEI1Gmsw1IiOZco8UERZQN2YAY2YwRMS2n9n6zXQSgVRiFwsAR77t1IFGIzxnLSGw5wQ0Gt3YMWJg_OwwVbZPN5Pd8ehpq1NSXBmm7WzLk6I4T6RFPKEvMGTupOCnMqkamqnqd5skfkEnCyVmWpdI_0uO6bxPQb9CfGF6GwOC0
+[binding-proposed]: https://play.kiem.build/#code=2.eJxdzrENwjAQheFVrKshxK0VUTACtZtTOCmWzrFlX6CwvAE7MAObMQIXSsqn_yteA6GYGYXAwbTYc2tGgjCZ3qeTbjjADQW1Ng-_4sF5uGANbD6v59tDVzPXqmSxppk5cSrOCCGbPcUkIa3gpGykMMUcmIrqcRgHe0TOCw7WqsyF7oEe122VEPdDf6J_AaG3OC0
+[data-original]: https://play.kiem.build/#code=2.eJxdzTsKwzAQRdGtDFM7itUKkx2kSa1GOEMk0A95khRCe_fYpcvHufA6MqUaHRMaXLx-9A4cOBKMsdxl44Rvx060WzzForH4DJktTkN43TZRr6HDWmJpBj6NKMNpJdUQqUkwq1npm4vVO6W1WG30C_R_fTOHdNxfirEDLMMwhQ
+[data-proposed]: https://play.kiem.build/#code=2.eJxdzbsKAjEQheFXGabWuGnD4hvYWKcJ62ACuZEdtRjy7o5bWh6-H44gU-k5MKHDNdqrCHDiTDDnetGNJ3wEDqri8RCPzuMtVfY4Vbd9V4wWBLaW23DwHEQVDmulp0xDg8Usxp5D7jEYa9X6oHeiz_1VOZXf-18xvwiNMFk
+[click-original]: https://play.kiem.build/#code=2.eJxdz70OwiAQAOBXISwu0pa1oSS-gnMXpKcS-Qs96kD67lJbF7fL3Xd_hSK4aBUC7alwyngyKVRsxpoaTmWkOmSPI-279STFLSOGgwTPtDX6NRyGsZHKyzSR4EG0u5QiZIwZ945F2Qw_XnEn2r0sRbutlvRMN1hPKWuN9TzX8JhQiFPpYTyzcMee8ASOfFFw0VhIVXZN13CmbHyqhvNaiwkWA-9rXWfc9uGfWD-SMlSU
+[click-proposed]: https://play.kiem.build/#code=2.eJxdzzsOwjAMANCrRFkYSj9ZqzQSV2DuElIDEfkpdcoQ9e6ktCxslv38yxTBBiMRaE-5ldqRSaKsZyyp4ZRHqnxyONK-W0-C3xKiP4h3tTJavYbDVNVIxWWaiHfA210K7hOGhHvHIk2CHy-44-1eFrzdVgt6phssp-S1xGqeS3hMyMTK-NCuNnDHnrAIlnyRt0EbiEV2TdewWprwlA1jpRYiLBre17JO2-3DP7F-AI9kVJA

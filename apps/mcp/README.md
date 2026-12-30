@@ -36,7 +36,7 @@ for a large page. Searches return up to 10 results.
 
 `explain_error({ code, phase?, version?, revision? })` uses the same release selection. Send identifiers only. Ambiguous codes return version-specific choices. A registered phase includes a source link even when there is no reviewed explanation. Read the [diagnostic workflow](../../docs/build-with-ai.md#explain-one-diagnostic-locally-or-by-code) before applying local fixes.
 
-The default is the newest indexed release (currently 0.0.1-alpha.10).
+The default is the newest indexed release (currently 0.0.1-alpha.11).
 Search for `kiem add motion` to find the opt-in command. Earlier snapshots
 (`0.0.1-alpha.4`, `0.0.1-alpha.5` and `0.0.1-alpha.6`) predate Motion.
 An optional `v` prefix is accepted.

@@ -138,6 +138,8 @@
             <label for="play-steps">Which clicks or other steps reproduce the problem?</label>
             <p id="play-steps-help">The preview starts over when the link opens. Include any values you typed.</p>
             <textarea id="play-steps" rows="2" aria-describedby="play-steps-help" autocomplete="off"></textarea>
+            <label for="play-observed">What happened instead? (optional)</label>
+            <textarea id="play-observed" rows="2" placeholder="The counter went down when I clicked Add water." autocomplete="off"></textarea>
             <label for="play-markdown">Markdown to share</label>
             <textarea id="play-markdown" rows="6" readonly spellcheck="false"></textarea>
             <div class="play-actions">

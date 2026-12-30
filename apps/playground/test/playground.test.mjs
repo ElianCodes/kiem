@@ -10,7 +10,7 @@ import { JSDOM } from 'jsdom'
 import { motionCatalog } from '../../../scripts/docs/motion.mjs'
 import { examples } from '../browser/examples.js'
 import { decodeShare, encodeShare, readShare } from '../browser/share.js'
-import { defaults, previousBuild } from '../browser/builds.js'
+import { alpha9, defaults, previousBuild } from '../browser/builds.js'
 import { reproduction } from '../browser/report.js'
 import { assertHighlight, examples as highlights } from '../../../test/fixtures/highlight.mjs'
 import { candidate, evidence, release, reports } from '../../../test/fixtures/playground-reports.mjs'
@@ -539,6 +539,15 @@ test('bug review snapshots a fresh broken edit with Unicode and nested fragment 
   assert.equal(url.searchParams.get('version'), 'Kiem ' + version + ' compiler · Preview runtime ' + defaults.previewRuntime)
   assert.equal(url.searchParams.get('reproduce'), steps)
   assert.ok(url.searchParams.get('actual').includes(d.message))
+  assert.equal(url.searchParams.get('area'), 'Website and playground')
+  assert.ok(el('markdown').value.includes(url.searchParams.get('area')))
+  const template = readFileSync(new URL('../../../.github/ISSUE_TEMPLATE/01-bug.yml', import.meta.url), 'utf8')
+  assert.ok(template.split('id: area')[1].split('validations:')[0].includes('- ' + url.searchParams.get('area') + '\n'))
+  el('observed').value = 'First edit after starting the example.'
+  el('observed').dispatchEvent(new window.Event('input'))
+  const combined = new URL(el('draft').href).searchParams.get('actual')
+  assert.equal(combined, url.searchParams.get('actual') + '\n\n' + el('observed').value)
+  assert.ok(el('markdown').value.includes(el('observed').value))
   assert.ok(el('markdown').value.includes(steps))
   el('copy-markdown').click()
   await until(() => el('feedback').textContent.includes('copied'))
@@ -609,6 +618,22 @@ test('a late compiler error never attaches to a corrected draft or a runtime rep
   const url = new URL(el('draft').href)
   assert.equal(url.searchParams.has('actual'), false)
   assert.equal(url.searchParams.get('reproduce'), el('steps').value)
+  const note = 'I saw −1 & café 🌱 instead of 1.\nThe preview reset on reload.'
+  el('observed').value = note
+  el('observed').dispatchEvent(new window.Event('input'))
+  const next = new URL(el('draft').href)
+  assert.equal(next.searchParams.get('actual'), note)
+  assert.equal(next.searchParams.get('reproduce'), el('steps').value)
+  assert.equal(next.searchParams.get('playground'), url.searchParams.get('playground'))
+  assert.ok(el('markdown').value.includes(note))
+  el('observed').value = note.repeat(200)
+  el('observed').dispatchEvent(new window.Event('input'))
+  assert.equal(el('draft').hasAttribute('href'), false)
+  assert.ok(el('markdown').value.includes(note.repeat(200)))
+  el('close').click()
+  el('report').click()
+  assert.equal(el('observed').value, '')
+  assert.equal(new URL(el('draft').href).searchParams.has('actual'), false)
   assert.equal(new URL(url.searchParams.get('playground')).hash, encodeShare(examples[0]))
 })
 
@@ -745,27 +770,31 @@ test('leaving a shared example protects uncopied changes on either side', async 
   await until(() => el('frame').srcdoc.includes('Build a compiler'))
 })
 
-test('offline replay compares two actual compiler releases without changing the source link', async t => {
+test('offline replay compares three compiler releases without changing the source link', async t => {
   const inputs = { template: '<script type="application/ld+json">{{ graph }}</script>', data: '{"graph":{}}', css: '' }
-  const earlier = { compiler: previousBuild.version, previewRuntime: previousBuild.version }
+  const earlier = { compiler: alpha9.version, previewRuntime: alpha9.version }
   const hash = encodeShare(inputs, earlier)
   const { el, window, until, copied } = page(t, hash, 'file:///local/playground.html')
   // Alpha.9 parses this as an ordinary script. The playground still blocks scripts.
   await until(() => el('status').textContent.includes('PREVIEW_RESTRICTED'))
-  assert.ok(el('requested').textContent.includes(previousBuild.version))
-  assert.equal(el('compiler').value, previousBuild.version)
-  assert.equal(el('runtime').value, previousBuild.version)
+  assert.ok(el('requested').textContent.includes(alpha9.version))
+  assert.equal(el('compiler').value, alpha9.version)
+  assert.equal(el('runtime').value, alpha9.version)
   assert.doesNotMatch(el('frame').srcdoc, /<script/)
-  // Alpha.10 diagnoses the literal interpolation at compile time.
-  el('compiler').value = defaults.compiler
-  el('compiler').dispatchEvent(new window.Event('change'))
-  await until(() => el('status').textContent.includes('JSON_SCRIPT_INTERPOLATION'))
-  assert.ok(el('running').textContent.includes('Running compiler ' + defaults.compiler))
-  assert.ok(el('running').textContent.includes('Preview runtime ' + earlier.previewRuntime))
-  assert.equal(window.location.hash, hash)
+  // Alpha.10 and alpha.11 emit the same diagnostic but keep independent identities.
+  for (const compiler of [previousBuild.version, defaults.compiler]) {
+    el('compiler').value = compiler
+    el('compiler').dispatchEvent(new window.Event('change'))
+    await until(() => el('status').textContent.includes('JSON_SCRIPT_INTERPOLATION'))
+    assert.ok(el('running').textContent.includes('Running compiler ' + compiler))
+    assert.ok(el('running').textContent.includes('Preview runtime ' + earlier.previewRuntime))
+    assert.equal(window.location.hash, hash)
+    el('share').click()
+    assert.deepEqual(readShare(copied()), { inputs, requested: { ...earlier, compiler } })
+  }
   el('report').click()
   const url = new URL(el('draft').href)
-  assert.ok(url.searchParams.get('version').includes('Requested Kiem ' + previousBuild.version))
+  assert.ok(url.searchParams.get('version').includes('Requested Kiem ' + alpha9.version))
   assert.ok(el('markdown').value.includes('JSON_SCRIPT_INTERPOLATION'))
   assert.deepEqual(readShare(new URL(url.searchParams.get('playground')).hash), {
     inputs, requested: { compiler: defaults.compiler, previewRuntime: earlier.previewRuntime },
@@ -779,6 +808,18 @@ test('offline replay compares two actual compiler releases without changing the 
   assert.equal(window.location.hash, hash)
   const replay = page(t, copied())
   await replay.until(() => replay.el('status').textContent.includes('JSON_SCRIPT_INTERPOLATION'))
+})
+
+test('the previous pinned compiler and runtime survive copying a working offline example', async t => {
+  const requested = { compiler: '0.0.1-alpha.10', previewRuntime: '0.0.1-alpha.10' }
+  const inputs = { template: '<h1>{{ title }}</h1>', data: '{"title":"Pinned"}', css: '' }
+  const hash = encodeShare(inputs, requested)
+  const { el, until, copied } = page(t, hash, 'file:///local/playground.html')
+  await until(() => el('frame').srcdoc.includes('<h1>Pinned</h1>'))
+  assert.equal(el('compiler').value, requested.compiler)
+  assert.equal(el('runtime').value, requested.previewRuntime)
+  el('share').click()
+  assert.equal(copied(), hash)
 })
 
 test('an unavailable compiler or runtime requires an explicit retry and leaves the original link intact', async t => {

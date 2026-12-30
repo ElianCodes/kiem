@@ -15,6 +15,7 @@ For exact file and line links, use `explain_error` with the code, version and ph
 | 0.0.1-alpha.8 | 151 | 176 |
 | 0.0.1-alpha.9 | 164 | 189 |
 | 0.0.1-alpha.10 | 209 | 236 |
+| 0.0.1-alpha.11 | 210 | 238 |
 | main | 210 | 238 |
 
 The original alpha.4 directory found 4 of the 83 distinct literal first arguments to `issue`. The inventory also follows conditional codes, CLI summaries, browser state checks, warnings and adapters. Regenerate after `npm run build` with `node scripts/docs/diagnostics.mjs --write` in a checkout with all release tags.

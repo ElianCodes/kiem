@@ -9,7 +9,12 @@ test('a late retry cannot promote an older snapshot or leak main', () => {
   const lookup = catalog([...indexes].reverse())
   const args = { query: 'data-show' }
   const latest = lookup('search_docs', args)
-  assert.equal(latest.version, '0.0.1-alpha.10')
+  assert.equal(latest.version, '0.0.1-alpha.11')
+  assert.equal(lookup('search_docs', { query: 'connect mcp cursor' }).results[0]?.id, 'build-with-ai#connect')
+  const alpha10 = lookup('search_docs', { query: 'data-json', version: 'v0.0.1-alpha.10' })
+  assert.equal(alpha10.version, '0.0.1-alpha.10')
+  assert.equal(alpha10.results[0]?.id, 'templates#bindings')
+  assert.notEqual(alpha10.revision, latest.revision)
   const alpha9 = lookup('get_docs', { topic: 'routing#collection', version: 'v0.0.1-alpha.9' })
   assert.equal(alpha9.version, '0.0.1-alpha.9')
   assert.doesNotMatch(alpha9.markdown, /kiem add blog/)

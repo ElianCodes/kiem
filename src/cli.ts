@@ -61,7 +61,7 @@ const help = `Kiem ${pkg.version}   ·   Static HTML with opt-in interactivity
   -v, --version  Print the installed version`
 
 const commands: Record<string, { min?: number; max?: number; options?: string[] }> = {
-  create: { max: 1, options: ['dry-run', 'template', 'add', 'git', 'no-git', 'install', 'no-install', 'yes'] },
+  create: { max: 1, options: ['dry-run', 'template', 'add', 'agents', 'git', 'no-git', 'install', 'no-install', 'yes'] },
   add: { min: 1, max: Infinity, options: ['dry-run'] },
   list: {},
   update: { min: 1, max: Infinity, options: ['dry-run'] },
@@ -94,6 +94,7 @@ const options = {
   'dry-run': { type: 'boolean' },
   template: { type: 'string' },
   add: { type: 'string', multiple: true },
+  agents: { type: 'string', multiple: true },
   git: { type: 'boolean' },
   'no-git': { type: 'boolean' },
   install: { type: 'boolean' },

@@ -1,0 +1,7 @@
+# Working on this Kiem site
+
+- Read package.json and run `npm run --silent kiem -- version --json` first. The local `kiem` alias can resolve to `@kiemlabs/kiem`. Use the installed version and the project's package manager.
+- Prefer the matching [Kiem docs](https://kiem.build/docs/) or a matching cached export. If using Kiem Docs MCP, pass the exact version to `search_docs` and `get_docs` and check the revision. Offline or missing that release, use local help, examples and checks. Flag uncertainty. Keep private source, paths and diagnostics local.
+- Follow existing page, component and layout conventions. Use `data-if` for render-time data such as a blog post flag. Use `data-show` for visibility driven by browser state, such as a warning when a counter drops below zero.
+- Review project scripts before running them. Run the project's preparation, check and build steps when applicable. `npm run --silent kiem -- check --json` runs the bare CLI and can miss generated inputs or a separate type check. Apply a suggested edit only if the current source range still matches `edit.before`. Check again.
+- For a static route, run `npm run kiem -- check / --static --max-js 0` with its actual path. Trace an interactive page with `npm run kiem -- why / --js`. Inspect the rendered metadata and flags. Test counter clicks and menu focus, keys and expanded state in a browser. Report any checks you skipped.

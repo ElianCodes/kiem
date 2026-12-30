@@ -204,11 +204,25 @@ test('kiem.build uses the local Kiem compiler, route budgets and Cloudflare adap
     }
   }
   assert.deepEqual(edited, new Set(Object.keys(excerpts)))
+  const ai = pages.get('/docs/build-with-ai/')
+  const references = [
+    'https://github.com/Kiemlabs/kiem/blob/main/templates/agents/AGENTS.md',
+    'https://github.com/Kiemlabs/kiem/tree/main/skills/kiem',
+    'https://github.com/Kiemlabs/kiem/blob/main/docs/build-with-ai.md',
+    'https://cursor.com/docs/context/mcp',
+    'https://code.claude.com/docs/en/mcp',
+    'https://code.visualstudio.com/docs/agents/reference/mcp-configuration',
+    'https://developers.openai.com/codex/mcp/',
+  ]
+  for (const url of references) assert.ok(ai.querySelector('article a[href="' + url + '"]'), url)
+  for (const file of ['templates/agents/AGENTS.md', 'skills/kiem/SKILL.md', 'docs/build-with-ai.md'])
+    assert.ok(existsSync(new URL('../' + file, import.meta.url)), file)
   for (const doc of pages.values()) {
     for (const url of external) assert.ok(doc.querySelector('a[href="' + url + '"]'), url)
     assert.equal(doc.querySelector('nav.primary a[href="https://play.kiem.build/"]').textContent, 'Playground')
     assert.equal(doc.querySelector('script[src*="play.js"],#playground'), null)
     for (const link of doc.links) {
+      if (doc === ai && references.includes(link.href)) continue
       if (galleryLinks.has(link) || guideLinks.includes(link) || link === migrationExample) continue
       if (motionLinks.has(link.href) || link === imageExample || link === migration || external.includes(link.href) || (collection.contains(link) && sources.includes(link.href))) continue
       const target = pages.get(link.pathname)

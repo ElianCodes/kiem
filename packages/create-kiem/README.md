@@ -12,7 +12,8 @@ Omit `my-site` to choose a project name in the terminal. Use **↑ / ↓** to mo
 
 1. Choose **Minimal** for one static homepage or **Demo** for a working `Counter.kiem`.
 2. Select integrations with **Space**. Choose from Tailwind CSS, Markdown, Node.js, Cloudflare, Netlify, Vercel and experimental Motion. Select one host. Netlify and Vercel support static sites. Press **Enter** with nothing selected to skip integrations. You can add them later with `npm run kiem -- add tailwind`.
-3. Choose whether to initialize a local Git repository and install dependencies. Both default to **Yes** in the terminal. If you skip installation, run `npm install` in your new project before starting the dev server.
+3. Optionally select project instructions and any clients that should use the public Kiem Docs MCP server. Press **Enter** without selecting anything to skip this step.
+4. Choose whether to initialize a local Git repository and install dependencies. Both default to **Yes** in the terminal. If you skip installation, run `npm install` in your new project before starting the dev server.
 
 ```sh
 cd my-site
@@ -38,6 +39,7 @@ npm create kiem my-site -- --template demo --add tailwind,markdown --git --insta
 | --- | --- |
 | `--template minimal` or `--template demo` | Choose the starting page. |
 | `--add tailwind,markdown` | Choose from `tailwind`, `markdown`, `node`, `cloudflare`, `netlify`, `vercel` and `motion`. Repeat `--add` or separate names with commas. Use `--add none` to skip integrations. |
+| `--agents instructions,cursor` | Select `instructions`, `cursor`, `claude`, `vscode` or `codex`. Repeat the flag or separate choices with commas. Use `--agents none` to skip this step. |
 | `--git` or `--no-git` | Initialize a local repository or skip Git. |
 | `--install` or `--no-install` | Install dependencies now or leave installation to you. |
 | `--yes` or `-y` | Use defaults for unanswered questions. |
@@ -45,7 +47,30 @@ npm create kiem my-site -- --template demo --add tailwind,markdown --git --insta
 | `--json` | Print a machine-readable result. |
 | `--root <dir>` | Use a different parent directory. |
 
-In CI, outside an interactive terminal or with `--yes`, `--dry-run` or `--json`, Kiem skips questions. Unspecified options default to the minimal template, no integrations, no Git and no installation. In `npm create --yes kiem my-site -- --yes --install` the first `--yes` lets npm fetch the generator and the second skips Kiem’s questions.
+In CI, outside an interactive terminal or with `--yes`, `--dry-run` or `--json`, Kiem skips questions. Unspecified options default to the minimal template, no integrations, no agent files, no Git and no installation. In `npm create --yes kiem my-site -- --yes --install` the first `--yes` lets npm fetch the generator and the second skips Kiem’s questions.
+
+## Optional project instructions and Docs MCP
+
+Preview the exact file names and contents under `agents` in the JSON report. After reviewing them, create the same project with the second command. Drop any clients you do not use.
+
+```sh
+npm create kiem my-site -- --agents instructions,cursor,claude,vscode,codex --dry-run --json
+npm create kiem my-site -- --agents instructions,cursor,claude,vscode,codex --yes
+```
+
+| Choice | File in the new site | What it adds |
+| --- | --- | --- |
+| `instructions` | `AGENTS.md` | A local workflow for checking versions, diagnostics and JavaScript budgets. Works offline. |
+| `cursor` | `.cursor/mcp.json` | A [Cursor](https://cursor.com/guides/coding-agent-mcp) server in `mcpServers`. |
+| `claude` | `.mcp.json` | A [Claude Code](https://code.claude.com/docs/en/mcp) project HTTP server in `mcpServers`. Other clients can discover this shared file. |
+| `vscode` | `.vscode/mcp.json` | A [VS Code](https://code.visualstudio.com/docs/agents/reference/mcp-configuration) editor-managed HTTP server in `servers`. |
+| `codex` | `.codex/config.toml` | A [Codex](https://developers.openai.com/codex/mcp/) project server under `mcp_servers`. Codex loads it only after you [trust the project](https://developers.openai.com/codex/config-basic/). |
+
+The wizard lists the selected files before writing. Decline the final confirmation or press **Ctrl+C** to cancel. The generator leaves user settings, permissions and workspace trust alone. Selecting a client adds no dependencies and starts no processes. Git and dependency installation remain separate choices.
+
+Each client entry points `kiem-docs` at `https://mcp.kiem.build/mcp`. Review the settings before connecting. Tool arguments go to a public service. Keep private code and data local. To disconnect, remove just the `kiem-docs` entry in each selected client. You can edit or remove `AGENTS.md` independently.
+
+Kiem rejects duplicate choices, conflicting template files and existing project directories before writing. It leaves even malformed settings untouched. In an existing site, inspect the preview in a fresh directory, validate your configuration and merge only the missing entry by hand. Preserve unrelated servers and your own instructions. A GitHub starter can include its own instructions. Review them before opening it in an agent.
 
 ## Start from a public GitHub repository
 

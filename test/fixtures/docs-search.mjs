@@ -1,6 +1,10 @@
 // Shared by the directory and future retrieval checks. IDs are independent
 // of the site's URL format. A null result means no documented match.
 export const queries = [
+  ['Build with AI', 'build-with-ai#connect'],
+  ['Codex MCP', 'build-with-ai#connect'],
+  ['claude code', 'build-with-ai#connect'],
+  ['llms-full.txt', 'build-with-ai#offline'],
   ['UNSAFE_URL', 'rendering#records'],
   ['KIEM_ORIGIN', 'deployment#proxy'],
   ['KIEM_SHUTDOWN_TIMEOUT_MS', 'deployment#shutdown'],

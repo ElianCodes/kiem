@@ -5,11 +5,12 @@
   </template>
   <img src="/coast-400.svg" srcset="/coast-400.svg 400w, /coast-800.svg 800w"
     sizes="(max-width: 640px) 90vw, 600px" width="600" height="150" alt="Sunset over the coast">
-  <p>Check an address locally. No message will be sent.</p>
+  <p>No message will be sent.</p>
   <form novalidate>
     <label for="email">Reply email</label>
-    <input id="email" type="email" required autocomplete="email" aria-errormessage="error">
-    <p id="error" aria-live="polite"></p>
+    <span id="example">Example: name@example.org</span>
+    <input id="email" type="email" required autocomplete="email" aria-describedby="example">
+    <p id="error" role="alert"></p>
     <button type="submit">Check address</button>
     <p role="status"></p>
   </form>

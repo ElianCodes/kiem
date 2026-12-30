@@ -10,6 +10,6 @@ img { width: 100%; height: auto; display: block; }
 input, button { box-sizing: border-box; max-width: 100%; font: inherit; padding: .5rem; }
 input { display: block; width: 100%; }
 button { color: white; background: #174e45; border: 2px solid currentColor; cursor: pointer; }
-#error { color: #a12040; }
 #error, [role=status] { min-height: 1.5em; }
+#error { color: #a12040; min-height: 3em; }
 .dark #error { color: #ffcf65; }

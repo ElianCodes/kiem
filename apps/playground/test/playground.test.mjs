@@ -13,6 +13,7 @@ import { decodeShare, encodeShare, readShare } from '../browser/share.js'
 import { defaults, previousBuild } from '../browser/builds.js'
 import { reproduction } from '../browser/report.js'
 import { assertHighlight, examples as highlights } from '../../../test/fixtures/highlight.mjs'
+import { candidate, evidence, release, reports } from '../../../test/fixtures/playground-reports.mjs'
 
 const read = file => readFileSync(new URL('../dist/' + file, import.meta.url), 'utf8')
 
@@ -817,3 +818,59 @@ test('older links show unknown original versions and gain an identity only when 
   assert.deepEqual(readShare(new URL(copied()).hash), { inputs, requested: defaults })
   assert.equal(window.location.hash, old)
 })
+
+for (const report of reports) {
+  test('Build with AI reopens the original and proposed ' + report.id + ' examples offline', async t => {
+    const { original, proposed } = evidence(report.id)
+    for (const url of [original, proposed]) {
+      const initial = url === original
+      const inputs = initial ? report.inputs : candidate(report)
+      const { hash } = new URL(url)
+      assert.deepEqual(readShare(hash), {
+        inputs, requested: { compiler: release.version, previewRuntime: release.version },
+      })
+      const { el, until, window } = page(t, hash, 'file:///local/playground.html')
+      for (const key of ['template', 'data', 'css']) {
+        el('tab-' + key).click()
+        assert.equal(el('input').value, inputs[key])
+      }
+      assert.equal(el('motion').checked, !!inputs.motion)
+      el('tab-diagnostics').click()
+      await until(() => el('result').textContent)
+      const { diagnostics } = JSON.parse(el('result').textContent)
+      const expected = initial && report.diagnostic
+      if (expected) {
+        for (const [field, value] of Object.entries(expected)) assert.equal(diagnostics[0][field], value)
+      } else {
+        assert.deepEqual(diagnostics, [])
+      }
+      if (initial) {
+        el('report').click()
+        el('steps').value = report.steps
+        el('steps').dispatchEvent(new window.Event('input'))
+        const draft = new URL(el('draft').href)
+        assert.equal(draft.searchParams.get('playground'), original)
+        assert.equal(draft.searchParams.get('reproduce'), report.steps)
+        if (expected) assert.ok(draft.searchParams.get('actual').includes(expected.code))
+        else assert.equal(draft.searchParams.has('actual'), false)
+        el('close').click()
+      }
+      assert.equal(window.location.hash, hash)
+      if (report.diagnostic) {
+        if (!initial) assert.equal(JSDOM.fragment(el('frame').srcdoc).querySelector('h1').textContent, report.expected)
+        continue
+      }
+      // Only run our checked-in counter fixture after verifying every input.
+      // Passing validate_template alone cannot establish the interaction result.
+      const preview = new JSDOM(el('frame').srcdoc, { runScripts: 'dangerously' })
+      t.after(() => preview.window.close())
+      await new Promise(resolve => preview.window.addEventListener('load', resolve, { once: true }))
+      const doc = preview.window.document
+      const count = doc.querySelector('output')
+      assert.equal(count.textContent, '0')
+      assert.equal(doc.querySelector('button').textContent, 'Add one')
+      doc.querySelector('button').click()
+      assert.equal(count.textContent, initial ? report.actual : report.expected)
+    }
+  })
+}

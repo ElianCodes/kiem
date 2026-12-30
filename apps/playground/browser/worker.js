@@ -1,47 +1,10 @@
 import * as current from 'replay/current'
 import * as previous from 'replay/previous'
 import { currentBuild, previousBuild } from './builds.js'
-import { compileSnippet, problem, readFixture, renderSnippet } from './snippet.js'
-import { parseFragment } from 'parse5'
-import { emptyMotion, isMotionAttribute, planMotion } from 'replay/motion'
+import * as motion from 'replay/motion'
+import { createPreviewWorker } from './preview-worker.js'
 
-function previewPolicy(html) {
-  function check(node) {
-    const name = node.tagName
-    if (['base', 'script', 'iframe', 'object', 'embed', 'frame', 'link', 'applet'].includes(name) ||
-      (name === 'meta' && node.attrs.some(a => a.name === 'http-equiv')) ||
-      node.attrs?.some(a => /^on/i.test(a.name) || a.name === 'srcdoc' ||
-        (['href', 'action', 'formaction'].includes(a.name) && !a.value.startsWith('#'))))
-      problem('PREVIEW_RESTRICTED', 'The preview cannot run scripts or navigate away.', 'Use Kiem state for interaction, local CSS and fragment links.')
-    node.childNodes?.forEach(check)
-    if (node.content) check(node.content)
-  }
-  check(parseFragment(html))
-}
+const preview = createPreviewWorker(version =>
+  version === currentBuild.version ? current : version === previousBuild.version ? previous : null, motion)
 
-self.onmessage = ({ data: { template, data, revision, motion, version } }) => {
-  let ast
-  try {
-    const compiler = version === currentBuild.version ? current : version === previousBuild.version ? previous : null
-    if (!compiler) problem('BUILD_UNAVAILABLE', 'This compiler is unavailable.', 'Choose a retained release.')
-    const values = readFixture(data)
-    const enabled = motion === true
-    ast = compileSnippet(compiler, template, { preserve: enabled ? isMotionAttribute : undefined })
-    const trace = enabled ? planMotion([ast])?.('static') : undefined
-    const html = renderSnippet(compiler, ast, values, { visit: trace?.visit })
-    previewPolicy(html)
-    const sheet = trace?.finish()
-    const { bytes, presets } = sheet?.report ?? emptyMotion()
-    self.postMessage({
-      revision, html, ast, interactive: ast.interactive && /\sdata-state\s*=/i.test(html), diagnostics: [],
-      ...(enabled && { motion: { css: sheet?.css ?? '', bytes, presets } }),
-    })
-  } catch (error) {
-    const d = error.diagnostic ?? {
-      code: 'PREVIEW_ERROR', message: error.message, phase: 'render', severity: 'error',
-      hint: 'Check the structure of the data and template.',
-    }
-    if (d.line) d.origin ??= 'source'
-    self.postMessage({ revision, ast, diagnostics: [d] })
-  }
-}
+self.onmessage = ({ data }) => self.postMessage(preview(data))

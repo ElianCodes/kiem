@@ -204,6 +204,10 @@ test('kiem.build uses the local Kiem compiler, route budgets and Cloudflare adap
     }
   }
   assert.deepEqual(edited, new Set(Object.keys(excerpts)))
+  const testingGuide = pages.get('/docs/forms/').querySelector(
+    'article a[href="https://github.com/Kiemlabs/kiem/blob/main/docs/testing.md"]',
+  )
+  assert.ok(testingGuide && existsSync(new URL('../docs/testing.md', import.meta.url)))
   const ai = pages.get('/docs/build-with-ai/')
   const references = [
     'https://github.com/Kiemlabs/kiem/blob/main/templates/agents/AGENTS.md',
@@ -224,7 +228,7 @@ test('kiem.build uses the local Kiem compiler, route budgets and Cloudflare adap
     assert.equal(doc.querySelector('script[src*="play.js"],#playground'), null)
     for (const link of doc.links) {
       if (doc === ai && references.includes(link.href)) continue
-      if (galleryLinks.has(link) || guideLinks.includes(link) || link === migrationExample) continue
+      if (galleryLinks.has(link) || guideLinks.includes(link) || link === migrationExample || link === testingGuide) continue
       if (motionLinks.has(link.href) || link === imageExample || link === migration || external.includes(link.href) || (collection.contains(link) && sources.includes(link.href))) continue
       const target = pages.get(link.pathname)
       assert.ok(target, link.href)

@@ -3,7 +3,8 @@ import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { defaultManager } from './feature-packages.js'
 import { DiagnosticError, issue } from './diagnostic.js'
-import { create, featuresList, templateOptions, templatesList, validateProjectName } from './scaffold.js'
+import { parseGithubTemplate } from './github-template.js'
+import { create, createGithubSite, featuresList, templateOptions, templatesList, validateProjectName } from './scaffold.js'
 
 export const motionIntro = [
   '  experimental.motion · Native CSS, no added browser JavaScript',
@@ -18,6 +19,8 @@ Choose a template, integrations, Git and dependency installation in the terminal
 With npm create, put generator options after --.
 
   --template minimal|demo   Start with one static page or a working counter
+  --template owner/repo     Read a public GitHub starter, optionally pinned with #ref
+                            Review the source before installing. This mode skips installation.
   --add <features>          Enable tailwind, markdown, node, cloudflare, netlify, vercel or motion (experimental)
                             Separate with commas, repeat --add, or use --add none
   --git, --no-git           Initialize a local Git repository or skip it
@@ -108,16 +111,23 @@ function presets(root: string, name: string | undefined, flags: Options): Partia
       throw issue('USAGE', 'cli', `Choose either --${key} or --no-${key}.`)
   }
   const additions = flags.add?.flatMap(value => value.split(',').map(part => part.trim()))
+  const remote = flags.template?.includes('/') ? flags.template : undefined
+  if (remote) {
+    parseGithubTemplate(remote)
+    if (flags.install) throw issue('USAGE', 'cli', 'Review the GitHub starter before installing dependencies.', {
+      hint: 'Omit --install. Inspect the new project before running the package manager.',
+    })
+  }
   const initial = templateOptions({
-    template: flags.template,
+    template: remote ? undefined : flags.template,
     features: additions?.length === 1 && additions[0] === 'none' ? [] : additions,
   })
   return {
     name: name === undefined ? undefined : validateProjectName(root, name),
-    template: flags.template === undefined ? undefined : initial.template,
-    features: flags.add ? initial.features : undefined,
-    git: flags.git ?? (flags['no-git'] ? false : undefined),
-    install: flags.install ?? (flags['no-install'] ? false : undefined),
+    template: flags.template,
+    features: flags.add || remote ? initial.features : undefined,
+    git: flags.git ?? (remote || flags['no-git'] ? false : undefined),
+    install: flags.install ?? (remote || flags['no-install'] ? false : undefined),
   }
 }
 
@@ -233,7 +243,10 @@ export async function createSite(root: string, name: string | undefined, flags: 
   const choices = prompt ? await interactive(root, name, flags, wizard) : await chooseProject(root, name, flags)
   if (!choices) return
   const { git, install } = choices
-  const plan = create(root, choices.name, dry, choices)
+  const remote = choices.template.includes('/')
+    ? await createGithubSite(root, choices.name, choices.template, choices.features, dry)
+    : undefined
+  const plan = remote ?? create(root, choices.name, dry, choices)
   const cwd = join(root, plan.name)
   const manager = defaultManager()
   const dev = { npm: 'npm run dev', pnpm: 'pnpm dev', yarn: 'yarn dev', bun: 'bun --bun run dev', deno: 'deno task dev' }[manager]
@@ -245,6 +258,10 @@ export async function createSite(root: string, name: string | undefined, flags: 
   const summary = [plan.template, ...plan.features, ...(git ? ['git init'] : []), ...(install ? [manager + ' install'] : [])]
   const lines = [
     `${dry ? 'Planned' : 'Created'} ${plan.name}  ·  ${summary.join(' · ')}`,
+    ...(remote ? [
+      '  GitHub  ' + remote.source.repository + '#' + remote.source.revision,
+      '  Review this starter before installing or running it. Kiem generates fresh scripts and dependencies.',
+    ] : []),
     ...plan.files.map(file => '  ' + file),
   ]
   if (nextSteps) lines.push('', ...nextSteps.map(step => '  ' + step), '',

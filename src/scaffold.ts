@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer'
 import { validateAdapters, resolveAdapter } from './adapter-packages.js'
 import { prepareInstall, prepareRemoval, type Installer } from './install-features.js'
 import { featurePlan, featuresList, featureDependencies, projectManifest, type Extracted } from './feature-packages.js'
@@ -8,6 +9,8 @@ import {
   existsSync,
   lstatSync,
   mkdirSync,
+  mkdtempSync,
+  rmSync,
   readFileSync,
   realpathSync,
   renameSync,
@@ -81,7 +84,10 @@ function hostActionPath(path: unknown) {
 function config(root: string): Config {
   const path = destination(root, configFile)
   if (!existsSync(path)) return {}
-  const text = readFileSync(path, 'utf8')
+  return parseConfig(readFileSync(path, 'utf8'))
+}
+
+function parseConfig(text: string): Config {
   let value
   try {
     value = JSON.parse(text)
@@ -510,6 +516,19 @@ export function templateOptions(options: TemplateOptions) {
 export function create(root: string, name: string, dryRun = false, options: TemplateOptions = {}, registry?: Extracted) {
   validateProjectName(root, name)
   const { template, features } = templateOptions(options)
+  const { files, plan } = projectDefaults(root, name, features, registry)
+  if (features.length) {
+    const settings: Config = {}
+    enable(settings, features)
+    files[name + '/' + configFile] = json(settings)
+  }
+  for (const file of templates[template]) {
+    files[name + '/' + file] = readFileSync(join(framework, 'templates', template, file))
+  }
+  return { ...generate(root, files, dryRun), name, template, features, ...plan }
+}
+
+function projectDefaults(root: string, name: string, features: string[], registry?: Extracted) {
   const plan = featurePlan(join(root, name), features, registry)
   const pkg = JSON.parse(readFileSync(join(framework, 'package.json'), 'utf8'))
   const local = existsSync(join(framework, 'src', 'scaffold.ts'))
@@ -554,15 +573,65 @@ export function create(root: string, name: string, dryRun = false, options: Temp
       },
     })
   }
-  if (features.length) {
-    const settings: Config = {}
-    enable(settings, features)
-    files[name + '/' + configFile] = json(settings)
+  return { files, plan }
+}
+
+// A starter supplies source, never the installer, package manager or task definitions.
+// A project with other dependencies needs a full clone and a manual dependency review.
+function checkStarterManifest(bytes: Uint8Array) {
+  try {
+    const pkg = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
+    const record = (value: unknown) => value && typeof value === 'object' && !Array.isArray(value)
+    const allowed = new Set(['kiem', ...featuresList.filter(f => f !== 'motion').map(f => '@kiemlabs/' + f)])
+    if (record(pkg) && !Object.hasOwn(pkg, 'workspaces') &&
+        ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies'].every(field =>
+          pkg[field] === undefined || (record(pkg[field]) && Object.keys(pkg[field]).every(key => allowed.has(key))))) return
+  } catch { /* Do not print untrusted manifest contents. */ }
+  throw issue('UNSUPPORTED_TEMPLATE', 'scaffold', 'Expected a single project with only official Kiem dependencies.', {
+    file: 'package.json', hint: 'Clone this repository separately to review its dependencies and scripts.',
+  })
+}
+
+export async function createGithubSite(
+  root: string, name: string, template: string, additions: string[], dryRun: boolean, request = fetch,
+) {
+  validateProjectName(root, name)
+  const { fetchGithubTemplate } = await import('./github-template.js')
+  const { repository, revision, files: source } = await fetchGithubTemplate(template, request)
+  const manifest = source.get('package.json')
+  if (manifest) checkStarterManifest(manifest)
+  if (![...source.keys()].some(path => path.startsWith('src/pages/') && isPageFile(path)))
+    throw issue('UNSUPPORTED_TEMPLATE', 'scaffold', 'No Kiem pages found in the repository.', {
+      hint: 'Choose a repository with a page in src/pages at its root.',
+    })
+
+  const configBytes = source.get(configFile)
+  const settings = configBytes ? parseConfig(Buffer.from(configBytes).toString('utf8')) : {}
+  enable(settings, uniqueFeatures(additions, '--add'))
+  cloudflareBindings(settings)
+  redirectConfig(settings)
+  const features = featuresList.filter(f => (f === 'motion' ? settings.experimental : settings)?.[f] === true)
+  const { files, plan } = projectDefaults(root, name, features)
+  for (const [path, bytes] of source) {
+    if (path === 'package.json' || path === '.gitignore' || path === configFile) continue
+    files[name + '/' + path] = Buffer.from(bytes)
   }
-  for (const file of templates[template]) {
-    files[name + '/' + file] = readFileSync(join(framework, 'templates', template, file))
+  if (configBytes || features.length) files[name + '/' + configFile] = json(settings)
+
+  // A slow download or a failed write must never expose a partial project.
+  validateProjectName(root, name)
+  const result = generate(root, files, true)
+  if (!dryRun) {
+    const staging = mkdtempSync(join(root, '.kiem-create-'))
+    try {
+      generate(staging, files, false)
+      validateProjectName(root, name)
+      renameSync(join(staging, name), join(root, name))
+    } finally {
+      rmSync(staging, { recursive: true, force: true })
+    }
   }
-  return { ...generate(root, files, dryRun), name, template, features, ...plan }
+  return { ...result, dryRun, name, template, features, ...plan, source: { repository, revision } }
 }
 
 /** An explicit production origin opts a project into static discovery files. */

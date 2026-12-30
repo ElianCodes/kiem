@@ -210,10 +210,9 @@ function waitForRegistry(ms, target, reason) {
 // Check every immutable version before any upload. An interrupted
 // upload can be retried from the same commit without republishing the first.
 export async function publishPackages(packages, lookup, publish, wait = waitForRegistry, promote, activate) {
-  // Eight packages can require 24 sequential visibility checks. Leave five
-  // minutes of the 15-minute CI job for setup and npm writes, and never let
-  // one missing version or tag consume more than the original six minutes.
-  let remaining = 10 * 60_000
+  // Keep six minutes per missing version/tag. Allow for three slow candidate
+  // batches plus tag propagation, reserving five minutes for setup and writes.
+  let remaining = 20 * 60_000
   async function check(pkg, ref) {
     const target = pkg.name + '@' + (ref ?? pkg.version)
     const reserve = Math.max(0, remaining - 6 * 60_000)
@@ -241,14 +240,20 @@ export async function publishPackages(packages, lookup, publish, wait = waitForR
   }
   assert.ok(packages.length && packages.every(pkg => pkg.version === packages[0].version),
     'All packages must share one release version')
-  const pending = []
+  const pending = new Set()
   for (const pkg of packages) {
-    if (!await check(pkg)) pending.push(pkg)
+    if (!await check(pkg)) pending.add(pkg)
     else console.log('Already verified ' + pkg.name + '@' + pkg.version + ', skipping upload.')
   }
-  for (const pkg of pending) {
-    await publish(pkg)
-    await check(pkg, pkg.version)
+  // The six independent integrations can propagate together. Keep npm writes
+  // serial and preserve the framework and installer verification barriers,
+  // even when a retry skips either of those packages.
+  const groups = packages.length === 1 ? [packages]
+    : [[packages[0]], packages.slice(1, -1), [packages.at(-1)]]
+  for (const group of groups) {
+    const uploads = group.filter(pkg => pending.has(pkg))
+    for (const pkg of uploads) await publish(pkg)
+    for (const pkg of uploads) await check(pkg, pkg.version)
   }
   // The candidate tag is public, but neither install channel moves until
   // every immutable version has been verified. Re-run safely after interruption.

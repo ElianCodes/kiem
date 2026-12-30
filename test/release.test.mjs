@@ -238,6 +238,45 @@ test('all public packages tolerate registry lag across candidate, alpha and late
   assert.ok(elapsed <= 10 * 60_000)
 })
 
+test('slow candidate replication overlaps only for integrations and keeps the installer last', async () => {
+  const packages = releasePackages().map(({ name }) => ({ name, version: pair[0].version, integrity: name + '-hash' }))
+  const registry = new Map()
+  let elapsed = 0
+  const lookup = name => registry.get(name) <= elapsed ? name + '-hash' : null
+  const upload = pkg => {
+    if (pkg !== packages[0]) assert.equal(lookup(packages[0].name), packages[0].integrity)
+    if (pkg === packages.at(-1)) {
+      for (const { name, integrity } of packages.slice(1, -1)) assert.equal(lookup(name), integrity)
+    }
+    registry.set(pkg.name, elapsed + 210_000)
+  }
+  await publishPackages(packages, lookup, upload, ms => { elapsed += ms })
+  assert.deepEqual([...registry.keys()], packages.map(pkg => pkg.name))
+  assert.equal(new Set([...registry.values()]).size, 3)
+  assert.ok(elapsed >= 630_000 && elapsed < 700_000)
+})
+
+test('a failed integration check stops the installer and both tags, then a retry rechecks prior uploads', async () => {
+  const packages = releasePackages().map(({ name }) => ({ name, version: pair[0].version, integrity: name + '-hash' }))
+  const registry = new Map([[packages[0].name, packages[0].integrity]])
+  const uploads = []
+  const tags = []
+  let slow = true
+  const lookup = name => slow && name === packages[2].name ? null : registry.get(name) ?? null
+  const run = () => publishPackages(packages, lookup, ({ name, integrity }) => {
+    assert.ok(!registry.has(name))
+    uploads.push(name)
+    registry.set(name, integrity)
+  }, () => {}, pkg => tags.push(pkg.name), pkg => tags.push(pkg.name))
+  await assert.rejects(run(), /Cannot verify/)
+  assert.deepEqual(uploads, packages.slice(1, -1).map(pkg => pkg.name))
+  assert.deepEqual(tags, [])
+  slow = false
+  await run()
+  assert.deepEqual(uploads, packages.slice(1).map(pkg => pkg.name))
+  assert.deepEqual(tags, [...packages, ...packages].map(pkg => pkg.name))
+})
+
 test('registry access errors and mismatched integrity after upload fail immediately', async () => {
   const denied = (name, version, ref) => published(name, version, ref, () => new Response(null, { status: 403 }))
   const unexpected = () => assert.fail('Unexpected retry or upload')

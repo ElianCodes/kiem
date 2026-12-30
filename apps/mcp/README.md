@@ -23,7 +23,7 @@ The HTTP response cap is 128 KiB. Use a section for a large page. A different br
    A search miss means no documented match. The online URL follows the live site.
    The GitHub source link points to the exact commit.
 
-The default is the newest indexed release (currently 0.0.1-alpha.8).
+The default is the newest indexed release (currently 0.0.1-alpha.9).
 Search for `kiem add motion` to find the opt-in command. Earlier snapshots
 (`0.0.1-alpha.4`, `0.0.1-alpha.5` and `0.0.1-alpha.6`) predate Motion.
 An optional `v` prefix is accepted.
@@ -37,6 +37,7 @@ exercise retries. Existing files in `.kiem/docs/` must agree byte for byte.
 Alpha.4 and alpha.5 share frozen navigation and search vocabulary. Alpha.6, alpha.7
 and alpha.8 each have their own copy. Alpha.7 pins the search term limit to 25.
 Alpha.8 pins it to 21 and adds vocabulary for bindings, host actions and local form tests.
+Alpha.9 keeps 21 terms and indexes package names, list, update and remove under Extend a project.
 Keep those inputs and hashes fixed. Investigate any drift before adding a release.
 For a new published version, verify its tag against the publication commit,
 review the generated docs and vocabulary separately, then add its pin and tests.

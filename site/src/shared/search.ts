@@ -34,7 +34,7 @@ const tasks: Record<string, string> = {
   'forms#json': 'send submit post json request body existing endpoint contact fetch',
   'cli#help': 'kiem help --help -h',
   'cli#create': '--template --add --yes -y --dry-run --install --git',
-  'cli#extend': 'kiem make add new component activate enable feature integration',
+  'cli#extend': 'kiem make add new component activate enable feature integration list update remove providers packages kiemlabs markdown tailwind node cloudflare netlify vercel',
   'cli#motion': 'kiem add motion experimental.motion upgrade enable install',
   'cli#serve': 'kiem dev build preview --port -p --root',
   'cli#format': 'kiem fmt --check',

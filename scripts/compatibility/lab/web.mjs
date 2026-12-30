@@ -114,6 +114,7 @@ async function interact(page, audit) {
   assert.equal(await page.locator('#email').getAttribute('aria-invalid'), 'true')
   const error = 'Enter a complete email address.'
   assert.equal(await page.locator('#error').innerText(), error)
+  assert.equal(await page.locator('#error').getAttribute('aria-live'), 'polite')
   assert.equal(await page.getByRole('alert').count(), 0)
   assert.equal(await page.locator('#email').getAttribute('aria-errormessage'), 'error')
   assert.equal(await page.locator('#email').evaluate(el => el.ariaErrorMessageElements[0].textContent), error)

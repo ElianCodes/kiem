@@ -13,7 +13,7 @@ export async function smoke(url, revision) {
   try {
     await client.connect(new StreamableHTTPClientTransport(url))
     const { tools } = await client.listTools()
-    assert.deepEqual(tools.map(t => t.name).sort(), ['create_playground', 'get_docs', 'read_playground', 'search_docs'])
+    assert.deepEqual(tools.map(t => t.name).sort(), ['create_playground', 'get_docs', 'read_playground', 'search_docs', 'validate_template'])
     async function call(name, args) {
       const result = await client.callTool({ name, arguments: args })
       assert.ok(!result.isError)
@@ -21,6 +21,10 @@ export async function smoke(url, revision) {
     }
     // Fixed public fixture only. Never print the link or user-supplied source.
     const example = { template: '<p>{{ title }}</p>', data: '{ "title": "🌱" }', css: 'p { color: green }' }
+    const checked = await call('validate_template', { template: example.template, data: example.data })
+    assert.ok(checked.compiled && checked.rendered && checked.validated && !checked.wholeProject)
+    assert.equal(checked.diagnostics.length, 0)
+    assert.match(checked.compiler.revision, /^[0-9a-f]{40}$/)
     const link = await call('create_playground', example)
     const restored = await call('read_playground', { url: link.url })
     assert.ok(Object.entries(example).every(([key, value]) => restored[key] === value))

@@ -26,6 +26,11 @@
 }
 #playground h1 { font-size: clamp(2.2rem, 3.6vw, 3.35rem); letter-spacing: -.055em }
 #play-help { margin-top: .5rem; font-size: 1rem }
+#play-builds, #play-requested { margin-top: .35rem; font-size: .88rem; color: var(--muted); overflow-wrap: anywhere }
+#play-running { cursor: pointer; color: var(--ink) }
+#play-builds div { display: flex; flex-wrap: wrap; gap: .5rem 1rem; padding: .5rem 0 }
+#playground #play-builds select { border: 1px solid var(--line); padding: .4rem; border-radius: .4rem; background: white }
+#playground #play-retry { margin-top: .4rem; padding: .45rem .8rem; border-radius: .45rem; color: white; background: var(--ink) }
 #play-branch { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .85rem; margin-top: .5rem; font-size: .9rem }
 #playground #play-fork { min-height: 2.4rem; border-radius: .45rem; padding: .45rem .8rem; background: var(--ink); color: white }
 #play-branch-help { color: var(--muted) }

@@ -6,7 +6,8 @@
     "dev": "node bundle.mjs && kiem dev --port 5174",
     "build": "node bundle.mjs && kiem check --static --links && kiem build && node offline.mjs",
     "preview": "kiem preview --port 4174",
-    "test": "node --test test/*.test.mjs"
+    "test": "node --test test/*.test.mjs",
+    "postinstall": "npm ci --prefix replay --ignore-scripts --no-bin-links --omit=optional --no-audit --no-fund"
   },
   "devDependencies": {
     "jsdom": "20.0.3",

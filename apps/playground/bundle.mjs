@@ -1,10 +1,35 @@
-import { copyFileSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { build } from 'vite'
+import { currentBuild, previousBuild } from './browser/builds.js'
+
+// Keep the replay packages and their CLI binaries outside the project workspace.
+const releases = [
+  [currentBuild, resolve('replay/node_modules/kiem-replay-10')],
+  [previousBuild, resolve('replay/node_modules/kiem-replay-9')],
+]
+const parser = resolve('replay/node_modules/parse5')
+const parserPackage = JSON.parse(readFileSync(parser + '/package.json', 'utf8'))
+for (const [build, path] of releases) {
+  const pkg = JSON.parse(readFileSync(path + '/package.json', 'utf8'))
+  if (pkg.name !== '@kiemlabs/kiem' || pkg.version !== build.version)
+    throw new Error('Expected the pinned Kiem release ' + build.version)
+  if (pkg.dependencies.parse5 !== parserPackage.version)
+    throw new Error('Expected the matching HTML parser for Kiem ' + build.version)
+}
+const [current, previous] = releases.map(([, path]) => path + '/lib/')
+// These two releases ship the same preview runtime and Motion implementation.
+// Share only verified identical files. A future change needs a separate entry.
+const common = ['client.js', 'diagnostic.js', 'compiler-state.js']
+for (const file of [...common, ...readdirSync(current).filter(name => /^motion.*\.js$/.test(name))]) {
+  if (!readFileSync(current + file).equals(readFileSync(previous + file)))
+    throw new Error('Separate replay implementations required for ' + file)
+}
 
 // Everything here belongs to the playground build, including the browser compiler.
-async function bundle(input, define = {}) {
+async function bundle(input, define = {}, alias = {}) {
   const result = await build({
-    configFile: false, publicDir: false, envDir: false, logLevel: 'error', define,
+    configFile: false, publicDir: false, envDir: false, logLevel: 'error', define, resolve: { alias },
     build: {
       target: 'es2022', write: false, modulePreload: false, minify: 'oxc',
       rolldownOptions: { input, output: { format: 'iife', codeSplitting: false } },
@@ -16,10 +41,15 @@ async function bundle(input, define = {}) {
   return output[0].code
 }
 
-const compiler = await bundle('browser/worker.js')
-const runtime = await bundle('browser/client.js')
+const compiler = await bundle('browser/worker.js', {}, {
+  parse5: resolve(parser, parserPackage.module),
+  'replay/current': current + 'template.js',
+  'replay/previous': previous + 'template.js',
+  'replay/motion': current + 'motion.js',
+  ...Object.fromEntries(common.map(file => ['./' + file, current + file])),
+})
+const runtime = await bundle('browser/client.js', {}, { 'kiem/client': current + 'client.js' })
 const script = await bundle('browser/main.js', {
-  __KIEM_VERSION__: JSON.stringify(JSON.parse(readFileSync('../../package.json', 'utf8')).version),
   __COMPILER__: JSON.stringify(compiler),
   __CLIENT__: JSON.stringify(runtime),
 })

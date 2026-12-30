@@ -2,24 +2,36 @@ import assert from 'node:assert/strict'
 import { deflateSync, inflateSync } from 'node:zlib'
 import test from 'node:test'
 import { examples } from '../browser/examples.js'
-import { decodeShare, encodeShare, sourceBytes } from '../browser/share.js'
+import { decodeShare, encodeShare, readShare, sourceBytes } from '../browser/share.js'
+import { defaults, previousBuild } from '../browser/builds.js'
 
 const legacy = draft => '#code=1.' + Buffer.from(JSON.stringify(draft)).toString('base64url')
 const zipped = data => '#code=2.' + deflateSync(data).toString('base64url')
 
-test('the codec emits v2 only for shorter URLs and keeps v1 on small drafts', () => {
+test('the codec emits v2 only for shorter URLs and reads old links without guessing their versions', () => {
   const tiny = { template: '<hr>', data: '{}', css: '' }
-  assert.equal(encodeShare(tiny), legacy(tiny))
+  assert.deepEqual(readShare(legacy(tiny)), { inputs: tiny, requested: null })
+  assert.deepEqual(readShare(zipped(JSON.stringify(tiny))), { inputs: tiny, requested: null })
   for (const { template, data, css, motion } of examples) {
     const draft = { template, data, css, ...(motion ? { motion: true } : {}) }
     const hash = encodeShare(draft)
     assert.match(hash, /^#code=2\.[\w-]+$/)
-    assert.ok(hash.length < legacy(draft).length)
+    assert.ok(hash.length < legacy({ ...draft, ...defaults }).length)
     assert.deepEqual(decodeShare(legacy(draft)), draft)
     assert.deepEqual(decodeShare(hash), draft)
     // An independent zlib implementation must see the same UTF-8 envelope.
-    assert.deepEqual(JSON.parse(inflateSync(Buffer.from(hash.slice(8), 'base64url'))), draft)
+    assert.deepEqual(JSON.parse(inflateSync(Buffer.from(hash.slice(8), 'base64url'))), { ...draft, ...defaults })
   }
+})
+
+test('release identities are separate from compression and cannot point to code URLs', () => {
+  const inputs = { template: '<hr>', data: '{}', css: '' }
+  const requested = { compiler: previousBuild.version, previewRuntime: defaults.previewRuntime }
+  for (const hash of [legacy({ ...inputs, ...requested }), encodeShare(inputs, requested)])
+    assert.deepEqual(readShare(hash), { inputs, requested })
+  for (const invalid of [{ compiler: '1.0.0' }, { ...requested, compiler: 'https://other.invalid/app.js' },
+    { ...requested, previewRuntime: '../other.js' }, { ...requested, compiler: '1.2.3-' + 'x'.repeat(48) }])
+    assert.throws(() => readShare(legacy({ ...inputs, ...invalid })), /Invalid release/)
 })
 
 test('compressed drafts preserve broken JSON, literal line endings, Unicode and Motion', () => {

@@ -31,15 +31,17 @@ if (process.argv[2] === 'tools') {
   const offset = template.indexOf('drift') + 2
   const suggestions = completions(template, offset, new Map(), true).map(item => item.label)
   const tip = hover(template, offset, new Map(), true)
-  // Run the playground worker source with only the browser messaging API shimmed.
-  let preview
-  // Bun's global onmessage keeps a process listening. Use a detached worker object.
-  Object.defineProperty(globalThis, 'self', {
-    configurable: true, value: { postMessage(message) { preview = message } },
-  })
-  await import('../../apps/playground/browser/worker.js')
-  self.onmessage({ data: { template, data: '{}', motion: true, revision: 1 } })
-  console.log(JSON.stringify({ suggestions, tip, description, preview }))
+  // The host extends the local compiler's catalog, independently of the
+  // Playground bundle's immutable releases. Run the same preview handler.
+  const { createPreviewWorker } = await import('../../apps/playground/browser/preview-worker.js')
+  const compiler = await import('../../lib/template.js')
+  const motion = await import('../../lib/motion.js')
+  const render = createPreviewWorker(version => version === 'pack' ? compiler : null, motion)
+  const input = { template, data: '{}', version: 'pack', revision: 1 }
+  const preview = render({ ...input, motion: true })
+  const disabled = render({ ...input, motion: false })
+  const missing = render({ ...input, version: 'unavailable', motion: true })
+  console.log(JSON.stringify({ suggestions, tip, description, preview, disabled, missing }))
 } else {
   const { main } = await import('../../lib/cli.js')
   await main(process.argv.slice(2))

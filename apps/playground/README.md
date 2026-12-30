@@ -13,6 +13,14 @@ Open the URL printed by the dev server (port 5174 by default). In **Water a seed
 
 Edit a template, its JSON data and CSS. Select **Fix a binding** and use the suggested edit to see a compiler error clear. The AST tab shows the Kiem render plan.
 
+### Replay a shared build
+
+Each new link records the compiler and preview runtime releases independently. The playground shows the requested versions above the editor. Expand **Running compiler** to change either version and compare the same inputs. **Copy link** captures the running pair and leaves the original link intact. Older links with no release information show the original versions as unknown and open on the current defaults.
+
+The current default is `0.0.1-alpha.10`. The [release list](browser/builds.js) also retains `0.0.1-alpha.9`. Try `<script type="application/ld+json">{{ graph }}</script>` with each compiler. Alpha.9 reaches the playground's script restriction. Alpha.10 rejects the literal interpolation during compilation. Neither preview executes the script.
+
+If either release is missing, the inputs remain editable and the playground pauses before compiling. **Retry on current** explicitly runs both current releases. The report lists any difference between requested and running versions. A saved offline HTML file contains only the releases shipped with that file. It cannot download another release.
+
 ### Compare a proposed fix
 
 Open a shared link, make your edits and select **Fork example**. Your current inputs become the starting point of a separate editable copy, even when the JSON is invalid. **View original** shows the inputs from the link. **Return to fork** brings back your copy. Browser Back and Forward also switch between the two views. **Reset** affects only the visible side, restoring its starting inputs.
@@ -26,7 +34,7 @@ Use **Copy link** on the fork to send your changes. The address bar keeps the or
 3. Add the clicks and values needed to reproduce a runtime problem. The preview starts from the original inputs, so clicks and live state do not travel with the link.
 4. Review the Markdown and choose **Copy Markdown** to share it yourself. If the clipboard is unavailable, copy the selected text manually. **Open editable GitHub draft** sends the details to GitHub. Complete the form, including expected behavior, and decide whether to submit it.
 
-The review uses the current template, data, CSS and Motion setting, even with invalid JSON. It waits for the matching compiler result and includes the bundled Kiem version. It always links to the hosted playground, including in the offline build. The hosted compiler may have changed since that build.
+The review uses the current template, data, CSS and Motion setting, even with invalid JSON. It waits for the matching compiler result and includes both release identities. It always links to the hosted playground, including in the offline build. The hosted release list can differ from an older offline file.
 
 If GitHub ignores a field, use the blank bug form and paste the Markdown. The playground skips automatic prefill when the encoded GitHub URL exceeds 4,096 bytes. The share link stays intact. For source above the 40,000-byte share limit, the Markdown includes all inputs as JSON instead. Reduce the example if needed.
 
@@ -48,6 +56,10 @@ Ordinary examples and existing links default to Motion off, even when they conta
 
 Run `npm run play:test` to build and test the app. Open `apps/playground/dist/playground.html` for the self-contained version. The production assets live in `apps/playground/dist/client/` and the generated Cloudflare configuration lives in `apps/playground/dist/wrangler.jsonc`. Building leaves the live host and DNS untouched.
 
+The workspace install also runs `npm ci` in the private [replay directory](replay/package.json). Its own lockfile pins two published packages. The install disables their scripts and executable links, so the workspace CLI still runs from the checkout. If you installed with `--ignore-scripts`, run `npm run postinstall --workspace apps/playground` once before building. The build works offline after installation.
+
+Retain the current and previous reviewed releases. When promoting a new default, update the two exact npm aliases, their lockfile, the revision list and the matching build paths in [bundle.mjs](bundle.mjs). Verify both compilers on the same input. The build checks that the two preview runtimes and shared helpers are byte-identical before reusing them. A release with a different runtime needs its own bundled entry. Removing a release makes that version unavailable on the next deployment. No fragment can supply a module or network URL.
+
 ## How it works
 
 The page is written in Kiem. A Web Worker runs the framework’s TypeScript compiler compiled to JavaScript, using the same `kiem/template` entry as local builds. The editor uses `kiem/highlight`. The preview loads the Kiem client for interactive examples in a sandboxed iframe. The JavaScript count in the status bar covers that preview runtime. The playground bundle itself also includes the compiler and editor.
@@ -60,18 +72,18 @@ Examples are limited to one template, JSON data and CSS (40,000 bytes combined).
 
 The browser, offline build and [MCP tools](../../docs/playground-mcp.md) use the same [codec](browser/share.js). It encodes the UTF-8 project JSON with base64url. It chooses the zlib-compressed `#code=2.` form only when smaller, otherwise it keeps `#code=1.`. Existing links still open. Compression happens locally wherever the codec runs, without a storage service or link shortener.
 
-Run `node apps/playground/measure-links.mjs` from the repository root to reproduce these measurements. Values include the full HTTPS URLs in bytes. The GitHub columns include the issue template, Kiem 0.0.1-alpha.9, the encoded inner fragment and the steps “Open Data & CSS 🌱”. A diagnostic or more steps change the total.
+Run `node apps/playground/measure-links.mjs` from the repository root to reproduce these measurements. Both encodings include the compiler and preview runtime pins for 0.0.1-alpha.10. Values include the full HTTPS URLs in bytes. The GitHub columns include the issue template, both versions, the encoded inner fragment and the steps “Open Data & CSS 🌱”. A diagnostic or more steps change the total.
 
 | Example | Source bytes | Playground v1 | Playground now | GitHub v1 | GitHub now |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Tiny template | 6 | 86 | 86 | 241 | 241 |
-| Water a seedling | 2,354 | 3,358 | 1,523 | 3,513 | 1,678 |
-| Repeated CSS | 19,006 | 26,086 | 238 | 26,241 | 393 |
-| Distinct Unicode characters in JSON | 39,999 | 53,415 | 35,960 | 53,570 | 36,115 |
+| Tiny template | 6 | 168 | 148 | 371 | 351 |
+| Water a seedling | 2,354 | 3,440 | 1,570 | 3,643 | 1,773 |
+| Repeated CSS | 19,006 | 26,168 | 299 | 26,371 | 502 |
+| Distinct Unicode characters in JSON | 39,999 | 53,498 | 36,064 | 53,701 | 36,267 |
 
 The playground tests its own GitHub prefill budget at 4,096 encoded bytes. The final row exceeds it. Other apps may cut off shorter links. If a link fails or reopens with different text, **copy the source** from each of the Template, Data and CSS tabs into separate code blocks or attachments. Include the Motion setting. Preserve invalid JSON as text. Review each file for private information before sharing.
 
-The reader accepts fragments up to 325,000 characters, including older links with escaped control characters. Version 2 limits the compressed input to 50,000 bytes and inflates into a fixed buffer. The JSON envelope allows up to 240,128 bytes for escaping and keys. Both formats enforce the same 40,000-byte limit on the three decoded files.
+The reader accepts fragments up to 325,000 characters, including older links with escaped control characters. Version 2 limits the compressed input to 50,000 bytes and inflates into a fixed buffer. The JSON envelope allows up to 240,256 bytes for escaping, keys and version pins. Both formats enforce the same 40,000-byte limit on the three decoded files.
 
 ## Deployment
 

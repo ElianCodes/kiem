@@ -42,6 +42,15 @@
           <div>
             <h1>Playground</h1>
             <p id="play-help">Edit the template, data or CSS to update the preview.</p>
+            <p id="play-requested" hidden></p>
+            <details id="play-builds">
+              <summary id="play-running">Compiler and preview versions</summary>
+              <div>
+                <label>Compiler <select id="play-compiler"></select></label>
+                <label>Preview runtime <select id="play-runtime"></select></label>
+              </div>
+            </details>
+            <button type="button" id="play-retry" hidden>Retry on current</button>
             <div id="play-branch" hidden>
               <button type="button" id="play-fork" aria-describedby="play-branch-help">Fork example</button>
               <span id="play-branch-help" aria-live="polite"></span>

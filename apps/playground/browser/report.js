@@ -4,12 +4,16 @@ import { encodeShare } from './share.js'
 const maxPrefill = 4096
 const code = text => '    ' + text.replaceAll('\n', '\n    ')
 
-export function reproduction(form, version, draft, diagnostic, steps) {
+export function reproduction(form, running, draft, diagnostic, steps, requested) {
   let link
-  try { link = 'https://play.kiem.build/' + encodeShare(draft) }
+  try { link = 'https://play.kiem.build/' + encodeShare(draft, running ?? requested) }
   catch { /* The editor can hold more source than share links permit. */ }
 
-  const fields = { version: 'Kiem ' + version }
+  const identity = pair => 'Kiem ' + pair.compiler + ' compiler · Preview runtime ' + pair.previewRuntime
+  const fields = { version: running ? identity(running) : 'No build running' }
+  if (requested === null) fields.version += ' · Original versions unknown'
+  if (requested && (requested.compiler !== running?.compiler || requested.previewRuntime !== running?.previewRuntime))
+    fields.version += ' · Requested ' + identity(requested)
   const lines = [fields.version]
   if (diagnostic) {
     const { code: id, file, line, column, message } = diagnostic
@@ -49,12 +53,12 @@ export function setupReview(byId, current) {
 
   function update() {
     if (!panel.open) return
-    const { draft, response } = current()
+    const { draft, response, running, requested } = current()
     byId('wait').hidden = !!response
     byId('snapshot').hidden = !response
     if (!response) return
     const { href, link, markdown: text } = reproduction(
-      byId('manual').href, __KIEM_VERSION__, draft, response.diagnostics[0], steps.value,
+      byId('manual').href, running, draft, response.diagnostics[0], steps.value, requested,
     )
     files.textContent = JSON.stringify(draft, null, 2)
     markdown.value = text

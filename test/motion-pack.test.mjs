@@ -49,13 +49,19 @@ test('an isolated preset pack shares one stylesheet across the CLI, editor, work
   assert.ok(!(await get('')).includes(source))
 
   const why = run('why', '/', '--motion', '--source', '--json', '--root', root)
-  const { suggestions, tip, description, preview } = run('tools')
+  const { suggestions, tip, description, preview, disabled, missing } = run('tools')
   assert.equal(why.routes[0].motion.css, css)
   assert.ok(why.reasons['/'].some(line => line.includes(description)))
   assert.ok(suggestions.includes('drift'))
   assert.ok(tip.includes(description))
   assert.deepEqual(preview.diagnostics, [])
   assert.equal(preview.motion.css, css)
+  assert.equal(preview.motion.presets.available, home.motion.presets.available)
+  assert.deepEqual(disabled.diagnostics, [])
+  assert.equal(disabled.html, card)
+  assert.equal(disabled.motion, undefined)
+  assert.equal(missing.diagnostics[0].code, 'BUILD_UNAVAILABLE')
+  assert.equal(missing.html, undefined)
 
   // Kiem's ordinary host keeps its original catalog.
   await assert.rejects(buildSite(root), e => e.diagnostic?.code === 'INVALID_MOTION')

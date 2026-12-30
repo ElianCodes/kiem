@@ -9,9 +9,11 @@ import { Worker } from 'node:worker_threads'
 import { JSDOM } from 'jsdom'
 import { motionCatalog } from '../../../scripts/docs/motion.mjs'
 import { examples } from '../browser/examples.js'
-import { decodeShare, encodeShare } from '../browser/share.js'
+import { decodeShare, encodeShare, readShare } from '../browser/share.js'
+import { defaults, previousBuild } from '../browser/builds.js'
 import { reproduction } from '../browser/report.js'
 import { assertHighlight, examples as highlights } from '../../../test/fixtures/highlight.mjs'
+import { candidate, evidence, release, reports } from '../../../test/fixtures/playground-reports.mjs'
 
 const read = file => readFileSync(new URL('../dist/' + file, import.meta.url), 'utf8')
 
@@ -487,7 +489,7 @@ test('experimental Motion repairs a typo and outputs the same CSS as a static pr
 })
 
 const bugForm = 'https://github.com/Kiemlabs/kiem/issues/new?template=01-bug.yml'
-const version = JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url))).version
+const version = defaults.compiler
 
 async function reopenReproduction(t, markdown, inputs, diagnostic) {
   const link = markdown.match(/https:\/\/play\.kiem\.build\/#code=[\w.-]+/)[0]
@@ -534,7 +536,7 @@ test('bug review snapshots a fresh broken edit with Unicode and nested fragment 
   assert.match(url.href, /%23code%3D[12]\./)
   assert.doesNotMatch(url.href, /private|file%3A/)
   assert.equal(url.searchParams.get('template'), '01-bug.yml')
-  assert.equal(url.searchParams.get('version'), 'Kiem ' + version)
+  assert.equal(url.searchParams.get('version'), 'Kiem ' + version + ' compiler · Preview runtime ' + defaults.previewRuntime)
   assert.equal(url.searchParams.get('reproduce'), steps)
   assert.ok(url.searchParams.get('actual').includes(d.message))
   assert.ok(el('markdown').value.includes(steps))
@@ -612,7 +614,7 @@ test('a late compiler error never attaches to a corrected draft or a runtime rep
 
 test('GitHub prefills stop at 4096 encoded bytes without shortening the Markdown', () => {
   const draft = { template: '<p>Hello</p>', data: '{}', css: '' }
-  const make = steps => reproduction(bugForm, version, draft, undefined, steps)
+  const make = steps => reproduction(bugForm, defaults, draft, undefined, steps)
   const seed = 'A&B 🌱'
   const exact = seed + 'x'.repeat(4096 - Buffer.byteLength(make(seed).href))
   assert.equal(Buffer.byteLength(make(exact).href), 4096)
@@ -742,3 +744,133 @@ test('leaving a shared example protects uncopied changes on either side', async 
   assert.equal(el('branch').hidden, true)
   await until(() => el('frame').srcdoc.includes('Build a compiler'))
 })
+
+test('offline replay compares two actual compiler releases without changing the source link', async t => {
+  const inputs = { template: '<script type="application/ld+json">{{ graph }}</script>', data: '{"graph":{}}', css: '' }
+  const earlier = { compiler: previousBuild.version, previewRuntime: previousBuild.version }
+  const hash = encodeShare(inputs, earlier)
+  const { el, window, until, copied } = page(t, hash, 'file:///local/playground.html')
+  // Alpha.9 parses this as an ordinary script. The playground still blocks scripts.
+  await until(() => el('status').textContent.includes('PREVIEW_RESTRICTED'))
+  assert.ok(el('requested').textContent.includes(previousBuild.version))
+  assert.equal(el('compiler').value, previousBuild.version)
+  assert.equal(el('runtime').value, previousBuild.version)
+  assert.doesNotMatch(el('frame').srcdoc, /<script/)
+  // Alpha.10 diagnoses the literal interpolation at compile time.
+  el('compiler').value = defaults.compiler
+  el('compiler').dispatchEvent(new window.Event('change'))
+  await until(() => el('status').textContent.includes('JSON_SCRIPT_INTERPOLATION'))
+  assert.ok(el('running').textContent.includes('Running compiler ' + defaults.compiler))
+  assert.ok(el('running').textContent.includes('Preview runtime ' + earlier.previewRuntime))
+  assert.equal(window.location.hash, hash)
+  el('report').click()
+  const url = new URL(el('draft').href)
+  assert.ok(url.searchParams.get('version').includes('Requested Kiem ' + previousBuild.version))
+  assert.ok(el('markdown').value.includes('JSON_SCRIPT_INTERPOLATION'))
+  assert.deepEqual(readShare(new URL(url.searchParams.get('playground')).hash), {
+    inputs, requested: { compiler: defaults.compiler, previewRuntime: earlier.previewRuntime },
+  })
+  el('close').click()
+  el('runtime').value = defaults.previewRuntime
+  el('runtime').dispatchEvent(new window.Event('change'))
+  await until(() => el('status').textContent.includes('JSON_SCRIPT_INTERPOLATION'))
+  el('share').click()
+  assert.deepEqual(readShare(copied()), { inputs, requested: defaults })
+  assert.equal(window.location.hash, hash)
+  const replay = page(t, copied())
+  await replay.until(() => replay.el('status').textContent.includes('JSON_SCRIPT_INTERPOLATION'))
+})
+
+test('an unavailable compiler or runtime requires an explicit retry and leaves the original link intact', async t => {
+  const inputs = { template: '<p>Hello 🌱</p>', data: '{}', css: 'p { color: green }' }
+  for (const field of ['compiler', 'previewRuntime']) {
+    const requested = { ...defaults, [field]: '0.0.1-alpha.1' }
+    const hash = encodeShare(inputs, requested)
+    const { el, until, window, copied } = page(t, hash)
+    assert.match(el('status').textContent, /BUILD_UNAVAILABLE/)
+    assert.equal(el('builds').hidden, true)
+    assert.equal(el('retry').hidden, false)
+    assert.ok(el('requested').textContent.includes(requested[field]))
+    assert.doesNotMatch(el('frame').srcdoc, /Hello 🌱/)
+    el('report').click()
+    assert.match(el('markdown').value, /No build running.*Requested/)
+    assert.ok(el('markdown').value.includes(hash))
+    el('close').click()
+    el('retry').click()
+    await until(() => el('frame').srcdoc.includes('Hello 🌱'))
+    assert.equal(el('retry').hidden, true)
+    assert.ok(el('requested').textContent.includes(requested[field]))
+    assert.ok(el('running').textContent.includes(defaults.compiler))
+    assert.equal(window.location.hash, hash)
+    el('share').click()
+    assert.deepEqual(readShare(new URL(copied()).hash), { inputs, requested: defaults })
+    assert.equal(window.location.hash, hash)
+  }
+})
+
+test('older links show unknown original versions and gain an identity only when copied', async t => {
+  const inputs = { template: '<p>Older</p>', data: '{}', css: '' }
+  const old = '#code=1.' + Buffer.from(JSON.stringify(inputs)).toString('base64url')
+  const { el, until, window, copied } = page(t, old)
+  await until(() => el('frame').srcdoc.includes('Older'))
+  assert.match(el('requested').textContent, /unknown/)
+  el('share').click()
+  assert.deepEqual(readShare(new URL(copied()).hash), { inputs, requested: defaults })
+  assert.equal(window.location.hash, old)
+})
+
+for (const report of reports) {
+  test('Build with AI reopens the original and proposed ' + report.id + ' examples offline', async t => {
+    const { original, proposed } = evidence(report.id)
+    for (const url of [original, proposed]) {
+      const initial = url === original
+      const inputs = initial ? report.inputs : candidate(report)
+      const { hash } = new URL(url)
+      assert.deepEqual(readShare(hash), {
+        inputs, requested: { compiler: release.version, previewRuntime: release.version },
+      })
+      const { el, until, window } = page(t, hash, 'file:///local/playground.html')
+      for (const key of ['template', 'data', 'css']) {
+        el('tab-' + key).click()
+        assert.equal(el('input').value, inputs[key])
+      }
+      assert.equal(el('motion').checked, !!inputs.motion)
+      el('tab-diagnostics').click()
+      await until(() => el('result').textContent)
+      const { diagnostics } = JSON.parse(el('result').textContent)
+      const expected = initial && report.diagnostic
+      if (expected) {
+        for (const [field, value] of Object.entries(expected)) assert.equal(diagnostics[0][field], value)
+      } else {
+        assert.deepEqual(diagnostics, [])
+      }
+      if (initial) {
+        el('report').click()
+        el('steps').value = report.steps
+        el('steps').dispatchEvent(new window.Event('input'))
+        const draft = new URL(el('draft').href)
+        assert.equal(draft.searchParams.get('playground'), original)
+        assert.equal(draft.searchParams.get('reproduce'), report.steps)
+        if (expected) assert.ok(draft.searchParams.get('actual').includes(expected.code))
+        else assert.equal(draft.searchParams.has('actual'), false)
+        el('close').click()
+      }
+      assert.equal(window.location.hash, hash)
+      if (report.diagnostic) {
+        if (!initial) assert.equal(JSDOM.fragment(el('frame').srcdoc).querySelector('h1').textContent, report.expected)
+        continue
+      }
+      // Only run our checked-in counter fixture after verifying every input.
+      // Passing validate_template alone cannot establish the interaction result.
+      const preview = new JSDOM(el('frame').srcdoc, { runScripts: 'dangerously' })
+      t.after(() => preview.window.close())
+      await new Promise(resolve => preview.window.addEventListener('load', resolve, { once: true }))
+      const doc = preview.window.document
+      const count = doc.querySelector('output')
+      assert.equal(count.textContent, '0')
+      assert.equal(doc.querySelector('button').textContent, 'Add one')
+      doc.querySelector('button').click()
+      assert.equal(count.textContent, initial ? report.actual : report.expected)
+    }
+  })
+}

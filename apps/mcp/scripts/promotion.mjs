@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { deepStrictEqual, ok } from 'node:assert/strict'
+import { compilerBuild } from '../src/validate.js'
 import releases from '../../../scripts/docs/releases.json' with { type: 'json' }
 
 const read = file => readFileSync(file, 'utf8')
@@ -35,6 +36,9 @@ export function pack(revision) {
   const config = JSON.parse(read('wrangler.jsonc'))
   checkTarget(config)
   const worker = read('dist/worker.js')
+  const pkg = JSON.parse(read('node_modules/kiem-snippet/package.json'))
+  ok(pkg.name === '@kiemlabs/kiem' && pkg.version === compilerBuild.version, 'Compiler version mismatch')
+  ok(worker.includes(compilerBuild.revision), 'Bundle missing the pinned compiler revision')
   const indexes = JSON.parse(read('src/indexes.json'))
   checkRevision(revision, indexes.find(i => i.version === 'main').revision)
   deepStrictEqual(indexes.map(i => i.version).sort(), [...Object.keys(releases), 'main'].sort())

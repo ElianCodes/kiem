@@ -1,4 +1,5 @@
 import { Buffer } from 'node:buffer'
+import { agentFiles } from './create-agents.js'
 import { validateAdapters, resolveAdapter } from './adapter-packages.js'
 import { prepareInstall, prepareRemoval, type Installer } from './install-features.js'
 import { featurePlan, featuresList, featureDependencies, isPreset, projectManifest, type Extracted } from './feature-packages.js'
@@ -589,7 +590,38 @@ export function validateProjectName(root: string, name: string) {
   return name
 }
 
-type TemplateOptions = { template?: string; features?: string[] }
+type TemplateOptions = { template?: string; features?: string[]; agents?: string[] }
+
+// Apply the same plan to built-in and GitHub starters before any writes.
+// Preserve existing instructions and client settings byte for byte. Never
+// parse and reserialize unrelated entries, comments, credentials or user TOML.
+export function addAgentFiles(files: Files, name: string, selected: string[] = []) {
+  if (!selected.length) return {}
+  const agents = agentFiles(name, selected)
+  const normalize = (path: string) => path.normalize('NFKC').toLowerCase()
+  for (const { file, content } of agents) {
+    const target = normalize(file)
+    for (const path of Object.keys(files)) {
+      const current = normalize(path)
+      if (path === file && files[path].toString() === content) continue
+      if (current === target && target.endsWith('.json')) {
+        try {
+          JSON.parse(files[path].toString())
+        } catch {
+          throw issue('INVALID_CONFIG_JSON', 'config', 'Existing MCP settings are not plain JSON.', {
+            file, hint: 'Review the file with your client. Kiem leaves malformed settings and JSON with comments untouched.',
+          })
+        }
+      }
+      if (current === target || current.startsWith(target + '/') || target.startsWith(current + '/'))
+        throw issue('ALREADY_EXISTS', 'scaffold', 'Agent setup conflicts with a template file.', {
+          file, hint: 'Skip this option. Check the existing instructions or configuration for errors and merge by hand.',
+        })
+    }
+  }
+  for (const { file, content } of agents) files[file] ??= content
+  return { agents }
+}
 
 export function templateOptions(options: TemplateOptions) {
   const template = options.template ?? 'minimal'
@@ -619,7 +651,8 @@ export function create(root: string, name: string, dryRun = false, options: Temp
   for (const file of templates[template]) {
     files[name + '/' + file] = readFileSync(join(framework, 'templates', template, file))
   }
-  return { ...generate(root, files, dryRun), name, template, features, ...plan }
+  const setup = addAgentFiles(files, name, options.agents)
+  return { ...generate(root, files, dryRun), name, template, features, ...plan, ...setup }
 }
 
 function projectDefaults(root: string, name: string, features: string[], registry?: Extracted) {
@@ -687,7 +720,7 @@ function checkStarterManifest(bytes: Uint8Array) {
 }
 
 export async function createGithubSite(
-  root: string, name: string, template: string, additions: string[], dryRun: boolean, request = fetch,
+  root: string, name: string, template: string, additions: string[], dryRun: boolean, request = fetch, agents?: string[],
 ) {
   validateProjectName(root, name)
   const { fetchGithubTemplate } = await import('./github-template.js')
@@ -715,6 +748,8 @@ export async function createGithubSite(
     files[name + '/' + file] = input
   if (configBytes || features.length) files[name + '/' + configFile] = json(settings)
 
+  const setup = addAgentFiles(files, name, agents)
+
   // A slow download or a failed write must never expose a partial project.
   validateProjectName(root, name)
   const result = generate(root, files, true)
@@ -728,7 +763,7 @@ export async function createGithubSite(
       rmSync(staging, { recursive: true, force: true })
     }
   }
-  return { ...result, dryRun, name, template, features, ...plan, source: { repository, revision } }
+  return { ...result, dryRun, name, template, features, ...plan, ...setup, source: { repository, revision } }
 }
 
 /** An explicit production origin opts a project into static discovery files. */

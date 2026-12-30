@@ -3,7 +3,7 @@ import { styleText } from 'node:util'
 
 // The CLI validates explicit flags and only loads this module for unanswered questions.
 export async function wizard(
-  { preset, manager, templates, integrations, validateName },
+  { preset, manager, templates, integrations, agentOptions, validateName },
   terminal = { input: process.stdin, output: process.stdout },
 ) {
   const answers = { ...preset }
@@ -19,6 +19,10 @@ export async function wizard(
     features: () => ui.multiselect({
       ...terminal, message: 'Add integrations (optional)', options: integrations, initialValues: answers.features ?? [],
       required: false, showInstructions: true,
+    }),
+    agents: () => ui.multiselect({
+      ...terminal, message: 'Project instructions and Kiem Docs MCP (optional)', options: agentOptions,
+      initialValues: answers.agents ?? [], required: false, showInstructions: true,
     }),
     git: () => ui.confirm({ ...terminal, message: 'Initialize a Git repository?', initialValue: answers.git ?? true }),
     install: () => ui.confirm({
@@ -50,6 +54,15 @@ export async function wizard(
     }
     answers[key] = key === 'name' ? answer.trim() || 'my-site' : answer
     index++
+  }
+  if (answers.agents?.length) {
+    const paths = agentOptions.filter(option => answers.agents.includes(option.value)).map(option => option.hint)
+    ui.note(paths.join('\n'), 'Agent files in ' + answers.name, terminal)
+    const proceed = await ui.confirm({ ...terminal, message: 'Create project with these files?', initialValue: true })
+    if (ui.isCancel(proceed) || !proceed) {
+      ui.cancel('Setup cancelled. No files were written.', terminal)
+      return
+    }
   }
   ui.outro(`Creating ${answers.name}…`, terminal)
   return answers

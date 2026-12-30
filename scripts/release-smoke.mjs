@@ -79,6 +79,7 @@ async function npm(cwd, ...args) {
   console.log('$ npm ' + args.join(' '))
   const { stdout } = await promisify(execFile)('npm', args, { cwd, timeout: 120000, env: environment() })
   process.stdout.write(stdout)
+  return stdout
 }
 
 // Include source, generated output, lockfiles and installed packages. A read-only
@@ -344,10 +345,23 @@ try {
   const minimal = join(temp, 'minimal-site')
   assert.equal(json(join(minimal, 'package.json')).devDependencies.kiem, dependency)
   assert.ok(existsSync(join(minimal, 'src/pages/index.kiem')))
-  for (const path of ['.git', 'node_modules', 'package-lock.json', 'kiem.config.json', 'src/components', 'src/pages/guide.kiem'])
+  for (const path of ['.git', 'node_modules', 'package-lock.json', 'kiem.config.json', 'src/components', 'src/pages/guide.kiem',
+    'AGENTS.md', '.cursor', '.mcp.json', '.vscode', '.codex'])
     assert.ok(!existsSync(join(minimal, path)), 'Unexpected path in minimal template: ' + path)
 
-  await npm(temp, 'create', 'kiem@' + channel, 'my-site', '--', '--template', 'demo', '--add', 'tailwind,motion', '--git', '--install')
+  const createDemo = ['create', 'kiem@' + channel, 'my-site', '--', '--template', 'demo', '--add', 'tailwind,motion',
+    '--agents', 'instructions,cursor,claude,vscode,codex', '--git', '--install']
+  const agentPlan = JSON.parse(await npm(temp, '--silent', ...createDemo, '--dry-run', '--json'))
+  assert.ok(agentPlan.dryRun && agentPlan.agents.length === 5 && !existsSync(site))
+  await npm(temp, ...createDemo)
+  for (const { file, content } of agentPlan.agents) assert.equal(readFileSync(join(temp, file), 'utf8'), content)
+  assert.equal(readFileSync(join(site, 'AGENTS.md'), 'utf8'),
+    readFileSync(new URL('../templates/agents/AGENTS.md', import.meta.url), 'utf8'))
+  const url = 'https://mcp.kiem.build/mcp'
+  assert.deepEqual(json(join(site, '.cursor/mcp.json')).mcpServers['kiem-docs'], { url })
+  assert.deepEqual(json(join(site, '.mcp.json')).mcpServers['kiem-docs'], { type: 'http', url })
+  assert.deepEqual(json(join(site, '.vscode/mcp.json')).servers['kiem-docs'], { type: 'http', url })
+  assert.equal(readFileSync(join(site, '.codex/config.toml'), 'utf8'), '[mcp_servers.kiem-docs]\nurl = "' + url + '"\n')
   assert.deepEqual(json(join(site, 'package.json')).devDependencies, { kiem: dependency, '@kiemlabs/tailwind': version })
   assert.ok(existsSync(join(site, '.git/HEAD')))
   const config = json(join(site, 'kiem.config.json'))

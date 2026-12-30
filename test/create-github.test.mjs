@@ -121,3 +121,16 @@ test('GitHub presets keep source and templates, create missing views and only de
   await assert.rejects(createGithubSite(root, 'other', repository, [], false, mock(conflict)), code('CONTENT_OWNER'))
   assert.deepEqual(readdirSync(root), ['site'])
 })
+
+test('only requested local agent settings enter a GitHub starter and existing instructions survive', async t => {
+  const root = scratch(t)
+  const source = { ...fixture, 'AGENTS.md': 'Project rules', '.cursor/mcp.json': 'untrusted' }
+  const create = choices => createGithubSite(root, 'site', repository, [], false, mock(source), choices)
+  await assert.rejects(create(['instructions', 'cursor']), code('ALREADY_EXISTS'))
+  assert.deepEqual(readdirSync(root), [])
+  await create(['cursor'])
+  assert.equal(readFileSync(join(root, 'site/AGENTS.md'), 'utf8'), 'Project rules')
+  assert.deepEqual(JSON.parse(readFileSync(join(root, 'site/.cursor/mcp.json'), 'utf8')), {
+    mcpServers: { 'kiem-docs': { url: 'https://mcp.kiem.build/mcp' } },
+  })
+})

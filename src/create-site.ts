@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
+import { agentOptions, agentSelection, docsEndpoint } from './create-agents.js'
 import { defaultManager } from './feature-packages.js'
 import { DiagnosticError, issue } from './diagnostic.js'
 import { parseGithubTemplate } from './github-template.js'
@@ -15,7 +16,7 @@ export const motionIntro = [
 
 export const createHelp = `kiem create [name] [options]
 
-Choose a template, integrations, Git and dependency installation in the terminal.
+Choose a template, integrations, optional agent files, Git and dependency installation in the terminal.
 With npm create, put generator options after --.
 
   --template minimal|demo   Start with one static page or a working counter
@@ -23,6 +24,9 @@ With npm create, put generator options after --.
                             Review the source before installing. This mode skips installation.
   --add <features>          Enable tailwind, markdown, blog, docs, node, cloudflare, netlify, vercel or motion (experimental)
                             Separate with commas, repeat --add, or use --add none
+  --agents <choices>        Project files only. Choose instructions (AGENTS.md), cursor,
+                            claude, vscode or codex for Kiem Docs MCP. No agent starts.
+                            Separate with commas, repeat --agents, or use --agents none
   --git, --no-git           Initialize a local Git repository or skip it
   --install, --no-install   Install dependencies now or skip installation
   -y, --yes                 Skip questions and use defaults for unspecified options
@@ -31,16 +35,17 @@ With npm create, put generator options after --.
   --root <dir>              Create the project in this parent directory
 
 In CI, without a terminal, or with --yes, --json or --dry-run, the defaults
-are minimal, no integrations, no Git and no installation.
+are minimal, no integrations, no agent files, no Git and no installation.
 
   kiem create my-site --template demo --add tailwind,markdown --git --install
   kiem create my-site --yes --no-install
-  kiem create my-site --template demo --dry-run --json`
+  kiem create my-site --template demo --agents instructions,cursor --dry-run --json`
 
 type Options = {
   root?: string
   template?: string
   add?: string[]
+  agents?: string[]
   git?: boolean
   'no-git'?: boolean
   install?: boolean
@@ -73,7 +78,7 @@ function confirm(answer: string) {
 
 type Ask = (prompt: string) => Promise<string>
 
-type Project = { name: string; template: string; features: string[]; git: boolean; install: boolean }
+type Project = { name: string; template: string; features: string[]; agents?: string[]; git: boolean; install: boolean }
 type Option = { value: string; label: string; hint: string }
 
 export type CreateWizard = (input: {
@@ -81,6 +86,7 @@ export type CreateWizard = (input: {
   manager: string
   templates: Option[]
   integrations: Option[]
+  agentOptions: Option[]
   validateName: (name: string) => string | undefined
 }) => Promise<Project | undefined>
 
@@ -128,6 +134,7 @@ function presets(root: string, name: string | undefined, flags: Options): Partia
     name: name === undefined ? undefined : validateProjectName(root, name),
     template: flags.template,
     features: flags.add || remote ? initial.features : undefined,
+    agents: flags.agents ? agentSelection(flags.agents) : remote ? [] : undefined,
     git: flags.git ?? (remote || flags['no-git'] ? false : undefined),
     install: flags.install ?? (remote || flags['no-install'] ? false : undefined),
   }
@@ -141,6 +148,7 @@ export async function chooseProject(root: string, name: string | undefined, flag
       throw issue('USAGE', 'cli', 'Provide a project name, e.g. kiem create my-site.')
     return {
       name: name ?? 'my-site', template: preset.template ?? 'minimal', features: preset.features ?? [],
+      ...(preset.agents?.length && { agents: preset.agents }),
       git: !!preset.git, install: !!preset.install,
     }
   }
@@ -168,9 +176,12 @@ export async function chooseProject(root: string, name: string | undefined, flag
       if (await question(`Add ${label} (${hint})? (y/N)`, 'no', confirm)) features.push(value)
     }
   }
+  const agents = preset.agents ?? await question(
+    'Agent setup (instructions,cursor,claude,vscode,codex for Kiem Docs MCP, or none)', 'none',
+    answer => agentSelection([answer]))
   const git = preset.git ?? await question('Initialize a Git repository? (Y/n)', 'yes', confirm)
   const install = preset.install ?? await question(`Install dependencies with ${defaultManager()}? (Y/n)`, 'yes', confirm)
-  return { name: project, template, features, git, install }
+  return { name: project, template, features, ...(agents.length && { agents }), git, install }
 }
 
 async function interactive(root: string, name: string | undefined, flags: Options, wizard?: CreateWizard) {
@@ -179,7 +190,7 @@ async function interactive(root: string, name: string | undefined, flags: Option
     const preset = presets(root, name, flags)
     if (Object.values(preset).every(value => value !== undefined)) return preset as Project
     return wizard({
-      preset, manager: defaultManager(), templates, integrations,
+      preset, manager: defaultManager(), templates, integrations, agentOptions,
       validateName(name) {
         try {
           validateProjectName(root, name)
@@ -246,7 +257,7 @@ export async function createSite(root: string, name: string | undefined, flags: 
   if (!choices) return
   const { git, install } = choices
   const remote = choices.template.includes('/')
-    ? await createGithubSite(root, choices.name, choices.template, choices.features, dry)
+    ? await createGithubSite(root, choices.name, choices.template, choices.features, dry, fetch, choices.agents)
     : undefined
   const plan = remote ?? create(root, choices.name, dry, choices)
   const cwd = join(root, plan.name)
@@ -265,6 +276,8 @@ export async function createSite(root: string, name: string | undefined, flags: 
       '  Review this starter before installing or running it. Kiem generates fresh scripts and dependencies.',
     ] : []),
     ...plan.files.map(file => '  ' + file),
+    ...(plan.agents?.some(a => a.client !== 'instructions')
+      ? ['  Kiem Docs MCP  ' + docsEndpoint, '  Review project settings in your client before connecting.'] : []),
   ]
   if (nextSteps) lines.push('', ...nextSteps.map(step => '  ' + step), '',
     '  Guide  https://kiem.build/guide/', '  CLI    https://kiem.build/docs/cli/')

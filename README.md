@@ -291,7 +291,7 @@ Remove `--check` to format files. Add `--fix` to lint to apply fixes. Use `kiem 
 
 ### Diagnostics for people and agents
 
-[Build with AI](docs/build-with-ai.md) shows how to check one explicitly selected public template and JSON fixture with `validate_template`. You can also [create or read a Playground link through MCP](docs/playground-mcp.md). These tools receive the source remotely. Keep private data in your local project.
+[Build with AI](https://kiem.build/docs/build-with-ai/) connects Cursor, Claude Code, VS Code or Codex to the matching docs and walks through a local check. Use the [Kiem skill and project instructions](skills/kiem/) independently. The [Playground walkthrough](docs/build-with-ai.md) shows how to check one explicitly selected public template and JSON fixture with `validate_template`. You can also [create or read a Playground link through MCP](docs/playground-mcp.md). These tools receive the source remotely. Keep private data in your local project.
 
 Run `npm run kiem -- check` to see the error code, file and highlighted range. For example, if `UNKNOWN_PROPERTY` underlines `posts.title` inside `data-each="post of posts"`, use `post.title` to read the current item.
 

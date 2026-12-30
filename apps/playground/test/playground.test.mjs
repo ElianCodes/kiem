@@ -10,6 +10,7 @@ import { JSDOM } from 'jsdom'
 import { motionCatalog } from '../../../scripts/docs/motion.mjs'
 import { examples } from '../browser/examples.js'
 import { decodeShare, encodeShare } from '../browser/share.js'
+import { reproduction } from '../browser/report.js'
 import { assertHighlight, examples as highlights } from '../../../test/fixtures/highlight.mjs'
 
 const read = file => readFileSync(new URL('../dist/' + file, import.meta.url), 'utf8')
@@ -51,10 +52,10 @@ test('the playground is a separate static Kiem deployment with a standalone offl
   offline.close()
 })
 
-// Run the actual inline compiler in a worker thread. Only the browser messaging
-// boundary and clipboard need a small adapter for this DOM harness.
+// Run the actual inline compiler in a worker thread. Adapt browser messaging,
+// clipboard and native dialog methods that this DOM harness lacks.
 function page(t, hash = '', base = 'https://play.kiem.build/', initialExample) {
-  let copied
+  let copied, hold
   const children = []
   const dom = new JSDOM(read('playground.html'), {
     url: base + hash,
@@ -67,8 +68,13 @@ function page(t, hash = '', base = 'https://play.kiem.build/', initialExample) {
   const { window } = dom
   const { document } = window
   Object.assign(window, { TextEncoder, TextDecoder, Blob })
+  window.confirm = () => true
   window.URL.createObjectURL = blob => blob
   window.navigator.clipboard = { async writeText(text) { copied = text } }
+  Object.assign(window.HTMLDialogElement.prototype, {
+    showModal() { this.open = true },
+    close() { this.open = false },
+  })
   window.Worker = class {
     constructor(blob) {
       this.ready = blob.text().then(js => {
@@ -80,7 +86,11 @@ function page(t, hash = '', base = 'https://play.kiem.build/', initialExample) {
           ${js}
         `, { eval: true })
         children.push(this.child)
-        this.child.on('message', data => this.onmessage({ data }))
+        this.child.on('message', data => {
+          const send = () => this.onmessage({ data })
+          if (hold) hold(send)
+          else send()
+        })
         return this.child
       })
     }
@@ -102,7 +112,10 @@ function page(t, hash = '', base = 'https://play.kiem.build/', initialExample) {
     el('example').value = String(index)
     el('example').dispatchEvent(new window.Event('change'))
   }
-  return { window, document, el, until, change, choose, copied: () => copied }
+  function holdNextReply() {
+    return new Promise(resolve => { hold = send => { hold = undefined; resolve(send) } })
+  }
+  return { window, document, el, until, change, choose, copied: () => copied, holdNextReply }
 }
 
 test('the live editor preserves source and highlights the same examples as the docs', async t => {
@@ -471,4 +484,261 @@ test('experimental Motion repairs a typo and outputs the same CSS as a static pr
   change('{"leaves":[]}')
   await until(() => el('status').textContent.includes('0 B Motion CSS'))
   assert.doesNotMatch(el('frame').srcdoc, /@keyframes/)
+})
+
+const bugForm = 'https://github.com/Kiemlabs/kiem/issues/new?template=01-bug.yml'
+const version = JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url))).version
+
+async function reopenReproduction(t, markdown, inputs, diagnostic) {
+  const link = markdown.match(/https:\/\/play\.kiem\.build\/#code=[\w.-]+/)[0]
+  assert.ok(markdown.includes('Kiem ' + version))
+  assert.ok(markdown.includes(diagnostic.code))
+  assert.ok(markdown.includes([diagnostic.file, diagnostic.line, diagnostic.column].join(':')))
+  const { el, until } = page(t, new URL(link).hash)
+  el('tab-diagnostics').click()
+  await until(() => el('result').textContent)
+  assert.deepEqual(JSON.parse(el('result').textContent).diagnostics[0], diagnostic)
+  for (const key of ['template', 'data', 'css']) {
+    el('tab-' + key).click()
+    assert.equal(el('input').value, inputs[key])
+  }
+  assert.equal(el('motion').checked, inputs.motion)
+  return link
+}
+
+test('bug review snapshots a fresh broken edit with Unicode and nested fragment before any handoff', async t => {
+  const inputs = { template: '<p>café & 🌱</div>', data: '{"name":"A&B"}', css: 'p { color: teal }', motion: true }
+  const { el, until, change, window, copied } = page(t,
+    encodeShare({ ...inputs, template: '<p>old</p>' }), 'file:///private/project/playground.html')
+  await until(() => el('frame').srcdoc.includes('old'))
+  el('tab-diagnostics').click()
+  change(inputs.template)
+  el('report').click()
+  assert.equal(el('wait').hidden, false)
+  assert.equal(el('snapshot').hidden, true)
+  await until(() => !el('snapshot').hidden)
+  const d = JSON.parse(el('result').textContent).diagnostics[0]
+  assert.equal(d.code, 'MISMATCHED_TAG')
+  assert.equal(el('review').open, true)
+  assert.match(el('privacy').textContent, /public.*secrets.*private/i)
+  assert.deepEqual(JSON.parse(el('files').textContent), inputs)
+  assert.equal(el('manual').href, bugForm)
+  assert.equal(el('draft').target, '_blank')
+  assert.match(el('draft').rel, /noreferrer/)
+  assert.equal(copied(), undefined)
+  const steps = 'Open CSS & data\nClick “🌱” #2?'
+  el('steps').value = steps
+  el('steps').dispatchEvent(new window.Event('input'))
+  const url = new URL(el('draft').href)
+  assert.equal(url.hash, '')
+  assert.match(url.href, /%23code%3D[12]\./)
+  assert.doesNotMatch(url.href, /private|file%3A/)
+  assert.equal(url.searchParams.get('template'), '01-bug.yml')
+  assert.equal(url.searchParams.get('version'), 'Kiem ' + version)
+  assert.equal(url.searchParams.get('reproduce'), steps)
+  assert.ok(url.searchParams.get('actual').includes(d.message))
+  assert.ok(el('markdown').value.includes(steps))
+  el('copy-markdown').click()
+  await until(() => el('feedback').textContent.includes('copied'))
+  assert.equal(copied(), el('markdown').value)
+  assert.equal(await reopenReproduction(t, copied(), inputs, d), url.searchParams.get('playground'))
+  assert.equal(window.location.protocol, 'file:')
+})
+
+test('copy reproduction preserves invalid JSON, shows the error location and selects text on clipboard denial', async t => {
+  const inputs = { template: '<p>Hello</p>', data: '{\n  "title": "© & 💧",\n}', css: '', motion: false }
+  const { el, until, window, document, copied } = page(t, encodeShare(inputs))
+  el('tab-diagnostics').click()
+  await until(() => el('status').textContent.includes('INVALID_JSON'))
+  const d = JSON.parse(el('result').textContent).diagnostics[0]
+  assert.equal(d.file, 'data.json')
+  assert.equal(d.line, 3)
+  assert.equal(d.column, 1)
+  for (const id of ['report', 'reproduction']) {
+    assert.equal(el(id).hidden, false)
+    assert.equal(el(id).tagName, 'BUTTON')
+    el(id).focus()
+    assert.equal(document.activeElement, el(id))
+  }
+  window.navigator.clipboard.writeText = async () => { throw new Error('denied') }
+  el('reproduction').click()
+  assert.equal(el('review').open, true)
+  assert.equal(copied(), undefined)
+  assert.equal(el('feedback').textContent, '')
+  el('copy-markdown').click()
+  await until(() => el('feedback').textContent.includes('manually'))
+  const area = el('markdown')
+  assert.equal(document.activeElement, area)
+  assert.equal(area.selectionStart, 0)
+  assert.equal(area.selectionEnd, area.value.length)
+  await reopenReproduction(t, area.value, inputs, d)
+  el('close').click()
+  assert.equal(el('review').open, false)
+})
+
+test('a late compiler error never attaches to a corrected draft or a runtime report', async t => {
+  const { el, window, until, change, choose, holdNextReply } = page(t)
+  await until(() => el('status').textContent.includes('Compiled'))
+  const pending = holdNextReply()
+  choose(examples.length - 1)
+  const stale = await pending
+  change('<p></div>')
+  await until(() => el('status').textContent.includes('MISMATCHED_TAG'))
+  el('report').click()
+  assert.match(el('markdown').value, /MISMATCHED_TAG/)
+  change('<b>first edit</b>')
+  assert.equal(el('review').open, false)
+  assert.equal(el('reproduction').hidden, true)
+  assert.doesNotMatch(el('status').textContent, /MISMATCHED_TAG/)
+  assert.doesNotMatch(el('frame').srcdoc, /MISMATCHED_TAG/)
+  change('<p>Corrected</p>')
+  el('report').click()
+  stale()
+  assert.equal(el('snapshot').hidden, true)
+  await until(() => !el('snapshot').hidden)
+  assert.equal(el('reproduction').hidden, true)
+  assert.doesNotMatch(el('markdown').value, /MISMATCHED_TAG|UNKNOWN_PROPERTY/)
+  assert.ok(el('markdown').value.includes(encodeShare({ ...examples.at(-1), template: '<p>Corrected</p>' })))
+  choose(0)
+  await until(() => el('status').textContent.includes('Compiled'))
+  el('report').click()
+  el('steps').value = 'Click Drain twice, then Add water.'
+  el('steps').dispatchEvent(new window.Event('input'))
+  const url = new URL(el('draft').href)
+  assert.equal(url.searchParams.has('actual'), false)
+  assert.equal(url.searchParams.get('reproduce'), el('steps').value)
+  assert.equal(new URL(url.searchParams.get('playground')).hash, encodeShare(examples[0]))
+})
+
+test('GitHub prefills stop at 4096 encoded bytes without shortening the Markdown', () => {
+  const draft = { template: '<p>Hello</p>', data: '{}', css: '' }
+  const make = steps => reproduction(bugForm, version, draft, undefined, steps)
+  const seed = 'A&B 🌱'
+  const exact = seed + 'x'.repeat(4096 - Buffer.byteLength(make(seed).href))
+  assert.equal(Buffer.byteLength(make(exact).href), 4096)
+  assert.equal(make(exact + 'a').href, undefined)
+  assert.ok(make(exact + 'a').markdown.endsWith(exact + 'a'))
+})
+
+test('large reports keep complete links and oversized inputs remain copyable without a URL', async t => {
+  const { el, window, change, until, copied } = page(t)
+  await until(() => el('status').textContent.includes('Compiled'))
+  for (const length of [5000, 41000]) {
+    const template = '<p>' + 'x'.repeat(length) + ' & end</p>'
+    change(template)
+    el('report').click()
+    await until(() => !el('snapshot').hidden)
+    el('steps').value = '🌱'.repeat(500)
+    el('steps').dispatchEvent(new window.Event('input'))
+    assert.equal(el('draft').hidden, true)
+    assert.equal(el('draft').hasAttribute('href'), false)
+    assert.equal(el('manual').href, bugForm)
+    el('copy-markdown').click()
+    assert.equal(copied(), el('markdown').value)
+    assert.ok(copied().endsWith(el('steps').value))
+    if (length === 5000) {
+      assert.match(el('fallback').textContent, /too long/i)
+      assert.equal(decodeShare(new URL(copied().split('\n\n')[1]).hash).template, template)
+    } else {
+      assert.match(copied(), /SOURCE_LIMIT/)
+      assert.doesNotMatch(copied(), /#code=/)
+      assert.ok(copied().includes(template))
+      assert.match(el('fallback').textContent, /share limit/)
+    }
+    el('close').click()
+  }
+})
+
+test('forked inputs stay independent across history, reset, invalid JSON and fresh tabs', async t => {
+  const a = { template: '<p>Shared 🌱</p>', data: '{"a":"A & B"}', css: 'p {color: teal}' }
+  const hash = encodeShare(a)
+  const { el, change, window, until, copied } = page(t, hash)
+  await until(() => el('status').textContent.includes('Compiled'))
+  assert.equal(el('branch').hidden, false)
+  assert.equal(el('fork').textContent, 'Fork example')
+  const b = { ...a, template: '<p>Fork</p>', data: '{"broken":', motion: true }
+  change(b.template)
+  el('tab-data').click()
+  change(b.data)
+  el('motion').click()
+  el('fork').click()
+  await until(() => el('status').textContent.includes('INVALID_JSON'))
+  assert.equal(el('fork').textContent, 'View original')
+  assert.match(el('branch-help').textContent, /Reset.*forked/)
+  assert.equal(el('input').value, b.template)
+  el('tab-css').click()
+  const css = 'p { color: green }'
+  change(css)
+  el('share').click()
+  const fork = new URL(copied()).hash
+  assert.equal(window.location.hash, hash)
+  assert.equal(fork, encodeShare({ ...b, css }))
+  assert.deepEqual(decodeShare(fork), { ...b, css })
+  assert.deepEqual(Object.keys(window.history.state), ['kiemView'])
+
+  window.history.back()
+  await until(() => el('input').value === a.template && el('status').textContent.includes('Compiled'))
+  assert.equal(el('fork').textContent, 'Return to fork')
+  assert.equal(el('motion').checked, false)
+  el('tab-data').click()
+  assert.equal(el('input').value, a.data)
+  change('{"keep":true}')
+  window.history.forward()
+  await until(() => el('input').value === b.template && el('status').textContent.includes('INVALID_JSON'))
+  el('tab-css').click()
+  assert.equal(el('input').value, css)
+  el('reset').click()
+  el('tab-css').click()
+  assert.equal(el('input').value, a.css)
+  el('tab-data').click()
+  assert.equal(el('input').value, b.data)
+  el('fork').click()
+  el('tab-data').click()
+  assert.equal(el('input').value, '{"keep":true}')
+  el('reset').click()
+  el('tab-data').click()
+  assert.equal(el('input').value, a.data)
+  await until(() => el('status').textContent.includes('Compiled'))
+
+  for (const [link, inputs, outcome] of [[hash, a, 'Compiled'], [fork, { ...b, css }, 'INVALID_JSON']]) {
+    const fresh = page(t, link)
+    await fresh.until(() => fresh.el('status').textContent.includes(outcome))
+    assert.equal(fresh.el('fork').textContent, 'Fork example')
+    for (const key of ['template', 'data', 'css']) {
+      fresh.el('tab-' + key).click()
+      assert.equal(fresh.el('input').value, inputs[key])
+    }
+    assert.equal(fresh.el('motion').checked, !!inputs.motion)
+    fresh.el('fork').click()
+    fresh.el('share').click()
+    assert.equal(new URL(fresh.copied()).hash, link)
+    await fresh.until(() => fresh.el('status').textContent.includes(outcome))
+  }
+})
+
+test('leaving a shared example protects uncopied changes on either side', async t => {
+  const hash = encodeShare({ template: '<p>Original</p>', data: '{}', css: '' })
+  const { el, window, change, choose, until } = page(t, hash)
+  const leaving = () => !window.dispatchEvent(new window.Event('beforeunload', { cancelable: true }))
+  assert.equal(leaving(), false)
+  change('<p>Keep this</p>')
+  el('fork').click()
+  el('fork').click()
+  assert.equal(leaving(), true)
+  let calls = 0
+  window.confirm = () => { calls++; return false }
+  choose(1)
+  assert.equal(calls, 1)
+  assert.equal(el('example').value, 'shared')
+  window.location.hash = '#motion'
+  await until(() => calls === 2)
+  assert.equal(window.location.hash, hash)
+  el('fork').click()
+  assert.equal(el('input').value, '<p>Keep this</p>')
+  el('share').click()
+  await until(() => !leaving())
+  choose(1)
+  assert.equal(calls, 2)
+  assert.equal(el('branch').hidden, true)
+  await until(() => el('frame').srcdoc.includes('Build a compiler'))
 })

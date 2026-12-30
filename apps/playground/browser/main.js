@@ -1,6 +1,7 @@
 import { tokenize } from 'kiem/highlight'
 import { examples } from './examples.js'
 import { encodeShare, decodeShare } from './share.js'
+import { setupReview } from './report.js'
 
 const byId = id => document.getElementById('play-' + id)
 const root = document.getElementById('playground')
@@ -15,11 +16,12 @@ const defaultHelp = byId('help').textContent
 const languages = { template: 'kiem', data: 'json', css: 'css' }
 const pretty = value => JSON.stringify(value, null, 2)
 const size = text => new TextEncoder().encode(text).length
-let draft, initial, messageTimeout, timer, watchdog, worker
+let draft, initial, shared, messageTimeout, timer, watchdog, worker
 let current = 'template'
 let output = 'preview'
 let response
 let revision = 0
+const review = setupReview(byId, () => ({ draft, response }))
 
 function paint(code, text, language) {
   // Keep the editor a plain textarea, with an inert token layer underneath.
@@ -137,6 +139,15 @@ fix.onclick = () => {
   compile()
 }
 
+function preview(html) {
+  // Navigating an attached iframe adds a browser history entry for each edit.
+  // Install the next document as the frame's initial page instead.
+  const parent = frame.parentElement
+  frame.remove()
+  frame.srcdoc = html
+  parent.prepend(frame)
+}
+
 function display(value) {
   response = value
   const d = response.diagnostics[0]
@@ -157,9 +168,10 @@ function display(value) {
   const style = d ? '' : draft.css.replaceAll('<', '\\3c ')
   const motion = response.motion?.css ? `<style data-generated="motion">${response.motion.css.replaceAll('<', '\\3c ')}</style>` : ''
   const runtime = response.interactive ? `<script nonce="${nonce}">${__CLIENT__}<\/script>` : ''
-  frame.srcdoc = `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}">
-    <style>body{margin:0;font:16px/1.5 system-ui;color:#143d30}${style}</style>${motion}${runtime}${d ? errorView(d) : response.html}`
+  preview(`<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}">
+    <style>body{margin:0;font:16px/1.5 system-ui;color:#143d30}${style}</style>${motion}${runtime}${d ? errorView(d) : response.html}`)
   paintOutput()
+  review.compiled(d)
 }
 
 function failure(code, message) {
@@ -167,10 +179,25 @@ function failure(code, message) {
 }
 
 const workerURL = URL.createObjectURL(new Blob([__COMPILER__], { type: 'text/javascript' }))
-function compile() {
+function compile(delay = 0) {
   clearTimeout(timer)
   clearTimeout(watchdog)
+  // Invalidate before debouncing. Even an already queued worker reply belongs
+  // to the previous input, and must never be attached to a fresh report.
   const id = ++revision
+  review.invalidate()
+  fix.hidden = true
+  if (response?.diagnostics.length) preview('')
+  response = undefined
+  root.dataset.error = 'false'
+  byId('status').textContent = 'Compiling…'
+  byId('js').textContent = ''
+  paintOutput()
+  if (delay) timer = setTimeout(() => send(id), delay)
+  else send(id)
+}
+
+function send(id) {
   if (size(draft.template + draft.data + draft.css) > 40000)
     return failure('SOURCE_LIMIT', 'Keep the three source files below 40 KB in total.')
   try {
@@ -196,8 +223,6 @@ function compile() {
 }
 
 function refreshOutput(view) {
-  response = undefined
-  fix.hidden = true
   motionToggle.checked = draft.motion
   byId('tab-motion').hidden = !draft.motion
   byId('help').textContent = draft.motion ? 'Experimental Motion · Inspect the generated styles in Motion CSS.' : defaultHelp
@@ -205,13 +230,69 @@ function refreshOutput(view) {
   compile()
 }
 
-function load(value) {
-  initial = { template: value.template, data: value.data, css: value.css, motion: value.motion === true }
-  draft = { ...initial }
+function example({ template, data, css, motion }) {
+  const initial = { template, data, css, motion: motion === true }
+  return { initial, draft: { ...initial } }
+}
+
+function load(state) {
+  initial = state.initial
+  draft = state.draft
+  byId('branch').hidden = !shared
+  if (shared) {
+    const fork = shared.view === 'fork'
+    byId('fork').textContent = fork ? 'View original' : shared.fork ? 'Return to fork' : 'Fork example'
+    byId('branch-help').textContent = fork
+      ? 'Fork · Reset restores the inputs from when you forked.'
+      : 'Original · Reset restores the shared inputs.'
+  }
   settings.open = false
   select('input', 'template')
   refreshOutput('preview')
 }
+
+// Keep both drafts in this tab. The URL stays at the source, and history holds
+// only which side was visible. A copied link always contains just its inputs.
+function showSide(view) {
+  shared.view = view
+  load(shared[view])
+}
+
+byId('fork').onclick = () => {
+  if (!shared.fork) {
+    shared.fork = example(draft)
+    shared.original = example(initial)
+  }
+  const view = shared.view === 'fork' ? 'original' : 'fork'
+  try { history.pushState({ kiemView: view }, '') } catch { /* The switch also works without history. */ }
+  showSide(view)
+}
+
+window.addEventListener('popstate', event => {
+  if (shared?.fork && shared.hash === location.hash)
+    showSide(event.state?.kiemView === 'fork' ? 'fork' : 'original')
+})
+
+function changed(state) {
+  const differs = inputs => Object.keys(state.draft).some(key => state.draft[key] !== inputs[key])
+  return differs(shared.original.initial) && (!state.copied || differs(state.copied))
+}
+
+function unsaved() {
+  return shared && (changed(shared.original) || (shared.fork && changed(shared.fork)))
+}
+
+function leaveShared() {
+  if (unsaved() && !window.confirm('Discard uncopied edits and open another example?')) return false
+  shared = undefined
+  return true
+}
+
+window.addEventListener('beforeunload', event => {
+  if (!unsaved()) return
+  event.preventDefault()
+  event.returnValue = true
+})
 
 motionToggle.onchange = () => {
   draft.motion = motionToggle.checked
@@ -232,11 +313,12 @@ if (location.protocol === 'file:') byId('share').lastChild.textContent = ' Copy 
 
 function openHash() {
   try {
-    const shared = decodeShare(location.hash)
-    if (shared) {
+    const source = decodeShare(location.hash)
+    if (source) {
       if (!menu.querySelector('[value="shared"]')) menu.add(new Option('Shared example', 'shared'))
       menu.value = 'shared'
-      load(shared)
+      shared = { hash: location.hash, original: example(source) }
+      showSide('original')
       return
     }
   } catch {
@@ -245,33 +327,45 @@ function openHash() {
   const id = location.hash ? location.hash.slice(1) : root.dataset.initialExample
   const index = id ? Math.max(0, examples.findIndex(example => example.id === id)) : 0
   menu.value = String(index)
-  load(examples[index])
+  load(example(examples[index]))
 }
 
 async function copy(text, success = 'Copied to clipboard') {
   try {
     await navigator.clipboard.writeText(text)
     message(success)
+    return true
   } catch {
     window.prompt('Copy this text', text)
   }
 }
 
-byId('share').onclick = () => {
+byId('share').onclick = async () => {
   try {
     const hash = encodeShare(draft)
-    try { history.replaceState(null, '', hash) } catch { /* Local files may not allow URL changes. */ }
+    const side = shared?.[shared.view]
+    const inputs = { ...draft }
+    if (!side) {
+      try { history.replaceState(null, '', hash) } catch { /* Local files may not allow URL changes. */ }
+    }
     // Never put local directory names on the clipboard.
-    if (location.protocol === 'file:') return copy(hash, 'Copied the fragment. Paste it after a playground URL.')
-    copy(location.href.split('#')[0] + hash)
+    const copied = location.protocol === 'file:'
+      ? await copy(hash, 'Copied the fragment. Paste it after a playground URL.')
+      : await copy(location.href.split('#')[0] + hash)
+    if (copied && side) side.copied = inputs
   } catch { message('This example is too large to share.') }
 }
 byId('copy').onclick = () => copy(outputText())
-byId('reset').onclick = () => load(initial)
+byId('reset').onclick = () => {
+  const state = example(initial)
+  if (shared) shared[shared.view] = state
+  load(state)
+}
 for (const [i, example] of examples.entries()) menu.add(new Option(example.name, String(i)))
 menu.onchange = () => {
+  if (!leaveShared()) { menu.value = 'shared'; return }
   if (menu.value === 'shared') return openHash()
-  load(examples[Number(menu.value)])
+  load(example(examples[Number(menu.value)]))
 }
 for (const group of ['input', 'output']) {
   const tabs = [...root.querySelectorAll('[data-' + group + ']')]
@@ -293,9 +387,7 @@ input.onscroll = syncScroll
 input.oninput = () => {
   draft[current] = input.value
   paintEditor()
-  clearTimeout(timer)
-  fix.hidden = true
-  timer = setTimeout(compile, 140)
+  compile(140)
 }
 root.querySelector('a[href="#play-input"]').onclick = event => {
   event.preventDefault()
@@ -303,6 +395,12 @@ root.querySelector('a[href="#play-input"]').onclick = event => {
 }
 window.addEventListener('hashchange', () => {
   const sample = examples.some(example => example.id && location.hash === '#' + example.id)
-  if (!location.hash || sample || location.hash.startsWith('#code=')) openHash()
+  if (location.hash && !sample && !location.hash.startsWith('#code=')) return
+  if (shared?.hash === location.hash) return
+  if (!leaveShared()) {
+    history.replaceState({ kiemView: shared.view }, '', shared.hash)
+    return
+  }
+  openHash()
 })
 openHash()

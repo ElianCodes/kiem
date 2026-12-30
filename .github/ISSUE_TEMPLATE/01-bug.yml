@@ -27,14 +27,20 @@ body:
     id: version
     attributes:
       label: Kiem version or commit
-      description: 'Run `npm run --silent kiem -- --version` in a generated project. For the hosted playground, enter “play.kiem.build”.'
+      description: 'Run `npm run --silent kiem -- --version` in a generated project. In the playground, use **Report a bug** to see the compiler version.'
     validations:
       required: true
+  - type: input
+    id: playground
+    attributes:
+      label: Playground URL (optional)
+      description: 'Anyone with the link can read the template, data and CSS. Remove secrets and private information before sharing.'
+      placeholder: 'https://play.kiem.build/#code=1.…'
   - type: textarea
     id: reproduce
     attributes:
       label: How can we reproduce it?
-      description: 'Include the smallest example and exact steps. A [playground](https://play.kiem.build/) link, an inline snippet or a small public repo all work.'
+      description: 'Include the smallest example and exact steps, including clicks and inputs in the preview. A [playground](https://play.kiem.build/) link, an inline snippet or a small public repo all work.'
       placeholder: |
         1. Start with the demo template.
         2. Change this line in Counter.kiem …

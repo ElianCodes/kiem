@@ -26,6 +26,9 @@
 }
 #playground h1 { font-size: clamp(2.2rem, 3.6vw, 3.35rem); letter-spacing: -.055em }
 #play-help { margin-top: .5rem; font-size: 1rem }
+#play-branch { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .85rem; margin-top: .5rem; font-size: .9rem }
+#playground #play-fork { min-height: 2.4rem; border-radius: .45rem; padding: .45rem .8rem; background: var(--ink); color: white }
+#play-branch-help { color: var(--muted) }
 #playground button,
 #playground select {
   font: inherit;
@@ -155,7 +158,7 @@
 
 /* The textarea and the highlighted copy share a text origin and scroll range. */
 #playground [role="tabpanel"] { position: relative; min-width: 0 }
-#playground :is(pre, textarea, iframe) {
+#playground .play-workspace :is(pre, textarea, iframe) {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -164,7 +167,7 @@
   border: 0;
   border-radius: 0;
 }
-#playground :is(pre, pre code, textarea) {
+#playground .play-workspace :is(pre, pre code, textarea) {
   font: var(--code);
   font-variant-ligatures: none;
   font-kerning: none;
@@ -173,7 +176,7 @@
   tab-size: 2;
   text-align: left;
 }
-#playground :is(pre, textarea) {
+#playground .play-workspace :is(pre, textarea) {
   overflow: auto;
   padding: var(--inset);
   color: #f2f7f2;
@@ -224,6 +227,7 @@
 
 #playground .play-statusbar {
   display: flex;
+  flex-wrap: wrap;
   grid-column: 1/-1;
   align-items: center;
   justify-content: space-between;
@@ -234,7 +238,7 @@
   font: .82rem/1.5 var(--mono);
   overflow-wrap: anywhere;
 }
-#play-status { display: flex; align-items: baseline; gap: .7rem }
+#play-status { display: flex; align-items: baseline; gap: .7rem; margin-right: auto }
 #play-status::before {
   content: "";
   flex: none;
@@ -256,6 +260,52 @@
 #playground .play-fix:hover { border-color: currentColor; background: white }
 #play-js { color: var(--muted); flex: none; max-width: 100% }
 #play-js:empty { display: none }
+#playground :is(#play-report, #play-reproduction, #play-close) {
+  min-height: 2.4rem;
+  font: 500 .9rem/1.4 system-ui, sans-serif;
+  text-decoration: underline;
+  text-underline-offset: .22em;
+}
+#play-review {
+  width: min(94%, 38rem);
+  max-height: 90svh;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  padding: clamp(1rem, 3vw, 1.65rem);
+  background: #fcfff8;
+  color: var(--ink);
+  font-size: .95rem;
+  box-shadow: 0 1rem 4rem #061c1750;
+}
+#play-review::backdrop { background: #102e2599 }
+#play-review header, #play-review .play-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  flex-wrap: wrap;
+}
+#play-review :is(details, label, .play-actions, #play-handoff, #play-fallback) { margin-top: .9rem }
+#play-review summary { cursor: pointer }
+#play-review label { display: block; font-weight: 600 }
+#play-review :is(#play-steps-help, #play-fallback) { color: var(--muted) }
+#play-review :is(textarea, pre) {
+  display: block;
+  margin: .4rem 0 0;
+  background: white;
+  color: inherit;
+  width: 100%;
+  padding: .6rem;
+  max-height: 18rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  resize: vertical;
+  border: 1px solid #143d3045;
+  border-radius: .45rem;
+  font: .9rem/1.45 var(--mono);
+}
+#playground #play-copy-markdown { background: var(--ink); color: white; border-radius: .5rem; padding: .55rem .85rem }
 #play-message:not(:empty) {
   position: fixed;
   inset: 1.25rem 50% auto auto;

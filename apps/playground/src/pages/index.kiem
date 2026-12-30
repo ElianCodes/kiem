@@ -42,6 +42,10 @@
           <div>
             <h1>Playground</h1>
             <p id="play-help">Edit the template, data or CSS to update the preview.</p>
+            <div id="play-branch" hidden>
+              <button type="button" id="play-fork" aria-describedby="play-branch-help">Fork example</button>
+              <span id="play-branch-help" aria-live="polite"></span>
+            </div>
           </div>
           <div class="play-tools">
             <label for="play-example">
@@ -106,8 +110,37 @@
           <div class="play-statusbar">
             <output id="play-status" aria-live="polite">Loading compiler…</output>
             <span id="play-js"></span>
+            <button type="button" id="play-reproduction" aria-haspopup="dialog" hidden>Copy reproduction</button>
+            <button type="button" id="play-report" aria-haspopup="dialog">Report a bug</button>
           </div>
         </div>
+        <dialog id="play-review" aria-labelledby="play-review-title" aria-describedby="play-privacy">
+          <header>
+            <h2 id="play-review-title">Review reproduction</h2>
+            <button type="button" id="play-close">Close</button>
+          </header>
+          <p id="play-privacy"><strong>GitHub issues are public.</strong> The link includes your template, data, CSS and Motion setting. Remove secrets and private information first. Keep security reports private.</p>
+          <p id="play-wait" role="status">Checking this edit…</p>
+          <div id="play-snapshot" hidden>
+            <details>
+              <summary>Inspect all shared inputs</summary>
+              <pre id="play-files" tabindex="0"></pre>
+            </details>
+            <label for="play-steps">Which clicks or other steps reproduce the problem?</label>
+            <p id="play-steps-help">The preview starts over when the link opens. Include any values you typed.</p>
+            <textarea id="play-steps" rows="2" aria-describedby="play-steps-help" autocomplete="off"></textarea>
+            <label for="play-markdown">Markdown to share</label>
+            <textarea id="play-markdown" rows="6" readonly spellcheck="false"></textarea>
+            <div class="play-actions">
+              <button type="button" id="play-copy-markdown">Copy Markdown</button>
+              <span id="play-feedback" role="status"></span>
+            </div>
+            <p id="play-handoff">Opening a draft sends the details above to GitHub. You can edit before submitting.</p>
+            <a id="play-draft" target="_blank" rel="noopener noreferrer">Open editable GitHub draft ↗</a>
+            <p id="play-fallback"></p>
+            <a id="play-manual" target="_blank" rel="noopener noreferrer" href="https://github.com/Kiemlabs/kiem/issues/new?template=01-bug.yml">Open blank bug form ↗</a>
+          </div>
+        </dialog>
         <div id="play-message" role="status"></div>
       </main>
     </div>

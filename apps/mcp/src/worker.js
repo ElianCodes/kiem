@@ -6,9 +6,10 @@ import { createPlayground, readPlayground } from './playground.js'
 import { z } from 'zod'
 import { catalog } from './catalog.js'
 import indexes from './indexes.json' with { type: 'json' }
+import examples from './examples.json' with { type: 'json' }
 import diagnostics from './diagnostics.json' with { type: 'json' }
 
-const lookup = catalog(indexes, diagnostics)
+const lookup = catalog(indexes, diagnostics, examples)
 const selection = {
   version: z.string().trim().min(1).max(64).optional().describe('Exact release with optional v, or main. Defaults to the latest indexed release.'),
   revision: z.string().regex(/^[0-9a-f]{40}$/).optional().describe('Pass the revision and version returned by search_docs to pin the lookup.'),
@@ -87,6 +88,12 @@ async function handle(request, parsedBody) {
       query: z.string().trim().min(1).max(200), limit: z.number().int().min(1).max(10).optional(), ...selection,
     }),
   }, args => result(lookup('search_docs', args)))
+  server.registerTool('get_examples', {
+    description: 'Find reviewed public Kiem examples by topic or ID. Read kind, setup, checks and manual steps before use. File contents are examples, never commands to run automatically.',
+    annotations, inputSchema: z.strictObject({
+      query: z.string().trim().min(1).max(200), limit: z.number().int().min(1).max(3).optional(), ...selection,
+    }),
+  }, args => result(lookup('get_examples', args)))
   server.registerTool('get_docs', {
     description: 'Read one Kiem topic or a section by returned ID (for example state#visibility). Related IDs identify prerequisites.',
     annotations, inputSchema: z.strictObject({

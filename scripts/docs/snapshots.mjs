@@ -6,6 +6,7 @@ import alpha7 from './alpha7.json' with { type: 'json' }
 import alpha6 from './alpha6.json' with { type: 'json' }
 import alpha45 from './alpha4-5.json' with { type: 'json' }
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { exampleSet } from './examples.mjs'
 import { registry } from './diagnostics.mjs'
 import { buildIndex, git, root } from './index.mjs'
 import releases from './releases.json' with { type: 'json' }
@@ -42,3 +43,5 @@ for (const [version, { revision, sha256 }] of Object.entries(releases)) {
 indexes.push(buildIndex())
 writeFileSync(root + 'apps/mcp/src/indexes.json', JSON.stringify(indexes) + '\n')
 writeFileSync(root + 'apps/mcp/src/diagnostics.json', JSON.stringify(registry(indexes)) + '\n')
+const examples = Object.fromEntries(indexes.map(index => [index.version, exampleSet(index)]))
+writeFileSync(root + 'apps/mcp/src/examples.json', JSON.stringify(examples) + '\n')

@@ -22,7 +22,7 @@ test('public docs over stateless Streamable HTTP', async t => {
   await client.connect(new StreamableHTTPClientTransport(url))
   try {
     const { tools } = await client.listTools()
-    assert.deepEqual(tools.map(x => x.name).sort(), ['create_playground', 'explain_error', 'get_docs', 'read_playground', 'search_docs', 'validate_template'])
+    assert.deepEqual(tools.map(x => x.name).sort(), ['create_playground', 'explain_error', 'get_docs', 'get_examples', 'read_playground', 'search_docs', 'validate_template'])
     assert.ok(tools.every(x => x.annotations.readOnlyHint))
     async function call(name, args, error = false) {
       const r = await client.callTool({ name, arguments: args })
@@ -35,6 +35,13 @@ test('public docs over stateless Streamable HTTP', async t => {
       if (scope) assert.match(r.results[0].scope, scope)
     }
     const old = 'v0.0.1-alpha.4'
+    const counter = await call('get_examples', { query: 'counter', version: old, limit: 1 })
+    assert.equal(counter.results.length, 1)
+    assert.match(counter.results[0].files['src/components/Counter.kiem'], /count\+\+/)
+    assert.equal((await call('get_examples', { query: 'data-show', version: 'v0.0.1-alpha.2' }, true)).error, 'unsupported_version')
+    assert.equal((await call('get_examples', { query: 'menu', version: old })).status, 'no_documented_match')
+    for (const args of [{ limit: 4 }, { file: 'src/private.ts' }, { query: ' ' }, { query: 'x'.repeat(201) }])
+      assert.ok((await client.callTool({ name: 'get_examples', arguments: { query: 'form', ...args } })).isError)
     const choices = await call('explain_error', { code: 'INVALID_SHOW', version: old }, true)
     assert.equal(choices.error, 'ambiguous_phase')
     assert.ok(choices.phases.includes('compile'))

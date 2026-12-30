@@ -51,6 +51,45 @@ For example, the published alpha.4 counted inline JSON-LD toward the script
 budget. A later review build had the same package version and different
 behavior. The pinned Markdown remains unchanged.
 
+## Request an example
+
+Call `get_examples` with `{"query":"native-form","limit":1}`. Pass the same
+`version` and `revision` as `get_docs` to stay on one source tree. Ask for
+`form` to compare a native form submission and a static client that sends a
+JSON body. The latter requires a separate endpoint. Use keywords or an exact
+ID. The query accepts 1–200 characters. Up to three results include complete
+files, setup commands and checks. A miss returns `no_documented_match`.
+An unsupported release never falls back to another version.
+
+| ID | What to look for |
+| --- | --- |
+| `static-loader` | Two talks, a component and 0 B of direct JS on /meetup/. |
+| `counter` | Add a separate count per talk. |
+| `visibility` | Drain below zero to trigger the warning. |
+| `checkbox` | A partial fragment in its own preview page. |
+| `native-form` | HTML POST, shared validation, a success page and a separate JSON response. |
+| `static-json` | A six-field client since alpha.6. A local mock is included from alpha.8. |
+| `disclosure` | Native details and optional Escape handling since alpha.5. |
+| `migration` | Homepage, article, layout, responsive assets and optional line length since alpha.10. |
+| `list-binding` | An intentional failure. Run the initial check with one item, then use the correction. |
+
+Read `kind` first. A `partial` result states what is still required.
+For a runnable example, use a fresh, trusted framework checkout at the
+returned commit. Create `setup.directory` and write each relative path
+in `files` below it, including shared modules and assets. Review the
+files and `setup.commands` before running anything from the checkout root.
+The contact mock imports the HTTP helper from that checkout. Do not copy
+it into a deployed site or test against a real mailing list.
+
+CI regenerates a separate bundle from allowlisted files and the code
+blocks of the pinned sections. It rebuilds the historical compilers from
+those same commits and replays the returned files in temporary directories
+with local dependencies. To repeat after generating the index, run
+`node --test apps/mcp/scripts/replay-examples.mjs` from the repository root.
+A `ci-tested` result covers only the listed checks, including simulated DOM
+events where specified. Follow `verification.manual` in a real browser
+and on the intended host. The remote tool never runs the examples.
+
 ## Validate a public snippet
 
 Read [Build with AI](../../docs/build-with-ai.md) before sending any source.

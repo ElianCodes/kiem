@@ -99,9 +99,15 @@ export async function publish(folder, name, version, base, {
   if (previous) {
     const tip = await api('/commits/' + previous)
     old = tip.commit
-    const marker = /^Update Kiem to (\S+)\n\nKiem-Example-Base: [a-f0-9]{40}$/.exec(old?.message)
+    const marker = /^Update Kiem to (\S+)\n\nKiem-Example-Base: ([a-f0-9]{40})$/.exec(old?.message)
     const ours = actor => actor?.login === login && actor.type === 'Bot'
-    requireThat(tip.sha === previous && ours(tip.author) && ours(tip.committer) &&
+    // GitHub signs installation commits as web-flow. Require the exact
+    // example app author and the signed base parent on that path as well.
+    const hosted = tip.committer?.login === 'web-flow' && tip.committer.id === 19864447 &&
+      tip.committer.type === 'User' && tip.author?.id === 375237722 &&
+      old?.verification?.reason === 'valid' && marker &&
+      tip.parents?.at(-1)?.sha === marker[2]
+    requireThat(tip.sha === previous && ours(tip.author) && (ours(tip.committer) || hosted) &&
       old?.verification?.verified === true && marker && versionPattern.test(marker[1]),
       'Refusing to overwrite an unrecognised branch or a manual change')
     requireThat(!older(version, marker[1]), 'Refusing to downgrade the pending Kiem update')

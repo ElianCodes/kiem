@@ -135,6 +135,33 @@ test('leaves manual edits and pending auto-merge alone', async t => {
   assert.deepEqual(state.writes, [])
 })
 
+test('a GitHub-signed example update keeps its app author and recorded base', async t => {
+  const state = fixture(t)
+  await state.publish()
+  state.writes.length = 0
+  state.pr = undefined
+  const tip = state.commit
+  tip.author = { login: 'garden[bot]', type: 'Bot', id: 375237722 }
+  tip.committer = { login: 'web-flow', type: 'User', id: 19864447 }
+  tip.commit.verification.reason = 'valid'
+  tip.parents = [{ sha: base }]
+  for (const [object, key, wrong] of [
+    [tip.author, 'login', 'different[bot]'], [tip.author, 'id', 11], [tip.author, 'type', 'User'],
+    [tip.committer, 'id', 21], [tip.committer, 'login', 'other'], [tip.commit.verification, 'verified', false],
+    [tip.commit.verification, 'reason', 'invalid'], [tip.parents[0], 'sha', 'f'.repeat(40)],
+  ]) {
+    const saved = object[key]
+    object[key] = wrong
+    await assert.rejects(state.publish(), /manual change/)
+    object[key] = saved
+  }
+  assert.deepEqual(state.writes, [])
+  state.nextTree = 'e'.repeat(40)
+  state.nextCommit = 'f'.repeat(40)
+  assert.equal((await state.publish()).status, 'created')
+  assert.deepEqual(state.writes, ['/git/trees', '/git/commits', '/git/refs/heads/' + branch, '/pulls'])
+})
+
 test('stale base and mid-publish changes cannot advance a branch', async t => {
   for (const key of ['main', 'tip']) {
     const state = fixture(t)

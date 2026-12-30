@@ -22,7 +22,7 @@ test('public docs over stateless Streamable HTTP', async t => {
   await client.connect(new StreamableHTTPClientTransport(url))
   try {
     const { tools } = await client.listTools()
-    assert.deepEqual(tools.map(x => x.name).sort(), ['create_playground', 'get_docs', 'read_playground', 'search_docs', 'validate_template'])
+    assert.deepEqual(tools.map(x => x.name).sort(), ['create_playground', 'explain_error', 'get_docs', 'read_playground', 'search_docs', 'validate_template'])
     assert.ok(tools.every(x => x.annotations.readOnlyHint))
     async function call(name, args, error = false) {
       const r = await client.callTool({ name, arguments: args })
@@ -35,6 +35,14 @@ test('public docs over stateless Streamable HTTP', async t => {
       if (scope) assert.match(r.results[0].scope, scope)
     }
     const old = 'v0.0.1-alpha.4'
+    const choices = await call('explain_error', { code: 'INVALID_SHOW', version: old }, true)
+    assert.equal(choices.error, 'ambiguous_phase')
+    assert.ok(choices.phases.includes('compile'))
+    const explanation = await call('explain_error', { code: 'INVALID_SHOW', phase: 'compile', version: old })
+    assert.equal(explanation.revision, choices.revision)
+    assert.match(explanation.examples[0].before, /drops > limit/)
+    assert.equal((await call('explain_error', { code: 'UNKNOWN_EXAMPLE' }, true)).error, 'unknown_code')
+    assert.equal((await call('explain_error', { code: 'MISSING_STATE', version: 'future' }, true)).error, 'unsupported_version')
     for (const [query, id] of [
       ['data-show', 'state#visibility'], ['conditional visibility', 'state#visibility'],
       ['INVALID_SHOW', 'troubleshooting#property'], ['UNKNOWN_PROPERTY', 'diagnostics#scope'],

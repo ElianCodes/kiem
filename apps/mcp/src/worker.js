@@ -6,8 +6,9 @@ import { createPlayground, readPlayground } from './playground.js'
 import { z } from 'zod'
 import { catalog } from './catalog.js'
 import indexes from './indexes.json' with { type: 'json' }
+import diagnostics from './diagnostics.json' with { type: 'json' }
 
-const lookup = catalog(indexes)
+const lookup = catalog(indexes, diagnostics)
 const selection = {
   version: z.string().trim().min(1).max(64).optional().describe('Exact release with optional v, or main. Defaults to the latest indexed release.'),
   revision: z.string().regex(/^[0-9a-f]{40}$/).optional().describe('Pass the revision and version returned by search_docs to pin the lookup.'),
@@ -93,6 +94,13 @@ async function handle(request, parsedBody) {
       section: z.string().max(64).regex(/^[a-z][a-z0-9-]*$/).optional(), ...selection,
     }),
   }, args => result(lookup('get_docs', args)))
+  server.registerTool('explain_error', {
+    description: 'Look up a Kiem diagnostic code and optional phase on one version. Send only identifiers, never stack traces, source or project data. Examples are illustrative. Verify the local context before editing.',
+    annotations, inputSchema: z.strictObject({
+      code: z.string().max(100).regex(/^[A-Z][A-Z_0-9]*$/),
+      phase: z.string().max(32).regex(/^[a-z]+$/).optional(), ...selection,
+    }),
+  }, args => result(lookup('explain_error', args)))
   server.registerTool('validate_template', {
     description: 'Send only an explicitly selected public snippet to this remote tool. Keep private projects and secrets local. Compile one template, or supply a JSON object or JSON text (including {} for a counter) to render and validate it. Up to 8 KiB combined. No imports, script execution, loaders, requests or source storage. Use kiem check locally for complete projects.',
     annotations, inputSchema: z.strictObject({

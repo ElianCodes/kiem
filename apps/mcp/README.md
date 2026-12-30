@@ -37,7 +37,7 @@ exercise retries. Existing files in `.kiem/docs/` must agree byte for byte.
 Alpha.4 and alpha.5 share frozen navigation and search vocabulary. Alpha.6, alpha.7
 and alpha.8 each have their own copy. Alpha.7 pins the search term limit to 25.
 Alpha.8 pins it to 21 and adds vocabulary for bindings, host actions and local form tests.
-Alpha.9 keeps 21 terms and indexes package names, list, update and remove under Extend a project.
+Alpha.9 uses 20 terms and indexes package names, list, update and remove under Extend a project.
 Keep those inputs and hashes fixed. Investigate any drift before adding a release.
 For a new published version, verify its tag against the publication commit,
 review the generated docs and vocabulary separately, then add its pin and tests.

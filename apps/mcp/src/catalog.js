@@ -50,7 +50,7 @@ function score(fields, query) {
   return total
 }
 
-export function catalog(indexes, diagnostics = {}) {
+export function catalog(indexes, diagnostics = {}, examples = {}) {
   const available = new Map()
   for (const index of indexes) {
     if (index.schema !== 1 || available.has(index.version)) throw Error('Invalid snapshot ' + index.version)
@@ -70,6 +70,18 @@ export function catalog(indexes, diagnostics = {}) {
     if (args.revision && args.revision !== index.revision)
       return { ...identity, error: 'revision_mismatch', requestedRevision: args.revision }
     if (tool === 'explain_error') return explainError(diagnostics, identity, args)
+    if (tool === 'get_examples') {
+      const set = examples[version]
+      if (!set || set.revision !== index.revision) return { ...identity, error: 'examples_unavailable' }
+      const query = words(args.query).filter(word => !ignored.has(word))
+      const rank = ({ id, title }) => id === query[0] ? 100 : query.filter(word => words(title).includes(word)).length
+      const results = set.recipes.filter(({ id, title, terms }) => {
+        const labels = words(id + ' ' + title + ' ' + terms)
+        return query.length && query.every(word => labels.includes(word))
+      }).sort((a, b) => rank(b) - rank(a)).slice(0, args.limit ?? 3)
+        .map(({ terms, ...example }) => example)
+      return { ...identity, results, ...(!results.length && { status: 'no_documented_match' }) }
+    }
     if (tool === 'search_docs') {
       const query = words(args.query).filter(w => !ignored.has(w))
       // Match a full topic ID ahead of incidental mentions, preserving section order.

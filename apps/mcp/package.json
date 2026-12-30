@@ -5,7 +5,7 @@
   "scripts": {
     "index": "node ../../scripts/docs/snapshots.mjs",
     "dev": "npm run index && wrangler dev --local --no-infer-origin-from-routes",
-    "test": "npm run dry-run && node --test test/*.test.mjs",
+    "test": "npm run dry-run && node --test test/*.test.mjs && node --test scripts/replay-examples.mjs",
     "bundle": "wrangler deploy --dry-run --outdir dist",
     "dry-run": "npm run index && npm run bundle && node scripts/promotion.mjs && wrangler deploy --config dist/ready/wrangler.jsonc --dry-run",
     "smoke": "node scripts/smoke.mjs"

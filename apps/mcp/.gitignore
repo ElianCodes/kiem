@@ -1,3 +1,4 @@
 /src/indexes.json
 /.wrangler/
 /src/diagnostics.json
+/src/examples.json

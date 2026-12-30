@@ -1,3 +1,4 @@
+import { inspectPublication, type PublicationReport } from './content-inspection.js'
 import { createHash } from 'node:crypto'
 import { existsSync, lstatSync, readFileSync } from 'node:fs'
 import { mkdir, mkdtemp, readdir, rename, rm, writeFile } from 'node:fs/promises'
@@ -35,6 +36,7 @@ export const jsMeasurement = {
 } as const
 
 export interface Report {
+  publication?: PublicationReport
   errorStatus?: 404 | 500
   path: string
   mode: 'static' | 'request'
@@ -176,9 +178,9 @@ function resources(html: string, documentPath: string, assets: Assets, doc: DOM.
   }
 }
 
-interface AnalysisOptions { providers?: Provider[]; links?: boolean; seo?: SeoAudit; warnings?: Map<string, Diagnostic[]> }
+interface AnalysisOptions { inspect?: boolean; providers?: Provider[]; links?: boolean; seo?: SeoAudit; warnings?: Map<string, Diagnostic[]> }
 
-async function prepare(root: string, { links, seo, warnings, providers }: AnalysisOptions = {}) {
+async function prepare(root: string, { links, seo, warnings, providers, inspect }: AnalysisOptions = {}) {
   const pub = join(root, 'public')
   if (lstatSync(pub, { throwIfNoEntry: false })?.isSymbolicLink())
     throw issue('PUBLIC_SYMLINK', 'build', 'public cannot be a symlink', { hint: 'Use a regular public directory inside your project.' })
@@ -341,7 +343,8 @@ async function prepare(root: string, { links, seo, warnings, providers }: Analys
         hint: 'Rename one output so no file also needs to be a directory.',
       })
     if (links) traceLinks(reports, assets, site, config, redirects, documents)
-    return { reports, assets, requests, config, redirects, site }
+    const inspection = inspect ? inspectPublication(config, routes, artifacts, reports) : undefined
+    return { reports, assets, requests, config, redirects, site, inspection }
   } catch (error) {
     fixLoaderStack(error, vite)
     throw error
@@ -351,8 +354,8 @@ async function prepare(root: string, { links, seo, warnings, providers }: Analys
 }
 
 export async function analyzeProject(root: string, options: AnalysisOptions = {}) {
-  const { reports, redirects } = await prepare(root, options)
-  return { reports, redirectExecutor: redirects?.executor }
+  const { reports, redirects, inspection } = await prepare(root, options)
+  return { reports, redirectExecutor: redirects?.executor, inspection }
 }
 
 export async function analyze(root: string, options: AnalysisOptions = {}): Promise<Report[]> {

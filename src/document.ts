@@ -4,8 +4,8 @@ import { fileURLToPath } from 'node:url'
 import type { Token, Tokens } from 'marked'
 import { headingIds, text } from './headings.js'
 import type { Plugin } from 'vite'
-import { dataSources, parseJson, parseYaml } from './data.js'
-import { issue } from './diagnostic.js'
+import { dataSources, location, parseJson, parseYaml } from './data.js'
+import { issue, type Location } from './diagnostic.js'
 import { markdownEntry } from './markdown.js'
 import { escape, Markdown } from './markup.js'
 import { requireMarkdown } from './route-files.js'
@@ -59,6 +59,12 @@ function publicHref(href: string, source: string) {
   return url.pathname.startsWith('/public/') ? url.pathname.slice('/public'.length) + url.search + url.hash : href
 }
 
+// Source positions stay out of public metadata and rendered document values.
+const positions = new WeakMap<object, Map<string, Location>>()
+export function metadataLocation(doc: MarkdownDocument, key: string) {
+  return positions.get(doc.metadata)?.get(key) ?? { file: doc.source }
+}
+
 export async function readDocument(root: string, file: string, options: Options = {}): Promise<MarkdownDocument> {
   const provider: typeof import('@kiemlabs/markdown') = await import(markdownEntry(root))
   const { renderTokens } = provider.content({ escape, highlight })
@@ -80,16 +86,24 @@ export async function readDocument(root: string, file: string, options: Options 
   if (startsWithHeader && !front)
     throw issue('DOCUMENT_FRONTMATTER', 'parse', 'Missing closing --- in frontmatter.', { file: source, line: 1 })
   const header = front ? front[0] : ''
-  const metadata = front && front[1].trim() ? record(parseYaml(front[1], source, provider.yaml, 1), source) : {}
+  const keys = new Map<number, Map<string, number>>()
+  const metadata = front && front[1].trim() ? record(parseYaml(front[1], source, provider.yaml, 1, keys), source) : {}
+  const locations = new Map<string, Location>()
+  if (front) for (const [key, offset] of keys.get(0) ?? []) locations.set(key, location(source, front[1], offset, 1))
+  positions.set(metadata, locations)
+  keys.clear()
   const sidecar = source.slice(0, -3) + '.json'
   const sidePath = resolve(root, sidecar)
-  const fields = lstatSync(sidePath, { throwIfNoEntry: false })
-    ? record(parseJson(read(root, dir, sidePath, sidecar), sidecar), sidecar) : {}
+  const json = lstatSync(sidePath, { throwIfNoEntry: false }) ? read(root, dir, sidePath, sidecar) : undefined
+  const fields = json !== undefined ? record(parseJson(json, sidecar, keys), sidecar) : {}
   for (const [key, value] of Object.entries(fields)) {
+    const where = location(sidecar, json!, keys.get(0)?.get(key))
     if (Object.hasOwn(metadata, key))
       throw issue('DUPLICATE_DOCUMENT_FIELD', 'parse', `Metadata field "${key}" has two owners.`, {
-        file: sidecar, related: [{ file: source, message: 'Declared in the document frontmatter.' }],
+        ...where, related: [{ file: source, ...locations.get(key), message: 'Declared in the document frontmatter.' }],
+        hint: 'Keep this field in one metadata source.',
       })
+    locations.set(key, where)
     Object.defineProperty(metadata, key, { value, enumerable: true })
   }
   for (const key of ['title', 'id', 'slug', 'locale', 'summary', 'description', 'draft']) {
@@ -115,7 +129,7 @@ export async function readDocument(root: string, file: string, options: Options 
   for (const match of raw.matchAll(/\r\n?|\n/g)) original.push(match.index + match[0].length)
   for (const match of markdown.matchAll(/\n/g)) lines.push(match.index + 1)
   const prefixLines = header.split('\n').length - 1
-  function location(offset: number) {
+  function locate(offset: number) {
     let lo = 0, hi = lines.length
     while (lo + 1 < hi) {
       const mid = (lo + hi) >>> 1
@@ -126,8 +140,8 @@ export async function readDocument(root: string, file: string, options: Options 
     return { line: prefixLines + lo + 1, column: column + 1, offset: original[prefixLines + lo] + column }
   }
   function span(start: number, end: number): Span {
-    const point = location(start)
-    return { line: point.line, column: point.column, start: point.offset, end: location(end).offset }
+    const point = locate(start)
+    return { line: point.line, column: point.column, start: point.offset, end: locate(end).offset }
   }
 
   const headings: Heading[] = []

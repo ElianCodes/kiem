@@ -194,6 +194,9 @@ function sourceLines(root: string, file: string) {
 
 export function formatFrame(d: Diagnostic, root: string, options: Options = {}): string | undefined {
   if (!d.file || !d.line || d.line < 1 || d.origin === 'generated') return
+  // A diagnostic in source metadata may be adjacent to a draft body or private keys.
+  if (/^(CONTENT_|BLOG_|DOCS_|DOCUMENT_|DUPLICATE_DOCUMENT_|[A-Z_]*DATA_)/.test(d.code) &&
+      /\.(?:md|json|ya?ml)$/i.test(d.file)) return
   const file = localFile(root, d.file)
   if (!file || (options.dev && !/\.(?:kiem|html|md)$/.test(file))) return
   const lines = sourceLines(root, file)
@@ -225,7 +228,8 @@ export function formatDiagnostics(items: Diagnostic[], root: string, options: Op
     const origin = d.origin === 'generated' ? 'generated HTML for ' : ''
     const where = d.file ? origin + locationLabel({ ...d, file: d.file }) : ''
     const route = d.route && 'route ' + d.route
-    if (where || route) lines.push('  → ' + [where, route].filter(Boolean).join('  ·  '))
+    if (where || route) lines.push('  → ' + [where, route, d.phase].filter(Boolean).join('  ·  '))
+    if (d.edition) lines.push('  Edition ' + JSON.stringify(d.edition))
     const frame = formatFrame(d, root, options)
     if (frame) lines.push('', frame)
     for (const note of d.related ?? []) lines.push('  ' + note.message + '  → ' + locationLabel(note))

@@ -1,3 +1,4 @@
+import { bindingType, fieldsFor, rootFields, type ContentTemplate } from './content-bindings.js'
 import { assertModel, parseState, type State } from './client.js'
 import { acceptsMotionPreset, motionDescriptions } from './motion-descriptions.js'
 
@@ -202,8 +203,8 @@ function showItems(state: State, prefix: string, quote?: string): Item[] {
   }))
 }
 
-function bindingItems({ kind, stack, name, prefix, quote }: Cursor): Item[] {
-  const expr = prefix.match(/\{\{\s*([\w$]*)$/)
+function bindingItems({ kind, stack, name, prefix, quote }: Cursor, model?: ContentTemplate): Item[] {
+  const expr = prefix.match(/\{\{\s*([\w$.]*)$/)
   const current = stack.at(-1)
   if (!expr && kind === 'value' && current && stateAttributes.has(name)) {
     const local = localState(stack)
@@ -223,13 +224,26 @@ function bindingItems({ kind, stack, name, prefix, quote }: Cursor): Item[] {
     }).map(label => ({ label, kind: 6, detail: 'Local data-state key (' + typeof state[label] + ')' }))
   }
   if (!expr && !(name.startsWith('data-bind-') || name === 'data-if' || name === 'data-text' || name === 'data-markdown' || name === 'data-json' || name === 'data-each')) return []
-  const typed = expr?.[1] ?? (name === 'data-each' ? prefix.match(/^\s*[\w$]+\s+of\s+([\w$]*)$/)?.[1] : prefix.trimStart())
+  const typed = expr?.[1] ?? (name === 'data-each' ? prefix.match(/^\s*[\w$]+\s+of\s+([\w$.]*)$/)?.[1] : prefix.trimStart())
   if (typed === undefined) return []
   const names = new Map([['props', 'Properties passed into a component or layout']])
+  const scope = model && { ...rootFields(model) }
+  const describe = (type: string) => type + ' · ' + model!.owner + ' · static · ' + model!.source
+  if (scope) for (const [name, type] of Object.entries(scope)) names.set(name, describe(type))
   for (const tag of stack) {
     if (tag === current && name === 'data-each') continue
     const loop = tag.attrs.get('data-each')?.match(/^\s*([a-zA-Z_$][\w$]*)\s+of\s+([\w$.]+)\s*$/)
-    if (loop) names.set(loop[1], 'Current data-each item from ' + loop[2])
+    if (loop) {
+      names.set(loop[1], 'Current data-each item from ' + loop[2])
+      if (scope) scope[loop[1]] = bindingType(scope, [...loop[2].split('.'), '[]']) ?? 'unknown'
+    }
+  }
+  if (scope && typed.includes('.')) {
+    const path = typed.split('.')
+    const prefix = path.pop()!
+    const fields = fieldsFor(bindingType(scope, path) ?? '')
+    return Object.entries(fields ?? {}).filter(([key]) => key.startsWith(prefix))
+      .map(([label, type]) => ({ label, detail: describe(type), kind: 5 }))
   }
   return [...names].filter(([key]) => key.startsWith(typed)).map(([label, detail]) => ({ label, detail, kind: 6 }))
 }
@@ -238,7 +252,7 @@ function category(path: string) {
   return path.includes('/layouts/') ? 'Kiem layout' : 'Kiem component'
 }
 
-export function completions(text: string, offset: number, components: Components, motion = false): Item[] {
+export function completions(text: string, offset: number, components: Components, motion = false, model?: ContentTemplate): Item[] {
   const cursor = locate(text, offset)
   if (!cursor) return []
   const { kind, stack, prefix } = cursor
@@ -249,7 +263,7 @@ export function completions(text: string, offset: number, components: Components
         .filter(p => p.name === cursor.name && p.value.startsWith(prefix))
         .map(p => ({ label: p.value, kind: 12, detail: p.detail }))
   }
-  if (kind === 'value' || kind === 'text') return bindingItems(cursor)
+  if (kind === 'value' || kind === 'text') return bindingItems(cursor, model)
   if (kind === 'attr') return attributeItems(stack.at(-1)!, motion).filter(item => item.label.startsWith(prefix.toLowerCase()))
   const names = kind === 'close' && stack.length ? [stack.at(-1)!.name] : [...components.keys(), ...tags]
   return names.filter(name => name.startsWith(prefix)).map(label => {

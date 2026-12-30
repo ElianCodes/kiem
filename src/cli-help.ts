@@ -21,12 +21,13 @@ see every page. Defaults to --js, --css and --server. Add --links for destinatio
   kiem why /                   How does the home page work?
   kiem why / --js --css        Which scripts and styles reach the browser?
   kiem why / --motion --source  How does the browser animate this page?
+  kiem why src/content/blog/first.md    Which outputs use this source?
   kiem why /guide --server     Does the guide need a server?
   kiem why /guide --links      Where do links and assets resolve?
   kiem why --css --json        Which stylesheets does each page reference?
 
 JS counts direct, uncompressed bytes. Imports and scripts added at runtime
-are excluded. Static loaders run during analysis.
+are excluded. Run only on trusted projects. Static loaders run during analysis.
 Request pages report possible output without calling load().
 
 Use kiem inspect to list source files and components. Use kiem check to
@@ -159,11 +160,13 @@ Review underscore paths before deployment. An underscore does not hide a route.
 
 Use kiem inspect / to find the source files for the home page.`,
 
-  inspect: `kiem inspect [route] [--js] [--css] [--server] [--links] [--root <dir>] [--json]
+  inspect: `kiem inspect [route] [--bindings] [--locale <tag>] [--js] [--css] [--server] [--links] [--root <dir>] [--json]
 
 Find the page, loader, components or endpoint behind a URL path. Omit the
 route to see the whole site. Combine flags to add details to the report.
 
+  --bindings List static provider declarations without running project code
+  --locale   Select a published sibling for this exact locale, without fallback
   --js       Trace client bindings and scripts
   --css      List stylesheet links, inline styles and Tailwind output
   --server   Explain the rendering mode and request handlers
@@ -171,11 +174,14 @@ route to see the whole site. Combine flags to add details to the report.
   --root     Choose a project directory
   --json     Return route reports and any selected explanations
 
+  kiem inspect --bindings --json
+  kiem inspect src/content/blog/first.md
   kiem inspect /
   kiem inspect / --js --css
   kiem inspect --server --json
 
-Kiem runs static loaders across the site before filtering the report.
+Except with --bindings, use only on trusted projects. Kiem runs static
+loaders across the site before filtering by URL or project-relative source.
 Request pages show possible dependencies without calling load().`,
 
   check: `kiem check [route] [--static] [--links] [--seo] [--deny-warnings] [--max-js <bytes>] [--root <dir>] [--json]

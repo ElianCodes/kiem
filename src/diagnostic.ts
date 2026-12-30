@@ -13,6 +13,7 @@ export interface Context extends Partial<Location> {
   endColumn?: number
   origin?: 'source' | 'generated'
   route?: string
+  edition?: import('./publication.js').EditionKey
   hint?: string
   suggestion?: string
   edit?: { before: string; after: string }

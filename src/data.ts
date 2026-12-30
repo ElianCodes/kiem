@@ -56,7 +56,7 @@ export function dataSources(config: unknown): string[] {
   return declarations(config).map(entry => entry.source)
 }
 
-function location(file: string, text: string, offset = 0, lineOffset = 0) {
+export function location(file: string, text: string, offset = 0, lineOffset = 0) {
   const lines = text.slice(0, offset).split(/\r\n?|\n/)
   return { file, line: lineOffset + lines.length, column: lines.at(-1)!.length + 1 }
 }
@@ -82,7 +82,7 @@ export function parseJson(text: string, file: string, fields?: Fields): unknown 
     else if (token === ']' || token === '}') stack.pop()
     else if (token === '{') {
       const keys = new Map<string, number>()
-      if (stack.length === 1 && Array.isArray(value)) fields?.set(row, keys)
+      if (!stack.length || (stack.length === 1 && Array.isArray(value))) fields?.set(row, keys)
       stack.push(keys)
     } else if (token === ',' && stack.length === 1) row++
     else if (token.endsWith(':')) {
@@ -112,8 +112,9 @@ export function parseYaml(text: string, file: string, dependency: unknown, lineO
     throw issue(duplicate ? 'DUPLICATE_DATA_KEY' : 'INVALID_DATA_YAML', 'project',
       duplicate ? 'Duplicate YAML key.' : `Invalid data-only YAML (${error.code}).`, location(file, text, error.pos[0], lineOffset))
   }
-  if (fields && parser.isSeq(doc.contents)) {
-    doc.contents.items.forEach((row, i) => {
+  if (fields) {
+    const rows = parser.isSeq(doc.contents) ? doc.contents.items : [doc.contents]
+    rows.forEach((row, i) => {
       if (!parser.isMap(row)) return
       const keys = new Map<string, number>()
       for (const { key } of row.items) {
@@ -164,6 +165,7 @@ export async function readData(root: string, config: unknown) {
   const data: RecordData = {}
   const targets = new Set(entries.flatMap(e => Object.values(e.references)))
   const collections = new Map<string, {
+    source: string
     records: RecordData[]
     summaries: RecordData[]
     ids: Map<string | number, number>
@@ -205,7 +207,7 @@ export async function readData(root: string, config: unknown) {
       })
       ids.set(id, i)
     }
-    if (linked) collections.set(name, { records: value, summaries: value.map(row => ({ ...row })), ids, at })
+    if (linked) collections.set(name, { source, records: value, summaries: value.map(row => ({ ...row })), ids, at })
   }
 
   // Snapshot all summaries before adding either side of any relationship.
@@ -233,7 +235,8 @@ export async function readData(root: string, config: unknown) {
         const index = validId(id) ? to.ids.get(id) : undefined
         if (index === undefined)
           throw issue('UNKNOWN_DATA_REFERENCE', 'project', `${name}[${i}].${field} does not match an ID in "${target}".`, {
-            ...from.at(i, field), hint: 'Use an existing ID of the same type or omit the optional reference.',
+            ...from.at(i, field), related: [{ file: to.source, message: 'Declared target data.' }],
+            hint: 'Use an existing ID of the same type or omit the optional reference.',
           })
         links[field] = to.summaries[index]
         const incoming = (to.records[index].referencedBy as Record<string, RecordData[]>)[name]

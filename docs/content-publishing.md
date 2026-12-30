@@ -174,6 +174,21 @@ Give one template its own loader with `"excludeTemplates": ["blog/index.kiem"]` 
 
 Check the site with `kiem check --links --static --max-js 0`, build it and test the actual response types in preview. An external host can use different header rules.
 
+### Find a binding and its consumers
+
+Run `kiem inspect --bindings src/pages/blog/index.kiem --json` in an unfamiliar checkout. This reads the saved configuration without running project code. Look up `posts` in `inspection.templates[].bindings`. Its owner is `blog`, its source defaults to `src/content/blog`, and its type stays `PostSummary[]` even with no published articles. Inspect `inspection.types.PostSummary` for the item fields. A trailing `?` marks a nullable field. The editor uses the same declarations for completion, hover and spelling fixes inside loops. Templates excluded from the preset keep their loader's scope.
+
+Only run the following commands in a trusted checkout. Both commands load project modules and run static loaders across the site before filtering.
+
+```sh
+kiem inspect /blog/first-talk/ --json
+kiem why src/content/blog/first-talk.md --json
+```
+
+The unfiltered `kiem inspect --json` overview keeps the same routes as the build manifest. The first targeted report pairs `routes[].jsBytes` with `routes[].publication`. It includes the edition, original params, encoded public `href`, output file, sources, dependencies and collection counts. An explicit `--locale nl` selects a published sibling with the same template, source set, ID and version. An unavailable translation returns `CONTENT_TRANSLATION_UNAVAILABLE` without falling back or creating a route.
+
+The second report lists affected pages and exports under `outputs`. A conservative match includes possible changes to navigation, neighbouring articles or related lists. Arbitrary loader reads cannot be inferred. Inspection omits document bodies, loader results and artifact contents. Use `diagnostics[].file`, `line`, `column`, `related` and `hint` to locate and repair errors. Project-wide errors such as duplicate editions require trusted inspection.
+
 ### Verify a public export
 
 A Markdown file belongs to its article edition. RSS belongs to the first blog index, and search and text exports belong to the docs index. Each owner is identified internally by source set, document ID, locale and version. Withdrawing one edition invalidates its export even if another locale or a pinned release remains public. Keep one publishing scope per preset for now. Cross-language navigation and feed selection belong to #197.

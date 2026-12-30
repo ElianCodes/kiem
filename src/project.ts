@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { bindingDiagnostics, contentBindings } from './content-bindings.js'
 import { readData } from './data.js'
 import { collectArtifacts, contentProviders } from './content-providers.js'
 import { loadMarkdown } from './markdown.js'
@@ -217,15 +218,18 @@ export async function discoverProject(root: string, loadModule: (file: string) =
         })
     }
   }
+  const models = contentBindings(config).templates
   for (const file of publication.templates.keys()) {
     const page = pending.find(p => p.template.file === file)
     if (!page) throw issue('CONTENT_TEMPLATE', 'project', 'Missing required content template.', {
       file, hint: 'Create the template or disable its provider.',
     })
+    const model = models.find(m => m.template === file)
     if (page.loader) throw issue('CONTENT_OWNER', 'project', 'A provider and page loader claim the same template.', {
-      file, related: [{ file: page.loader, message: 'Existing loader.' }],
+      file, route: model?.route ?? page.pattern, related: [{ file: page.loader, message: 'Existing loader.' }],
       hint: 'Exclude this template from the provider or remove the extra loader.',
     })
+    if (model) failIfAny(bindingDiagnostics(page.template, model).map(d => new DiagnosticError(d)))
   }
 
   // Only execute application code once structural checks pass.

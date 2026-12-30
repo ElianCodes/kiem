@@ -287,6 +287,22 @@ export function load() {
   assert.deepEqual(await diagnostics(), [])
   notify('textDocument/didClose', { textDocument })
   assert.deepEqual(await diagnostics(), [])
+  // Empty collections still have a schema. The provider and config supply
+  // navigation without any document, loader, or installed Markdown reader.
+  writeFileSync(config, '{"blog":{"source":"writing"}}')
+  const blog = { uri: url(join(project, 'src/pages/blog/index.kiem')) }
+  const each = '<p data-each="post of posts">{{ post.titel }}</p>'
+  notify('textDocument/didOpen', { textDocument: { ...blog, text: each, version: 1 } })
+  const { params } = await next()
+  assert.equal(params.uri, blog.uri)
+  assert.equal(params.diagnostics[0].data.edit.after, 'post.title')
+  const ask = (method, character) => call('textDocument/' + method, { textDocument: blog, position: { line: 0, character } })
+  const [field] = await ask('completion', each.indexOf('titel') + 2)
+  assert.equal(field.label, 'title')
+  assert.match(field.detail, /blog · static · writing/)
+  const posts = each.indexOf('posts') + 1
+  assert.match((await ask('hover', posts)).contents.value, /PostSummary\[\]/)
+  assert.equal((await ask('definition', posts)).uri, url(config))
   assert.equal(existsSync(sentinel), false)
   assert.equal(await call('shutdown'), null)
   send(child.stdin, { id: 'late', method: 'textDocument/formatting', params: { textDocument } })

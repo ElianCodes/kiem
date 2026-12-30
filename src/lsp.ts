@@ -1,7 +1,8 @@
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { analyzeDocument, componentFiles } from './editor.js'
+import { analyzeDocument, componentFiles, templateBindings } from './editor.js'
 import { bindingReference, completions, definition, hover, stateReference } from './editor-features.js'
+import { bindingType, rootFields } from './content-bindings.js'
 import { loaderDefinition } from './loader-navigation.js'
 import { formatDocument } from './format.js'
 import { readConfig } from './scaffold.js'
@@ -15,7 +16,7 @@ interface Document { root: string; uri: string; file: string; text: string; vers
 // Read the nearest project's saved JSON on demand so config edits take effect
 // without restarting the server. An unfinished config keeps normal HTML help.
 function motionEnabled(root: string) {
-  try { return readConfig(root).experimental?.motion === true }
+  try { return readConfig(root, { inspectOnly: true }).experimental?.motion === true }
   catch { return false }
 }
 
@@ -73,7 +74,7 @@ function range(d: Partial<Diagnostic>): Range {
   }
 }
 
-function diagnostic(root: string, d: Diagnostic) {
+export function editorDiagnostic(root: string, d: Diagnostic) {
   return {
     code: d.code, severity: d.severity === 'error' ? 1 : 2, source: 'kiem', range: range(d),
     message: [d.message, d.hint].filter(Boolean).join('\n'),
@@ -117,6 +118,14 @@ function navigation(doc: Document, at: number, components: Map<string, string>) 
   } : undefined
   const item = ref.path.at(-1) === '[]'
   if (local && item) links.push(local)
+  const model = templateBindings(root, doc.file)
+  const type = model && bindingType(rootFields(model), ref.path)
+  if (model && type) {
+    if (local && !item) links.push(local)
+    links.push({ uri: uri('kiem.config.json'), range: range({}), label: model.owner + ' · ' + model.source })
+    return { origin: span(text, ref.start, ref.end), links,
+      title: '`' + ref.label + '` · `' + type + '` · ' + model.owner + ' · static' }
+  }
   const source = loaderDefinition(root, doc.file, ref.path)
   if (source) links.push({
     uri: uri(source.file), range: span(source.text, source.start, source.end), label: source.file,
@@ -156,7 +165,7 @@ export function runLanguageServer(fallback = process.cwd()) {
 
   function publish(doc: Document) {
     write({ method: 'textDocument/publishDiagnostics', params: {
-      uri: doc.uri, version: doc.version, diagnostics: analyze(doc).map(d => diagnostic(doc.root, d)),
+      uri: doc.uri, version: doc.version, diagnostics: analyze(doc).map(d => editorDiagnostic(doc.root, d)),
     } })
   }
 
@@ -238,7 +247,7 @@ export function runLanguageServer(fallback = process.cwd()) {
         if (start > to || end < from || doc.text.slice(start, end) !== d.edit.before) return []
         return [{
           title: `Replace ${d.edit.before} with ${d.edit.after}`, kind: 'quickfix', isPreferred: true,
-          diagnostics: [diagnostic(doc.root, d)],
+          diagnostics: [editorDiagnostic(doc.root, d)],
           edit: { changes: { [uri]: [{ range: target, newText: d.edit.after }] } },
         }]
       })
@@ -259,7 +268,7 @@ export function runLanguageServer(fallback = process.cwd()) {
       return value ? { contents: { kind: 'markdown', value }, range: nav?.origin } : null
     }
     if (method === 'textDocument/completion') {
-      const items = completions(doc.text, at, components, motionEnabled(doc.root))
+      const items = completions(doc.text, at, components, motionEnabled(doc.root), templateBindings(doc.root, doc.file))
       if (!items.length) return []
       const pos: Position = params.position
       // All items in an operator list replace only the operator, including

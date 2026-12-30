@@ -1,3 +1,5 @@
+import { bindingDiagnostics, contentBindings } from './content-bindings.js'
+import { readConfig } from './scaffold.js'
 import { compileDocument } from './compiler.js'
 import { motionAttributes, planMotion } from './motion.js'
 import { lintTemplate } from './lint.js'
@@ -86,7 +88,17 @@ function conditions(template: Template) {
   return found
 }
 
-/** Read template source only. Never execute a workspace module or call a page loader. */
+export function templateBindings(root: string, file: string) {
+  if (!file.startsWith('src/pages/')) return
+  try {
+    const config = readConfig(root, { inspectOnly: true })
+    return contentBindings(config).templates.find(model => model.template === file)
+  } catch {
+    // Keep HTML editing available while the config is unfinished.
+  }
+}
+
+/** Read template source and saved JSON only. Never execute a workspace module or call a page loader. */
 export function analyzeDocument(
   root: string, file: string, text: string, openFiles: ReadonlyMap<string, string> = new Map(), motion = false,
 ): Diagnostic[] {
@@ -112,6 +124,8 @@ export function analyzeDocument(
     const candidates = new Map([...known].filter(([, path]) => path !== file))
     diagnostics.push(unknownComponent(template, name, candidates).diagnostic)
   }
+  const model = templateBindings(root, file)
+  if (model) diagnostics.push(...bindingDiagnostics(template, model))
   const state = stateError(text, template, kind === 'page')
   if (state) diagnostics.push(state)
   const cache = new Map<string, Map<string, Location>>()

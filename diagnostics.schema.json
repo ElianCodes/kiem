@@ -37,6 +37,16 @@
         "severity": { "enum": ["error", "warning"] },
         "message": { "type": "string" },
         "route": { "type": "string" },
+        "edition": {
+          "type": "object",
+          "required": ["sourceSet", "id", "locale", "version"],
+          "properties": {
+            "sourceSet": { "type": "string" },
+            "id": { "type": "string" },
+            "locale": { "type": ["string", "null"] },
+            "version": { "type": ["string", "null"] }
+          }
+        },
         "file": { "type": "string", "description": "Relative to the project root." },
         "line": { "$ref": "#/$defs/position" },
         "column": { "$ref": "#/$defs/position", "description": "One-based UTF-16 column." },

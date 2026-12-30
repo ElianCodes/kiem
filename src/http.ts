@@ -123,9 +123,14 @@ export async function sendResponse(response: Response, res: ServerResponse, head
   else res.end()
 }
 
+export function socketOrigin(req: IncomingMessage, port = 80) {
+  const ip = req.socket?.localAddress ?? '127.0.0.1'
+  return 'http://' + (ip.includes(':') ? '[' + ip + ']' : ip) + ':' + (req.socket?.localPort ?? port)
+}
+
 // Pin the public origin when configured. Only a direct loopback listener
 // accepts the literal localhost alias on its own port.
-export function nodeRequest(req: IncomingMessage, origin: string, publicOrigin?: string): Request {
+function requestURL(req: IncomingMessage, origin: string, publicOrigin?: string) {
   const url = new URL(publicOrigin ?? origin)
   const { localAddress, localPort } = req.socket
   const host = req.headers.host?.toLowerCase()
@@ -134,6 +139,19 @@ export function nodeRequest(req: IncomingMessage, origin: string, publicOrigin?:
       (host === 'localhost:' + localPort || (localPort === 80 && host === 'localhost'))) {
     url.hostname = 'localhost'
   }
+  return url
+}
+
+// Dev and preview have no trusted proxy. Check the authority before serving
+// HTML or assets. In particular, never infer a LAN origin from a Host header.
+export function matchesSocket(req: IncomingMessage, origin: string) {
+  const url = requestURL(req, origin)
+  const host = req.headers.host?.toLowerCase()
+  return host === url.host || (!url.port && host === url.host + ':80')
+}
+
+export function nodeRequest(req: IncomingMessage, origin: string, publicOrigin?: string): Request {
+  const url = requestURL(req, origin, publicOrigin)
   const headers = new Headers({ host: url.host })
   for (const [name, value] of Object.entries(req.headers)) {
     if (!value || hopHeaders.has(name) || ['host', 'forwarded', 'x-forwarded-host'].includes(name)) continue
@@ -147,7 +165,7 @@ export function nodeRequest(req: IncomingMessage, origin: string, publicOrigin?:
   return new Request(url.origin + (req.url ?? '/'), init)
 }
 
-export function createNodeServer(directory: string, handler: Handler, publicOrigin?: string): Server {
+export function createNodeServer(directory: string, handler: Handler, publicOrigin?: string, strictHost = false): Server {
   if (publicOrigin !== undefined) {
     // Reject paths (even ones normalized away by URL), credentials and empty settings at startup.
     const url = /^https?:\/\/[^\s\\/?#@]+\/?$/i.test(publicOrigin) && URL.parse(publicOrigin)
@@ -163,13 +181,16 @@ export function createNodeServer(directory: string, handler: Handler, publicOrig
       }
       const target = req.url ?? '/'
       // Keep the request target relative to the configured origin or socket.
-      const ip = req.socket.localAddress ?? '127.0.0.1'
-      const authority = (ip.includes(':') ? '[' + ip + ']' : ip) + ':' + req.socket.localPort
+      const origin = socketOrigin(req)
+      if (strictHost && !matchesSocket(req, origin)) {
+        res.writeHead(403).end('Forbidden')
+        return
+      }
       if (decodePathname(target.split('?', 1)[0]) === undefined) {
         res.writeHead(400).end('Bad Request')
         return
       }
-      const response = await app(nodeRequest(req, 'http://' + authority, publicOrigin))
+      const response = await app(nodeRequest(req, origin, publicOrigin))
       await sendResponse(response, res)
     } catch (error) {
       logServerError(error, req.method ?? 'GET')
@@ -185,8 +206,9 @@ export async function serve(
   port: number,
   host = '127.0.0.1',
   publicOrigin?: string,
+  strictHost = false,
 ): Promise<Server> {
-  const server = createNodeServer(directory, handler, publicOrigin)
+  const server = createNodeServer(directory, handler, publicOrigin, strictHost)
   return new Promise((resolve, reject) => {
     server.once('error', reject)
     server.listen(port, host, () => {

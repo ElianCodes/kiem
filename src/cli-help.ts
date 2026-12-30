@@ -117,15 +117,17 @@ Use a relative route name for a page, loader, API endpoint or form action.
 For the action example, run kiem make page signup first. API endpoints and
 form actions need a server adapter. Use kiem add node or kiem add cloudflare.`,
 
-  dev: `kiem dev [--port <number>] [--root <dir>]
+  dev: `kiem dev [--host [address]] [--port <number>] [--root <dir>]
 
-Start Vite on 127.0.0.1. Open the printed URL and edit src/pages/index.kiem.
+Start Vite on 127.0.0.1 by default. Open the printed URL and edit src/pages/index.kiem.
 Kiem runs loaders as it serves pages and reloads the browser on template edits.
 
+  --host       Listen on all IPv4 interfaces or one local IP. Use a trusted network.
   -p, --port   Choose a local port (default 5173)
   --root       Choose a project directory
 
   kiem dev --port 5174
+  kiem dev --host 192.168.1.20
   kiem dev --root ./my-site
 
 Use kiem build followed by kiem preview to test production output.`,
@@ -145,16 +147,18 @@ enabled adapters. Serve only dist/client/ as public files.
 Use kiem check to validate without replacing dist/. Run kiem preview to
 serve the finished build locally.`,
 
-  preview: `kiem preview [--port <number>] [--root <dir>]
+  preview: `kiem preview [--host [address]] [--port <number>] [--root <dir>]
 
-Serve the last build in dist/ on 127.0.0.1. Static pages use the generated
+Serve dist/ on 127.0.0.1 by default. Static pages use the generated
 HTML. Request routes run the bundled handlers. Rebuild after source edits.
 
+  --host       Listen on all IPv4 interfaces or one local IP. Use a trusted network.
   -p, --port   Choose a local port (default 4173)
   --root       Choose a project directory
 
   kiem build
   kiem preview --port 4174
+  kiem preview --host
 
 Use kiem dev for live updates while editing.`,
 

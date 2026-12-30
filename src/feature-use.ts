@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parse, type DefaultTreeAdapterTypes as DOM } from 'parse5'
+import { contentTemplates } from './content-templates.js'
 import { featuresList } from './feature-packages.js'
 import { isMotionAttribute } from './motion.js'
 import { files, isEndpointFile, isPageFile, routePattern } from './route-files.js'
@@ -15,7 +16,16 @@ export async function inspectUses(root: string, project?: string) {
   const pages = sources.filter(isPageFile)
   const endpoints = sources.filter(isEndpointFile)
   const serverRequirements = await inspectServer(root, pages, endpoints, new Set(sources), project)
-  const uses: Record<string, Use[]> = { markdown: [], motion: [], tailwind: [] }
+  const uses: Record<string, Use[]> = { markdown: [], motion: [], tailwind: [], blog: [], docs: [] }
+  // Existing custom loaders continue to own their views after disabling a
+  // preset. Leave both authored pages and generated templates on disk.
+  for (const page of pages) {
+    if (!Object.hasOwn(contentTemplates, page)) continue
+    const stem = page.slice(0, -5)
+    if (['ts', 'js', 'mjs'].some(ext => sources.includes(stem + '.page.' + ext))) continue
+    const feature = page.split('/')[0]
+    uses[feature].push({ file: 'src/pages/' + page, reason: 'move this ' + feature + ' template or give it its own loader' })
+  }
   const shared = new Set<string>()
   const theme = 'src/styles/tailwind.css'
   if (existsSync(join(root, theme))) uses.tailwind.push({ file: theme, reason: 'custom theme' })
@@ -26,6 +36,11 @@ export async function inspectUses(root: string, project?: string) {
     }
     if (!/\.(?:[cm]?[jt]sx?|kiem|html|md|css)$/.test(path)) continue
     const text = readFileSync(join(root, file), 'utf8')
+    if (/\.[cm]?[jt]sx?$/.test(path) && text.includes('.md')) {
+      const { default: ts } = await import('typescript')
+      if (ts.preProcessFile(text).importedFiles.some(ref => ref.fileName.endsWith('.md')))
+        uses.markdown.push({ file, reason: 'Markdown document import' })
+    }
     if (text.includes('@kiemlabs/')) {
       for (const name of featuresList) {
         const pkg = '@kiemlabs/' + name
@@ -55,6 +70,10 @@ export function removalBlockers(usage: Usage, removed: string[], after: Record<s
   const blockers: Use[] = []
   const setting = (reason: string) => blockers.push({ file: 'kiem.config.json', reason })
   for (const name of removed) blockers.push(...(usage.uses[name] ?? []))
+  if (removed.includes('markdown')) {
+    if (after.blog) setting('blog requires Markdown')
+    if (after.docs) setting('docs requires Markdown')
+  }
   if (removed.includes('cloudflare')) {
     for (const key of ['cloudflareBindings', 'cloudflareDomain', 'redirectsInWorker'])
       if (after[key] !== undefined && after[key] !== false) setting(key)

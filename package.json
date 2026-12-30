@@ -64,12 +64,16 @@
   "devDependencies": {
     "@types/node": "26.6.11",
     "jsdom": "20.0.3",
-    "marked": "18.1.0"
+    "marked": "18.1.0",
+    "yaml": "2.9.1"
   },
   "exports": {
     "./types": {
       "types": "./lib/route.d.ts",
       "default": "./lib/route.js"
+    },
+    "./documents": {
+      "types": "./templates/documents.d.ts"
     },
     "./cli": "./lib/cli.js",
     "./diagnostics.schema.json": "./diagnostics.schema.json",

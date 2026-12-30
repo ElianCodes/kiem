@@ -3,9 +3,11 @@ import type { RedirectConfig } from './redirects.js'
 import type { ClientFeature } from './client.js'
 import { isRead, methodNotAllowed, runEndpoint, type Handlers } from './endpoint.js'
 import { contextualize, DiagnosticError, issue } from './diagnostic.js'
+import { escape } from './markup.js'
 import { logServerError } from './server-error.js'
 import { render, validate, type ClientTrace, type Template } from './template.js'
 
+export type { MarkdownDocument } from './document.js'
 export type { Diagnostic, Phase as DiagnosticPhase } from './diagnostic.js'
 export type { DiagnosticReport } from './reporter.js'
 
@@ -24,6 +26,9 @@ export interface ProjectConfig extends RedirectConfig {
   vercel?: boolean
   cloudflareDomain?: string
   cloudflareBindings?: CloudflareBindings
+  data?: import('./data.js').DataConfig
+  blog?: boolean | Record<string, unknown>
+  docs?: boolean | Record<string, unknown>
   markdown?: boolean
   tailwind?: boolean
   site?: string
@@ -83,6 +88,7 @@ export interface Page {
   motionTrace?: MotionTrace
   tailwind?: boolean
   markdown?: MarkdownRenderer
+  sharedData?: Data
   binding?: import('./publication.js').Binding
   site?: string
 }
@@ -129,8 +135,15 @@ export async function documentFor(
   const visit = page.motionHref ? () => { motionHref = page.motionHref } : page.motionTrace?.visit
   let html = render(page.template, data, page.components, trace, visit, onOmission)
   if (!/^\s*(?:<!--[\s\S]*?-->\s*)*(?:<!doctype\b|<html\b)/i.test(html)) {
-    const title = page.pattern.replace(/^\//, '') || 'Home'
-    html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title></head><body>${html}</body></html>`
+    const meta = page.binding?.data?.meta as Data | undefined
+    const title = escape(meta?.title ?? (page.pattern.replace(/^\//, '') || 'Home'))
+    const head = [
+      meta?.description && '<meta name="description" content="' + escape(meta.description) + '">',
+      meta?.canonical && '<link rel="canonical" href="' + escape(meta.canonical) + '">',
+      meta?.noindex && '<meta name="robots" content="noindex">',
+      meta?.rss && '<link rel="alternate" type="application/rss+xml" href="' + escape(meta.rss) + '">',
+    ].filter(Boolean).join('')
+    html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title>${head}</head><body>${html}</body></html>`
   }
   if (page.tailwind) {
     const link = '<link rel="stylesheet" href="/_kiem/tailwind.css">'
@@ -185,6 +198,12 @@ export async function renderPage(
       })
   }
   try {
+    if (page.sharedData) {
+      if (Object.hasOwn(data, 'data')) throw issue('CONTENT_DATA_CONFLICT', 'loader', 'The data namespace already belongs to configured sources.', {
+        file: page.loader ?? page.template.file, hint: 'Rename the loader key or remove the data configuration.',
+      })
+      data = { ...data, data: page.sharedData }
+    }
     return await documentFor(page, data, script, trace, onOmission)
   } catch (error) {
     const context = { file: page.template.file, route: binding?.path ?? pathnameFor(page.pattern, params) }

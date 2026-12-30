@@ -28,7 +28,7 @@ const runtimeLabel = { deno: 'Deno', bun: 'Bun', node: 'Node' }[runtime.name]
 const help = `Kiem ${pkg.version}   ·   Static HTML with opt-in interactivity
 
   kiem create [name]                 Start a new site. See kiem create --help for options
-  kiem add <feature> [...]           Enable node, cloudflare, netlify, vercel, tailwind, markdown or experimental motion
+  kiem add <feature> [...]           Enable node, cloudflare, netlify, vercel, tailwind, markdown, blog, docs or experimental motion
   kiem list                          Show package versions, enabled features and adapters
   kiem update <feature> [...]        Align packages with this version of Kiem
   kiem remove <feature> [...]        Disable unused features and remove their pins
@@ -471,6 +471,7 @@ export async function main(args: string[], wizard?: CreateWizard): Promise<void>
           if (!link.problem) continue
           failures.push(issue('BROKEN_LINK', 'check', `${link.problem}: ${link.target}`, {
             ...location, line: link.line, origin: 'generated',
+            ...(link.source && { related: [{ ...link.source, message: 'Markdown source.' }] }),
             hint: link.problem === 'missing POST handler'
               ? 'Check the action URL and its POST export. If the host handles it, list the exact path in hostActions and test the rewrite separately.'
               : link.problem === 'missing GET handler'

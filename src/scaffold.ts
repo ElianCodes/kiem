@@ -1,7 +1,9 @@
 import { Buffer } from 'node:buffer'
 import { validateAdapters, resolveAdapter } from './adapter-packages.js'
 import { prepareInstall, prepareRemoval, type Installer } from './install-features.js'
-import { featurePlan, featuresList, featureDependencies, projectManifest, type Extracted } from './feature-packages.js'
+import { featurePlan, featuresList, featureDependencies, isPreset, projectManifest, type Extracted } from './feature-packages.js'
+import { contentTemplates } from './content-templates.js'
+import { validateDataConfig } from './data.js'
 import { redirectConfig } from './redirects.js'
 import type { CloudflareBindings, ProjectConfig } from './route.js'
 import { randomUUID } from 'node:crypto'
@@ -109,6 +111,18 @@ function parseConfig(text: string): Config {
       file: configFile, ...configLocation(text, text.search(/\S/)), hint: 'Start with {} for the default settings.',
     })
   }
+  validateDataConfig(value.data)
+  for (const name of ['blog', 'docs']) {
+    const item = value[name]
+    if (item === undefined || typeof item === 'boolean') continue
+    if (!item || typeof item !== 'object' || Array.isArray(item) ||
+      (item.source !== undefined && typeof item.source !== 'string') ||
+      (item.base !== undefined && (typeof item.base !== 'string' || !/^\/[\p{L}\p{N}_-]+(?:\/[\p{L}\p{N}_-]+)*$/u.test(item.base))) ||
+      (item.excludeTemplates !== undefined && (!Array.isArray(item.excludeTemplates) || item.excludeTemplates.some((f: unknown) => typeof f !== 'string'))))
+      throw issue('CONTENT_CONFIG', 'config', 'Invalid ' + name + ' settings.', {
+        file: configFile, hint: 'Use true or an object with a local source and a public base such as "/' + name + '".',
+      })
+  }
   const { experimental, hostActions } = value
   if (hostActions !== undefined && (!Array.isArray(hostActions) || !hostActions.every(hostActionPath)))
     throw issue('INVALID_HOST_ACTIONS', 'config', '"hostActions" must be an array of exact local POST paths.', {
@@ -120,7 +134,7 @@ function parseConfig(text: string): Config {
     })
   for (const name of [...featuresList, 'generator']) {
     const flags = name === 'motion' ? experimental ?? {} : value
-    if (!Object.hasOwn(flags, name) || typeof flags[name] === 'boolean') continue
+    if (isPreset(name) || !Object.hasOwn(flags, name) || typeof flags[name] === 'boolean') continue
     if (name === 'generator' && value[name] === 'name') continue
     // Avoid pointing at a nested key if a plugin uses the same name.
     const keys = [...text.matchAll(new RegExp(`"${name}"\\s*:`, 'g'))]
@@ -143,6 +157,8 @@ function parseConfig(text: string): Config {
 
 export function readConfig(root: string, options: { inspectOnly?: boolean } = {}) {
   const current = config(root)
+  const blog = current.blog as ProjectConfig['blog']
+  const docs = current.docs as ProjectConfig['docs']
   // Validate for doctor and check, but keep resource IDs out of their reports.
   cloudflareBindings(current)
   const active = validateAdapters(current)
@@ -152,7 +168,10 @@ export function readConfig(root: string, options: { inspectOnly?: boolean } = {}
     ...redirectConfig(current),
     generator,
     node: current.node === true,
-    markdown: current.markdown === true,
+    markdown: current.markdown === true || !!blog || !!docs,
+    ...(current.data !== undefined && { data: current.data as ProjectConfig['data'] }),
+    ...(blog && { blog }),
+    ...(docs && { docs }),
     cloudflare: current.cloudflare === true,
     ...(current.netlify === true && { netlify: true }),
     ...(current.vercel === true && { vercel: true }),
@@ -230,7 +249,7 @@ function uniqueFeatures(features: string[], command: string) {
       const suggestion = suggest(name, featuresList)
       throw issue('UNKNOWN_FEATURE', 'scaffold', `Unknown feature "${name}".`, {
         suggestion,
-        hint: suggestion ? `Did you mean "${command} ${suggestion}"?` : 'Choose node, cloudflare, netlify, vercel, markdown, tailwind or motion.',
+        hint: suggestion ? `Did you mean "${command} ${suggestion}"?` : 'Choose node, cloudflare, netlify, vercel, markdown, blog, docs, tailwind or motion.',
       })
     }
   }
@@ -243,7 +262,7 @@ function enable(current: Config, features: string[]) {
     const flags = name === 'motion' ? (current.experimental ??= {}) : current
     // Migrate the prototype's boolean only on explicit opt-in. Preserve unrelated plugin data.
     if (name === 'motion' && typeof current.motion === 'boolean') delete current.motion
-    else if (flags[name] === true) continue
+    else if (flags[name] === true || (isPreset(name) && flags[name])) continue
     flags[name] = true
     added.push(name)
   }
@@ -264,15 +283,71 @@ function commitConfig(root: string, current: Config) {
   }
 }
 
+// Keep the package plan explicit without inventing separate blog/docs packages.
+function withReader(names: string[]) {
+  return names.some(isPreset) && !names.includes('markdown') ? [...names, 'markdown'] : names
+}
+
+function presetFiles(root: string, names: string[], settings: Config, remote?: Map<string, Uint8Array>): Files {
+  const planned: Files = {}
+  const remotePages = remote && [...remote.keys()].filter(file => file.startsWith('src/pages/')).map(file => file.slice(10))
+  const exists = (file: string) => {
+    if (remote) return remote.has(file)
+    const stat = lstatSync(destination(root, file), { throwIfNoEntry: false })
+    if (stat && !stat.isFile()) throw conflict(file)
+    return !!stat
+  }
+  for (const name of names.filter(isPreset)) {
+    const value = settings[name] as true | Record<string, unknown>
+    const options = value === true ? {} : value
+    const excluded = new Set(options.excludeTemplates as string[] | undefined)
+    for (const [template, markup] of Object.entries(contentTemplates)) {
+      if (!template.startsWith(name + '/') || (template.startsWith('blog/tags/') && !options.tags)) continue
+      const file = 'src/pages/' + template
+      const stem = template.slice(0, -5)
+      const loader = ['ts', 'js', 'mjs'].map(ext => 'src/pages/' + stem + '.page.' + ext)
+        .find(exists)
+      const existing = exists(file)
+      if (excluded.delete(template)) {
+        if (existing && loader) continue
+        throw issue('CONTENT_OWNER', 'scaffold', 'An excluded template requires its own page and loader.', { file })
+      }
+      if (loader) throw issue('CONTENT_OWNER', 'scaffold', `Cannot give ${name} ownership of a page with a loader.`, {
+        file, related: [{ file: loader, message: 'Existing loader.' }],
+        hint: `Keep the loader by including "${template}" in ${name}.excludeTemplates.`,
+      })
+      if (existing) continue
+      checkRoute(root, stem, file, remotePages)
+      planned[file] = markup
+    }
+    if (excluded.size) throw issue('CONTENT_CONFIG', 'config', `Unknown ${name} template ${[...excluded][0]}.`, { file: configFile })
+    // Only seed missing default folders. A custom root always belongs to the project.
+    const source = 'src/content/' + name
+    if (options.source !== undefined && options.source !== source) continue
+    if (remote?.has(source)) throw conflict(source)
+    const dir = remote ? undefined : lstatSync(destination(root, source), { throwIfNoEntry: false })
+    if (dir && !dir.isDirectory()) throw conflict(source)
+    if (!dir && !(remote && [...remote.keys()].some(path => path.startsWith(source + '/')))) {
+      if (name === 'blog' || options.navigation) planned[source + '/.gitkeep'] = ''
+      else planned[source + '/getting-started.md'] = '# Getting started\n\nEdit this page to introduce your project.\n\n## Next steps\n\nAdd another Markdown file beside this one.\n'
+    }
+  }
+  return planned
+}
+
 export function add(root: string, features: string[], dryRun = false, registry?: Extracted, installer?: Installer) {
-  if (!features.length) throw issue('USAGE', 'scaffold', 'Usage: kiem add node | cloudflare | netlify | vercel | markdown | tailwind | motion')
+  if (!features.length) throw issue('USAGE', 'scaffold', 'Usage: kiem add node | cloudflare | netlify | vercel | markdown | blog | docs | tailwind | motion')
   const current = config(root)
   const requested = uniqueFeatures(features, 'kiem add')
   const added = enable(current, requested)
-  const plan = featurePlan(root, requested, registry)
+  const templates = presetFiles(root, requested, current)
+  const plan = featurePlan(root, withReader(requested), registry)
   const pending = plan.packageManager && prepareInstall(root, plan, registry)
-  const files = [...(pending?.files ?? []), ...(added.length ? [configFile] : [])]
-  const commit = () => { if (added.length) commitConfig(root, current) }
+  const files = [...(pending?.files ?? []), ...(added.length ? [configFile] : []), ...Object.keys(templates).sort()]
+  const commit = () => {
+    generate(root, templates, false)
+    if (added.length) commitConfig(root, current)
+  }
   if (!dryRun) {
     if (pending) pending.apply(commit, installer)
     else commit()
@@ -291,11 +366,14 @@ export async function manageFeatures(
   const manifest = projectManifest(root)
   const selected = names.filter(name => {
     if (name === 'motion') return current.experimental?.motion === true
+    if (isPreset(name)) return !!current[name]
+    if (name === 'markdown' && (current.blog || current.docs)) return true
     const pkg = '@kiemlabs/' + name
     return current[name] === true || (command === 'update' &&
       (manifest.devDependencies?.[pkg] || manifest.dependencies?.[pkg]))
   })
-  const plan = featurePlan(root, selected, registry)
+  const requested = command === 'update' ? withReader(selected) : selected
+  const plan = featurePlan(root, requested, registry)
   const removed = command === 'remove' ? selected : []
   const retained: string[] = []
   let pending: ReturnType<typeof prepareInstall>
@@ -308,6 +386,10 @@ export async function manageFeatures(
     validateAdapters(current)
     const { inspectUses, removalBlockers } = await import('./feature-use.js')
     const usage = await inspectUses(root)
+    // A replacement loader can keep using Markdown after the last implicit
+    // provider is gone. Make that dependency explicit in the remaining config.
+    if (removed.some(isPreset) && !removed.includes('markdown') && !current.blog && !current.docs && usage.uses.markdown.length)
+      current.markdown = true
     blockers = removalBlockers(usage, removed, current)
     if (blockers.length && !dryRun) {
       const first = blockers[0]
@@ -326,13 +408,14 @@ export async function manageFeatures(
     pending = prepareInstall(root, plan, registry, true)
   }
   const files = [...(pending?.files ?? []), ...(removed.length ? [configFile] : [])]
-  const changes = names.map(feature => {
+  const changes = [...new Set([...names, ...requested])].map(feature => {
     const spec = '@kiemlabs/' + feature
     const install = command === 'update' && pending?.requested.find(p => p.startsWith(spec + '@'))
     const steps: string[] = []
     if (install) steps.push('Install ' + install + '.')
     if (removed.includes(feature)) {
       steps.push('Disable ' + (feature === 'motion' ? 'experimental.motion' : feature) + ' in kiem.config.json.')
+      if (isPreset(feature)) steps.push(removed.includes('markdown') ? 'Keep the source files.' : 'Keep the source files and shared Markdown package.')
       if (feature === 'tailwind') steps.push('Check utility classes after removing the generated stylesheet.')
       if (feature === 'node' || feature === 'cloudflare') steps.push('Check request routes and actions.')
       if (pending?.requested.includes(spec)) steps.push('Remove ' + spec + ' from devDependencies.')
@@ -363,10 +446,10 @@ export function load({ params }: { params: { ${param}: string } }) {
 `
 }
 
-function checkRoute(root: string, name: string, file: string) {
+function checkRoute(root: string, name: string, file: string, pages?: string[]) {
   const route = routePattern(name)
   const identity = routeIdentity(route)
-  for (const existing of projectFiles(destination(root, 'src/pages'))) {
+  for (const existing of pages ?? projectFiles(destination(root, 'src/pages'))) {
     if (!isPageFile(existing) && !isEndpointFile(existing)) continue
     const stem = existing.slice(0, existing.lastIndexOf('.'))
     if (routeIdentity(routePattern(stem)) !== identity) continue
@@ -521,6 +604,8 @@ export function create(root: string, name: string, dryRun = false, options: Temp
     const settings: Config = {}
     enable(settings, features)
     files[name + '/' + configFile] = json(settings)
+    for (const [file, input] of Object.entries(presetFiles(join(root, name), features, settings)))
+      files[name + '/' + file] = input
   }
   for (const file of templates[template]) {
     files[name + '/' + file] = readFileSync(join(framework, 'templates', template, file))
@@ -529,7 +614,7 @@ export function create(root: string, name: string, dryRun = false, options: Temp
 }
 
 function projectDefaults(root: string, name: string, features: string[], registry?: Extracted) {
-  const plan = featurePlan(join(root, name), features, registry)
+  const plan = featurePlan(join(root, name), withReader(features), registry)
   const pkg = JSON.parse(readFileSync(join(framework, 'package.json'), 'utf8'))
   const local = existsSync(join(framework, 'src', 'scaffold.ts'))
   // npm resolves relative dependencies against the physical path (e.g. /private/var on macOS).
@@ -582,7 +667,7 @@ function checkStarterManifest(bytes: Uint8Array) {
   try {
     const pkg = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
     const record = (value: unknown) => value && typeof value === 'object' && !Array.isArray(value)
-    const allowed = new Set(['kiem', ...featuresList.filter(f => f !== 'motion').map(f => '@kiemlabs/' + f)])
+    const allowed = new Set(['kiem', ...featuresList.filter(f => f !== 'motion' && !isPreset(f)).map(f => '@kiemlabs/' + f)])
     if (record(pkg) && !Object.hasOwn(pkg, 'workspaces') &&
         ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies'].every(field =>
           pkg[field] === undefined || (record(pkg[field]) && Object.keys(pkg[field]).every(key => allowed.has(key))))) return
@@ -610,12 +695,15 @@ export async function createGithubSite(
   enable(settings, uniqueFeatures(additions, '--add'))
   cloudflareBindings(settings)
   redirectConfig(settings)
-  const features = featuresList.filter(f => (f === 'motion' ? settings.experimental : settings)?.[f] === true)
+  const features = featuresList.filter(f =>
+    isPreset(f) ? !!settings[f] : (f === 'motion' ? settings.experimental : settings)?.[f] === true)
   const { files, plan } = projectDefaults(root, name, features)
   for (const [path, bytes] of source) {
     if (path === 'package.json' || path === '.gitignore' || path === configFile) continue
     files[name + '/' + path] = Buffer.from(bytes)
   }
+  for (const [file, input] of Object.entries(presetFiles(join(root, name), features, settings, source)))
+    files[name + '/' + file] = input
   if (configBytes || features.length) files[name + '/' + configFile] = json(settings)
 
   // A slow download or a failed write must never expose a partial project.

@@ -98,7 +98,7 @@ function projectDigest(root) {
 function markdownStatus(report, installedVersion) {
   assert.deepEqual(report.activeAdapters, [])
   assert.deepEqual(report.providers.map(p => p.feature).sort(),
-    ['cloudflare', 'markdown', 'motion', 'netlify', 'node', 'tailwind', 'vercel'])
+    ['blog', 'cloudflare', 'docs', 'markdown', 'motion', 'netlify', 'node', 'tailwind', 'vercel'])
   const pkg = report.providers.find(p => p.feature === 'markdown')
   assert.equal(pkg.kind, 'integration')
   assert.equal(pkg.name, '@kiemlabs/markdown')

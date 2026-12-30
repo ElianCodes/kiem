@@ -11,11 +11,12 @@ import { fixLoaderStack } from './reporter.js'
 import { tailwind, tailwindPath } from './tailwind.js'
 import { traceLinks, type LocalLink } from './links.js'
 import { emptyMotion, type MotionReport, type MotionTrace } from './motion.js'
-import type { SeoAudit } from './seo.js'
-import { discover, files, type Route } from './project.js'
+import { includeInSitemap, type SeoAudit } from './seo.js'
+import { discoverProject, files, type Route } from './project.js'
 import { planOutput } from './output-plan.js'
 import { emitAdapters } from './emit-adapters.js'
 import { assetRedirects, pageURL, planRedirects, redirectHandler } from './redirects.js'
+import { documentPlugin } from './document.js'
 import type { Provider } from './publication.js'
 import { needsClient, renderPage } from './route.js'
 import { clientFeatures, type ClientFeature } from './client.js'
@@ -188,17 +189,22 @@ async function prepare(root: string, { links, seo, warnings, providers }: Analys
     // path produced by false. Only Kiem copies assets into the final build.
     publicDir: 'public',
     appType: 'custom',
+    plugins: [documentPlugin(root)],
     optimizeDeps: { noDiscovery: true },
     server: { host: '127.0.0.1', middlewareMode: true, watch: null, hmr: false, ws: false },
   })
   try {
-    const routes = await discover(root, (file) => vite.ssrLoadModule(file), undefined, providers)
+    const { routes, artifacts } = await discoverProject(root, (file) => vite.ssrLoadModule(file), undefined, providers)
     const assets: Assets = new Map()
     for (const file of publicFiles) {
       if (file.startsWith('_kiem/')) throw issue('RESERVED_ASSET_PATH', 'build', 'public/_kiem is reserved for Kiem', { file: 'public/' + file, hint: 'Move the asset outside public/_kiem/ and update its URL.' })
       assets.set('/' + file, readFileSync(join(pub, file)))
     }
     const config = readConfig(root)
+    for (const [path, artifact] of artifacts) {
+      assets.set(path, Buffer.from(artifact.content))
+      publicFiles.push(path.slice(1))
+    }
     const site = readSite(root)
     const redirects = planRedirects(config, routes, publicFiles, site)
     if (redirects?.executor === 'cloudflare-assets' && redirects.rules.length)
@@ -221,6 +227,8 @@ async function prepare(root: string, { links, seo, warnings, providers }: Analys
       if (sheet) assets.set(sheet.report.source, Buffer.from(sheet.css))
       return sheet?.report ?? (config.experimental?.motion ? emptyMotion() : undefined)
     }
+    const documents = new Map<string, import('./document.js').MarkdownDocument>()
+    const urls: string[] = []
     const reports: Report[] = []
     const requests: Route[] = []
     for (const route of routes) {
@@ -272,6 +280,7 @@ async function prepare(root: string, { links, seo, warnings, providers }: Analys
         const trace = new Map<string, string[]>()
         let selected: ClientFeature[] | undefined
         const binding = route.bindings!.get(path)!
+        if (links && binding.document) documents.set(path, binding.document)
         const params = Object.assign(Object.create(null), binding.params)
         const html = await renderPage({ ...route, motionTrace, binding, site }, route.mod, params, features => {
           selected = [...features].sort()
@@ -292,7 +301,13 @@ async function prepare(root: string, { links, seo, warnings, providers }: Analys
         const doc = parse(html, { sourceCodeLocationInfo: !!seo || !!checkButtons || html.includes('\r\n') })
         if (checkButtons) warnings.set(path, checkFormButtons(doc, meta.file, path))
         const motion = emitMotion(motionTrace)
-        if (!errorStatus) seo?.add(meta, doc)
+        if (!errorStatus) {
+          seo?.add(meta, doc)
+          if (site) {
+            const url = new URL(pageURL(path, config.trailingSlash, redirects), site)
+            if (includeInSitemap(doc, url.href)) urls.push('  <url><loc>' + url.href + '</loc></url>')
+          }
+        }
         // A trusted Markdown fragment can supply all bindings from its loader.
         if (selected && !trace.size && route.loader) trace.set(route.loader, [meta.file, route.loader])
         reports.push({
@@ -308,10 +323,6 @@ async function prepare(root: string, { links, seo, warnings, providers }: Analys
     }
     if (site) {
       // Only include concrete, successful static routes. Preserve explicit public files.
-      const urls = reports.filter((r) => r.mode === 'static' && !r.errorStatus).map(({ path }) => {
-        const url = new URL(pageURL(path, config.trailingSlash, redirects), site)
-        return '  <url><loc>' + url.href + '</loc></url>'
-      })
       if (!assets.has('/sitemap.xml') && urls.length)
         assets.set('/sitemap.xml', Buffer.from([
           '<?xml version="1.0" encoding="UTF-8"?>',
@@ -321,7 +332,7 @@ async function prepare(root: string, { links, seo, warnings, providers }: Analys
       if (!assets.has('/robots.txt') && assets.has('/sitemap.xml'))
         assets.set('/robots.txt', Buffer.from(`User-agent: *\nAllow: /\nSitemap: ${site}/sitemap.xml\n`))
     }
-    if (links) traceLinks(reports, assets, site, config, redirects)
+    if (links) traceLinks(reports, assets, site, config, redirects, documents)
     return { reports, assets, requests, config, redirects, site }
   } catch (error) {
     fixLoaderStack(error, vite)

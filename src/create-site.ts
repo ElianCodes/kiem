@@ -21,7 +21,7 @@ With npm create, put generator options after --.
   --template minimal|demo   Start with one static page or a working counter
   --template owner/repo     Read a public GitHub starter, optionally pinned with #ref
                             Review the source before installing. This mode skips installation.
-  --add <features>          Enable tailwind, markdown, node, cloudflare, netlify, vercel or motion (experimental)
+  --add <features>          Enable tailwind, markdown, blog, docs, node, cloudflare, netlify, vercel or motion (experimental)
                             Separate with commas, repeat --add, or use --add none
   --git, --no-git           Initialize a local Git repository or skip it
   --install, --no-install   Install dependencies now or skip installation
@@ -98,6 +98,8 @@ const templates = options(templatesList, {
 const integrations = options(featuresList, {
   tailwind: ['Tailwind CSS', 'Utility classes'],
   markdown: ['Markdown', 'Pages from .md files'],
+  blog: ['Blog', 'Articles and an index, includes Markdown'],
+  docs: ['Documentation', 'Ordered topics, includes Markdown'],
   node: ['Node.js', 'Node server'],
   cloudflare: ['Cloudflare', 'Workers adapter'],
   motion: ['Motion (experimental)', 'Native CSS for motion and placement'],

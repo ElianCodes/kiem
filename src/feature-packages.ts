@@ -15,10 +15,16 @@ const official = {
   motion: 'experiment',
   netlify: 'adapter',
   vercel: 'adapter',
+  blog: 'preset',
+  docs: 'preset',
 } as const
 export const featuresList = Object.keys(official)
 type Feature = keyof typeof official
-export type Extracted = readonly Exclude<Feature, 'motion'>[]
+export function isPreset(name: string): name is 'blog' | 'docs' {
+  return name === 'blog' || name === 'docs'
+}
+
+export type Extracted = readonly Exclude<Feature, 'motion' | 'blog' | 'docs'>[]
 const extracted: Extracted = ['tailwind', 'markdown', 'node', 'cloudflare', 'netlify', 'vercel']
 
 export const lockfiles = {
@@ -78,7 +84,7 @@ function provider(feature: string, registry?: Extracted) {
   if (!Object.hasOwn(official, feature)) throw issue('UNKNOWN_FEATURE', 'scaffold', 'Unknown Kiem feature.')
   const name = feature as Feature
   const kind = official[name]
-  if (name === 'motion' || !(registry ?? extracted).includes(name)) return { feature, kind, source: 'bundled' as const }
+  if (name === 'motion' || isPreset(name) || !(registry ?? extracted).includes(name)) return { feature, kind, source: 'bundled' as const }
   // Published archives do not include src. Checkout fixtures use workspace
   // providers directly and must never try to install an unpublished version.
   if (!registry && existsSync(new URL('../src/feature-packages.ts', import.meta.url)))
@@ -162,7 +168,8 @@ export function inspectFeatures(
   const requiredVersion: string = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version
   const providers = featuresList.map(feature => {
     const pkg = provider(feature, registry)
-    const enabled = feature === 'motion' ? config.experimental?.motion === true : config[feature] === true
+    const enabled = feature === 'motion' ? config.experimental?.motion === true
+      : isPreset(feature) ? !!config[feature] : config[feature] === true
     // Report source evidence separately from selection. Dynamic exports
     // prevent us from ruling out request-time use without running a loader.
     const uses = usage?.uses[feature] ?? []

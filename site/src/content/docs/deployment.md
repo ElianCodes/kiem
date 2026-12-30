@@ -79,7 +79,7 @@ This adds HTML only. It sends no browser JavaScript or telemetry. API endpoints 
 
 ## [Sitemaps and robots](#site)
 
-Set a production origin to generate `sitemap.xml` and `robots.txt` at build time. Kiem lists concrete static URLs and excludes request routes and the 404 and 500 error documents. Existing files in `public` take priority.
+Set a production origin to generate `sitemap.xml` and `robots.txt` at build time. Kiem lists concrete static URLs and excludes request routes and the 404 and 500 error documents. Existing files in `public` take priority. In the development version targeting alpha.10, the generated sitemap also omits rendered `noindex` and `none` pages and pages with a different or ambiguous canonical. A noindex page remains accessible. Use `draft: true` in the blog preset to withdraw the page.
 
 ```json kiem.config.json
 {

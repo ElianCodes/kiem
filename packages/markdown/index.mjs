@@ -1,10 +1,12 @@
 import { marked, Renderer } from 'marked'
+export * as yaml from 'yaml'
+export const tokenize = source => marked.lexer(source)
 
 export function content({ escape, highlight }) {
   // Markdown is trusted author input. Only code and captions are literal text.
   // Use a renderer per parse so the standalone page and loader APIs share the
   // same fences without changing the global Marked defaults.
-  function render(source, snippets = {}) {
+  function rendererFor(snippets) {
     const renderer = new Renderer()
     renderer.code = ({ text, lang }) => {
       const [, syntax, caption] = /^(\S+)(?:\s+(.+))?$/.exec(lang?.trim() || 'text')
@@ -19,7 +21,24 @@ export function content({ escape, highlight }) {
       const pre = '<pre tabindex="0"' + (label ? ' aria-label="' + label + '"' : '') + '>' + code + '</pre>'
       return (label ? '<figure class="example"><figcaption>' + label + '</figcaption>' + pre + '</figure>' : pre) + '\n'
     }
-    return marked.parse(source, { renderer, async: false })
+    return renderer
+  }
+  function render(source, snippets = {}) {
+    return marked.parse(source, { renderer: rendererFor(snippets), async: false })
+  }
+
+  // Structured documents reuse the page renderer. Only the outer headings
+  // annotated by the reader define public anchors.
+  function renderTokens(tokens, snippets = {}) {
+    const renderer = rendererFor(snippets)
+    const heading = renderer.heading.bind(renderer)
+    renderer.heading = token => {
+      if (!token.anchorId) return heading(token)
+      const level = 'h' + token.depth
+      return '<' + level + ' id="' + escape(token.anchorId) + '">' +
+        renderer.parser.parseInline(token.tokens) + '</' + level + '>\n'
+    }
+    return marked.parser(tokens, { renderer })
   }
 
   // Let loaders build indexes and outlines without scanning Markdown with a
@@ -29,5 +48,5 @@ export function content({ escape, highlight }) {
     depth: token.type === 'heading' ? token.depth : undefined,
     text: 'text' in token ? token.text : undefined,
   }))
-  return { render, blocks }
+  return { render, blocks, renderTokens }
 }

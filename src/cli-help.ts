@@ -50,6 +50,7 @@ This command never updates Kiem itself or enables a disabled feature.
 Disable selected features and remove unused exact development pins.
 Check source files without running loaders. Preserve user CSS and content.
 Use --dry-run to inspect dependencies and blockers without writing files.
+Move preset templates or supply their own page loaders before disabling a preset.
   kiem remove cloudflare --dry-run`,
 
   add: `kiem add <feature> [...] [--dry-run] [--root <dir>] [--json]
@@ -59,6 +60,8 @@ Published builds install matching packages for adapters, Tailwind and Markdown.
 Existing settings are preserved. Repeat calls skip compatible packages.
 
   markdown    Render Markdown pages and trusted fragments
+  blog        Add editable article templates and the Markdown reader
+  docs        Add an ordered reference and the Markdown reader
   tailwind    Generate the Tailwind stylesheet
   motion      Enable experimental.motion for native CSS effects and placement
   node        Enable the Node server adapter
@@ -70,6 +73,7 @@ Existing settings are preserved. Repeat calls skip compatible packages.
   --root      Choose a project directory
   --json      Report added features, providers and affected files
 
+  kiem add blog docs --dry-run
   kiem add markdown tailwind --dry-run
   kiem add node
   kiem add motion

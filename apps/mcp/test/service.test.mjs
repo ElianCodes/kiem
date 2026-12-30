@@ -34,6 +34,28 @@ test('public docs over stateless Streamable HTTP', async t => {
       assert.equal(r.results[0]?.id ?? null, id, query)
       if (scope) assert.match(r.results[0].scope, scope)
     }
+    const old = 'v0.0.1-alpha.4'
+    for (const [query, id] of [
+      ['data-show', 'state#visibility'], ['conditional visibility', 'state#visibility'],
+      ['INVALID_SHOW', 'troubleshooting#property'], ['UNKNOWN_PROPERTY', 'diagnostics#scope'],
+      ['submit JSON', 'forms#api'], ['JSON-LD', 'cli#check'],
+    ]) {
+      const { version, revision, results } = await call('search_docs', { query, version: old, limit: 1 })
+      const [hit] = results
+      assert.equal(hit.id, id)
+      const { topic, section } = hit
+      const answer = await call('get_docs', { topic, section, version, revision })
+      assert.equal(answer.id, id)
+      assert.equal(answer.revision, revision)
+      assert.deepEqual(answer.related, hit.related)
+      if (query === 'submit JSON') assert.match(hit.scope, /returns JSON.*not show how to send/)
+      if (query === 'UNKNOWN_PROPERTY') assert.equal(answer.kind, 'intentional-failure')
+      if (query === 'JSON-LD') assert.deepEqual(answer.notes.map(note => note.kind), ['limitation', 'proposal'])
+    }
+    const early = await call('search_docs', { query: 'data-show', version: '0.0.1-alpha.2' }, true)
+    assert.equal(early.error, 'unsupported_version')
+    assert.equal(early.results, undefined)
+    assert.equal((await call('search_docs', { query: 'data-fabricated' })).status, 'no_documented_match')
     for (const { version, revision, pages } of indexes) {
       for (const page of pages) {
         const match = await call('search_docs', { query: page.id, version, revision, limit: 1 })

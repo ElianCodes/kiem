@@ -1,3 +1,4 @@
+import { docsTemplates } from './content-bindings.js'
 import { lstatSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { readCollection } from './content-files.js'
@@ -5,8 +6,7 @@ import { issue } from './diagnostic.js'
 import { linkFor, type Provider } from './publication.js'
 
 type Topic = Awaited<ReturnType<typeof readCollection>>[number]
-const index = 'docs/index.kiem'
-const detail = 'docs/[topic].kiem'
+const { index, detail } = docsTemplates
 
 function invalid(message: string): never {
   throw issue('INVALID_DOCS_CONFIG', 'config', message, { file: 'kiem.config.json' })

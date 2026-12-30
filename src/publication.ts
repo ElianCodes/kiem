@@ -26,6 +26,11 @@ export function editionKey(edition: EditionKey) {
   return JSON.stringify([edition.sourceSet, edition.id, edition.locale, edition.version])
 }
 
+// Only the locale varies inside a translation group.
+export function translationGroup(template: string, edition: EditionKey) {
+  return JSON.stringify([template, edition.sourceSet, edition.id, edition.version])
+}
+
 export interface Artifact {
   /** Exact page or aggregate edition that owns this public output. */
   edition: EditionKey
@@ -78,7 +83,6 @@ export function planPublication(providers: Provider[], slash?: RedirectConfig['t
   const editions = new Map<string, string>()
   const paths = new Map<string, string>()
   const groups = new Map<string, Binding[]>()
-  const group = (file: string, e: EditionKey) => JSON.stringify([file, e.sourceSet, e.id, e.version])
   for (const provider of providers) {
     for (const template of provider.templates) {
       const file = 'src/pages/' + template
@@ -95,7 +99,7 @@ export function planPublication(providers: Provider[], slash?: RedirectConfig['t
       const key = editionKey(edition)
       const first = editions.get(key)
       if (first) throw issue('CONTENT_DUPLICATE_EDITION', 'project', 'Duplicate edition ' + key, {
-        file: source, related: [{ file: first, message: 'First edition.' }],
+        file: source, edition, route: path, related: [{ file: first, message: 'First edition.' }],
         hint: 'Use one source per document ID, locale and version.',
       })
       editions.set(key, source)
@@ -110,7 +114,7 @@ export function planPublication(providers: Provider[], slash?: RedirectConfig['t
       paths.set(canonical, source)
       const binding = bind(file, path, params, slash, entry)
       templates.get(file)!.push(binding)
-      const groupKey = group(file, edition)
+      const groupKey = translationGroup(file, edition)
       const siblings = groups.get(groupKey) ?? []
       siblings.push(binding)
       groups.set(groupKey, siblings)
@@ -121,7 +125,7 @@ export function planPublication(providers: Provider[], slash?: RedirectConfig['t
   return {
     templates,
     translations(binding: Binding): readonly Binding[] {
-      return binding.edition ? groups.get(group(binding.template, binding.edition)) ?? [] : []
+      return binding.edition ? groups.get(translationGroup(binding.template, binding.edition)) ?? [] : []
     },
   }
 }

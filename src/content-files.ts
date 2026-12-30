@@ -1,8 +1,8 @@
 import { isPathSegment } from './path-segments.js'
 import { existsSync, lstatSync } from 'node:fs'
 import { join } from 'node:path'
-import { issue } from './diagnostic.js'
-import { readDocument, type MarkdownDocument } from './document.js'
+import { issue, type Location } from './diagnostic.js'
+import { metadataLocation, readDocument, type MarkdownDocument } from './document.js'
 import { linkFor } from './publication.js'
 import type { RedirectConfig } from './redirects.js'
 import { files } from './route-files.js'
@@ -41,7 +41,7 @@ function resolveLinks(root: string, item: ContentFile, published: Map<string, Co
     function fail(message: string): never {
       const ref = (kind === 'image' ? doc.images : doc.links).find(r => r.rawHref === raw)
       throw issue('CONTENT_LINK', 'project', message, {
-        file: doc.source, line: ref?.line, column: ref?.column,
+        file: doc.source, line: ref?.line, column: ref?.column, route: item.path,
         hint: 'Link to a published document and its current heading, or use an explicit site URL.',
       })
     }
@@ -81,22 +81,26 @@ export async function readCollection(
 ): Promise<ContentFile[]> {
   const directory = source.replace(/^\.\//, '').replace(/\/$/, '')
   const folder = contentRoot(root, directory)
-  const ids = new Map<string, string>()
+  const ids = new Map<string, Location>()
   const published = new Map<string, ContentFile>()
   for (const name of [...files(folder)].filter(file => file.endsWith('.md')).sort()) {
     const file = directory + '/' + name
     const doc = await readDocument(root, file, { sourceRoot: directory, mode, snippets, headingIds })
     const first = ids.get(doc.id)
+    const here = metadataLocation(doc, 'id')
+    const path = base.replace(/\/$/, '') + '/' + doc.slug
     if (first) throw issue('CONTENT_DUPLICATE_EDITION', 'project', `Duplicate document ID "${doc.id}".`, {
-      file, related: [{ file: first, message: 'First document with this ID.' }],
+      ...here, route: path,
+      edition: { sourceSet: mode === 'article' ? 'blog' : 'docs', id: doc.id, locale: doc.locale, version: null },
+      related: [{ ...first, message: 'First document with this ID.' }],
+      hint: 'Choose a unique document ID or remove the overlapping source.',
     })
-    ids.set(doc.id, file)
+    ids.set(doc.id, here)
     knownIds?.add(doc.id)
     if (!isPathSegment(doc.slug))
       throw issue('CONTENT_PATH', 'project', 'Invalid slug. Use one decoded path segment.', { file })
     validate?.(doc)
     if (doc.metadata.draft) continue
-    const path = base.replace(/\/$/, '') + '/' + doc.slug
     const sidecar = file.slice(0, -3) + '.json'
     const sources = existsSync(join(root, sidecar)) ? [file, sidecar] : [file]
     published.set(file, { doc, path, href: linkFor(path, slash), sources })

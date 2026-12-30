@@ -1,15 +1,15 @@
+import { blogTemplates } from './content-bindings.js'
 import { articleMetadata, markdownArticle, metadataTitle, type BlogMetadata } from './blog-metadata.js'
 import { isPathSegment } from './path-segments.js'
 import { readCollection } from './content-files.js'
 import { issue } from './diagnostic.js'
-import type { MarkdownDocument } from './document.js'
+import { metadataLocation, type MarkdownDocument } from './document.js'
 import { escape } from './markup.js'
 import { linkFor, type Provider } from './publication.js'
 import type { RedirectConfig } from './redirects.js'
 
-const index = 'blog/index.kiem'
-const detail = 'blog/[slug].kiem'
-const archive = 'blog/tags/[tag].kiem'
+const { index, detail, archive } = blogTemplates
+
 const order = (a: string, b: string) => a === b ? 0 : a < b ? -1 : 1
 
 function invalid(message: string): never {
@@ -41,14 +41,17 @@ function dictionary(value: unknown, name: string) {
   return values
 }
 
-function publicationTime(value: unknown, file: string, field: string) {
+function publicationTime(value: unknown, doc: MarkdownDocument, base: string, field: string) {
   const date = typeof value === 'string' ? value : ''
   const valid = /^\d{4}-\d\d-\d\d(?:T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-]\d\d:\d\d))?$/
   const day = date.slice(0, 10)
   const time = Date.parse(date)
   if (!valid.test(date) || !Number.isFinite(time) || new Date(day).toISOString().slice(0, 10) !== day)
     throw issue('BLOG_DATE', 'project', 'Invalid or missing "' + field + '".', {
-      file, hint: 'Use YYYY-MM-DD or an ISO timestamp with an explicit timezone.',
+      ...metadataLocation(doc, field), route: base + '/' + doc.slug,
+      edition: { sourceSet: 'blog', id: doc.id, locale: doc.locale, version: null },
+      related: [{ file: 'kiem.config.json', message: 'Blog dates are configured here.' }],
+      hint: 'Use YYYY-MM-DD or an ISO timestamp with an explicit timezone.',
     })
   return { date, time }
 }
@@ -130,7 +133,7 @@ export async function blogProvider(
   const canonical = (path: string) => site ? new URL(href(path), site).href : null
   const tagPath = (key: string) => base + '/tags/' + key
   const metadata = (doc: MarkdownDocument) => {
-    const published = publicationTime(doc.metadata[dateField], doc.source, dateField)
+    const published = publicationTime(doc.metadata[dateField], doc, base, dateField)
     const raw = doc.metadata.tags ?? []
     const names = new Map<string, string>()
     if (!Array.isArray(raw)) throw issue('BLOG_TAG', 'project', 'Expected a list of tags.', { file: doc.source })
@@ -145,7 +148,7 @@ export async function blogProvider(
     if (guid !== undefined && (typeof guid !== 'string' || !guid.trim()))
       throw issue('BLOG_GUID', 'project', 'Use a nonempty string for guid.', { file: doc.source })
     const update = options.metadata || markdown.preamble ? doc.metadata[updatedField] : undefined
-    const updated = update === undefined ? null : new Date(publicationTime(update, doc.source, updatedField).time).toISOString()
+    const updated = update === undefined ? null : new Date(publicationTime(update, doc, base, updatedField).time).toISOString()
     return { ...published, names, guid, updated }
   }
   function socialImage(doc: MarkdownDocument) {

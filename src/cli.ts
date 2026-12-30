@@ -1,3 +1,5 @@
+import { contentBindings } from './content-bindings.js'
+import { affectedOutputs, describeBindings, describePublication, translatedRoute } from './content-inspection.js'
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -73,7 +75,7 @@ const commands: Record<string, { min?: number; max?: number; options?: string[] 
   build: {},
   routes: {},
   doctor: {},
-  inspect: { max: 1, options: ['js', 'css', 'server', 'links'] },
+  inspect: { max: 1, options: ['bindings', 'locale', 'js', 'css', 'server', 'links'] },
   why: { max: 1, options: ['js', 'css', 'server', 'links', 'motion', 'source'] },
   check: { max: 1, options: ['static', 'max-js', 'links', 'seo', 'deny-warnings'] },
 }
@@ -103,6 +105,8 @@ const options = {
   css: { type: 'boolean' },
   motion: { type: 'boolean' },
   source: { type: 'boolean' },
+  bindings: { type: 'boolean' },
+  locale: { type: 'string' },
   server: { type: 'boolean' },
   links: { type: 'boolean' },
   seo: { type: 'boolean' },
@@ -412,6 +416,21 @@ export async function main(args: string[], wizard?: CreateWizard): Promise<void>
       return
     }
 
+    if (values.locale !== undefined && (values.bindings || !first?.startsWith('/') || !/^[a-zA-Z0-9]+(?:-[a-zA-Z0-9]+)*$/.test(values.locale)))
+      throw new CliError('USAGE', 'Choose an exact locale and a published route, for example kiem inspect /blog/first --locale nl.')
+    if (command === 'inspect' && values.bindings) {
+      if (values.js || values.css || values.server || values.links)
+        throw new CliError('USAGE', 'Use --bindings alone to inspect declarations without executing project code.')
+      const inspection = contentBindings(readConfig(root, { inspectOnly: true }))
+      if (first) {
+        inspection.templates = inspection.templates.filter(t => t.template === first || t.route === routePath(first))
+        if (!inspection.templates.length) throw new CliError('USAGE', 'Choose a declared template or omit the path to list all bindings.')
+      }
+      const lines = inspection.templates.flatMap(model => describeBindings(model))
+      for (const d of inspection.data) lines.push(d.name + ' · ' + d.type + ' · static · ' + d.source)
+      return output({ root, inspection: { ...inspection, execution: 'structural' } },
+        ['Declared bindings · no project code executed.', ...lines].join('\n'))
+    }
     if (values.source && !values.motion) throw new CliError('USAGE', 'Use kiem why --motion --source to print generated CSS.')
     if (command === 'check' && values['deny-warnings'] && !values.seo)
       throw new CliError('USAGE', 'Use kiem check --seo --deny-warnings to fail on SEO warnings.')
@@ -419,21 +438,33 @@ export async function main(args: string[], wizard?: CreateWizard): Promise<void>
     const { analyzeProject, buildSite, jsMeasurement } = await import('./build.js')
     const audit = values.seo ? new (await import('./seo.js')).SeoAudit() : undefined
     const checks = command === 'check' ? new Map<string, Diagnostic[]>() : undefined
-    const { reports, redirectExecutor } = command === 'build'
-      ? { reports: await buildSite(root), redirectExecutor: undefined }
-      : await analyzeProject(root, { links: values.links, seo: audit, warnings: checks })
+    const { reports, redirectExecutor, inspection } = command === 'build'
+      ? { reports: await buildSite(root), redirectExecutor: undefined, inspection: undefined }
+      : await analyzeProject(root, { links: values.links, seo: audit, warnings: checks,
+        inspect: command === 'inspect' || command === 'why' })
     const routing = redirectExecutor === 'node'
       ? 'Node serves the redirect policy. Run kiem build' + rootFlag(values.root) + ' and deploy dist/ with its server.'
       : 'Redirect policy handled by ' + redirectExecutor + '.'
     const path = first === undefined ? undefined : routePath(first)
-    const routes = selectRoutes(reports, path)
+    const affected = inspection && first && !first.startsWith('/')
+      ? affectedOutputs(first.replace(/^\.\//, ''), inspection, reports) : undefined
+    const selected = affected?.pages ?? selectRoutes(reports, path)
+    const routes = values.locale ? [translatedRoute(selected[0], reports, values.locale)] : selected
+    if (inspection && first) {
+      const templates = new Set(routes.map(r => r.file))
+      inspection.templates = inspection.templates.filter(t => templates.has(t.template))
+      inspection.artifacts = affected?.artifacts ?? []
+    }
+    const impacts = affected?.outputs.map(o => '  ' + o.output + (o.conservative ? ' · conservative rebuild' : '')) ?? []
     if (values.source) {
       for (const route of routes) if (route.motion) route.motion.css = motionCSS(route.motion.uses)
     }
     if (command === 'why' && !json) {
       const { formatWhy } = await import('./why.js')
       const note = redirectExecutor && values.server ? '\n' + routing : ''
-      return print(formatWhy(routes, values) + note)
+      const details = inspection && first && !affected && !values.js && !values.css && !values.server && !values.motion && !values.links
+        ? routes.flatMap(r => describePublication(r, inspection)) : []
+      return print([formatWhy(routes, values) + note, ...details, ...impacts].join('\n'))
     }
     const failures: Diagnostic[] = []
     // A site-wide check must account for redirects with no request page.
@@ -442,7 +473,7 @@ export async function main(args: string[], wizard?: CreateWizard): Promise<void>
         file: 'kiem.config.json', hint: routing,
       }).diagnostic)
     let delegated = 0
-    const lines: string[] = []
+    const lines: string[] = [...impacts]
     const reasons: Record<string, string[]> = {}
     for (const r of routes) {
       const location = { route: r.path, file: r.file }
@@ -492,6 +523,8 @@ export async function main(args: string[], wizard?: CreateWizard): Promise<void>
         lines.push((r.file === r.loader ? '  Endpoint: ' : '  Page: ') + r.file)
         if (r.loader && r.loader !== r.file) lines.push('  Loader: ' + r.loader)
         if (r.components.length) lines.push('  Components: ' + r.components.join(', '))
+        if (inspection && !affected && (r.publication?.edition || first))
+          lines.push(...describePublication(r, inspection).map(line => '  ' + line))
         if (r.generator && !values.js && !values.css && !values.server && !values.links) {
           reasons[r.path] = describeGenerator(r.generator)
           lines.push(...reasons[r.path].map(reason => '  ' + reason))
@@ -521,7 +554,9 @@ export async function main(args: string[], wizard?: CreateWizard): Promise<void>
         })
       }
     }
-    const details = { root, routes, jsMeasurement, ...(redirectExecutor && { redirectExecutor }), ...(seo && { seo: { checked: seo.checked, skipped: seo.skipped } }) }
+    const details = { root, routes, jsMeasurement,
+      ...(inspection && { inspection }), ...(affected && { source: affected.source, outputs: affected.outputs }),
+      ...(redirectExecutor && { redirectExecutor }), ...(seo && { seo: { checked: seo.checked, skipped: seo.skipped } }) }
     if (failures.length) {
       const violations = failures.map(d => d.origin === 'generated'
         ? `${d.route} · HTML line ${d.line} · ${d.message}`

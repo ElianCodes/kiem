@@ -112,3 +112,17 @@ aside before rebuilding. To disable, set enabled to false and prepare once
 with the image dependencies still installed. Review public files before
 deploying and replace removed paths on the host. A manual copy of a previous
 site's public files will not regenerate cards for future posts.
+
+For example, copying `public/v1/generate/og/default.png` preserves that one
+URL. With cards enabled, publishing `Chives.md` creates
+`/v1/generate/og/chives.png`. Editing the title refreshes the bytes at the
+same URL. Withdrawing the article removes the generated PNG. Give each path
+one owner and keep hand-authored cards separate from the generated set.
+
+**Alpha.10 decision** — Keep the renderer and font policy in the example.
+Use the [shared preparation experiment](../run.mjs) from
+[#75](https://github.com/Kiemlabs/kiem/issues/75) to follow the same published
+records in dev, check and build. The writer validates dimensions, checks for
+edits after rendering and refuses to replace an author's file. A missing
+same-origin card fails `check --links`. The tests cover the served image
+type and bytes separately.

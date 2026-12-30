@@ -30,6 +30,19 @@ test('published pages, previews and feed follow the same posts', async t => {
   assert.ok(!existsSync(file('mint')))
   const before = readFileSync(file('basil'))
   const stamp = statSync(file('peas')).mtimeMs
+  const defaultCard = readFileSync(file('default'))
+  const mint = JSON.parse(readFileSync(content('mint.json'), 'utf8'))
+  writeFileSync(content('mint.json'), JSON.stringify({ ...mint, draft: false }))
+  await prepareFeed(root)
+  const published = readFileSync(file('mint'))
+  const publishedReports = await buildSite(root)
+  assert.ok(publishedReports.some(route => route.path === '/blog/mint'))
+  const built = join(root, 'dist/client/v1/generate/og/mint.png')
+  assert.deepEqual(readFileSync(built), published)
+  writeFileSync(content('mint.json'), JSON.stringify(mint))
+  await prepareFeed(root)
+  assert.ok(!existsSync(file('mint')))
+  assert.deepEqual(readFileSync(file('default')), defaultCard)
   await prepareFeed(root)
   assert.deepEqual(readFileSync(file('basil')), before)
   const data = JSON.parse(readFileSync(content('Basil.json'), 'utf8'))
@@ -38,6 +51,8 @@ test('published pages, previews and feed follow the same posts', async t => {
   assert.notDeepEqual(readFileSync(file('basil')), before)
   assert.equal(statSync(file('peas')).mtimeMs, stamp)
   const reports = await buildSite(root)
+  assert.ok(!existsSync(built))
+  assert.ok(!reports.some(route => route.path === '/blog/mint'))
   assert.ok(reports.every(r => r.jsBytes === 0))
   const app = createApp(join(root, 'dist/client'), async () => undefined)
   for (const { path } of reports) {
@@ -52,11 +67,12 @@ test('published pages, previews and feed follow the same posts', async t => {
     const meta = await sharp(Buffer.from(await image.arrayBuffer())).metadata()
     assert.deepEqual([meta.width, meta.height], [1200, 630])
   }
+  const updated = readFileSync(file('basil'))
   rmSync(file('basil'))
   const bad = await analyze(root, { links: true })
   assert.ok(bad.some(r => r.links.some(l => l.problem && l.target.endsWith('/basil.png'))))
   await prepareFeed(root)
-  assert.ok(existsSync(file('basil')))
+  assert.deepEqual(readFileSync(file('basil')), updated)
   for (const ext of ['md', 'json']) renameSync(content('Basil.' + ext), content('Fresh.' + ext))
   await prepareFeed(root)
   assert.ok(existsSync(file('fresh')) && !existsSync(file('basil')))
@@ -69,6 +85,24 @@ test('published pages, previews and feed follow the same posts', async t => {
   await prepareFeed(root)
   assert.equal(readFileSync(file('default'), 'utf8'), 'edited')
   assert.ok(!existsSync(file('peas')))
+})
+
+test('a late edit or invalid renderer cannot replace an earlier card in a batch', async t => {
+  const root = project(t)
+  const cards = ['default', 'notes'].map(id => ({ id, title: 'Garden', label: 'New' }))
+  const file = id => join(root, 'public/v1/generate/og', id + '.png')
+  await writeCards(root, cards)
+  const first = readFileSync(file('default'))
+  const render = async ({ id }) => {
+    if (id === 'notes') writeFileSync(file('notes'), 'author edit')
+    return first
+  }
+  await assert.rejects(writeCards(root, cards, { render, revision: 'new renderer' }), /Refusing to overwrite changed file/)
+  assert.equal(readFileSync(file('notes'), 'utf8'), 'author edit')
+  assert.deepEqual(readFileSync(file('default')), first)
+  const wrongSize = () => sharp(first).resize(600).png().toBuffer()
+  await assert.rejects(writeCards(root, [cards[0]], { render: wrongSize, revision: 'new renderer' }), /1200×630 PNG/)
+  assert.deepEqual(readFileSync(file('default')), first)
 })
 
 test('card keys include font revision and refuse duplicate, unsafe and unowned paths', async t => {

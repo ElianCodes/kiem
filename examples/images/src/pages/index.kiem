@@ -7,7 +7,7 @@
     <style>
       body { margin: auto; max-width: 800px; }
       img { display: block; width: 100%; height: auto; }
-      section { margin-top: 250vh; max-width: 400px; }
+      section { margin-top: 550vh; max-width: 400px; }
     </style>
   </head>
   <body><main><h1>Field notes</h1><Views /></main></body>

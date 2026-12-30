@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.0.1-alpha.11
+
+- Compare the first Kiem build with HTML, plain text and MCP (#228) ([6a12b2e2](https://github.com/Kiemlabs/kiem/commit/6a12b2e2e9af2f86584066607303b66aa89e6142))
+- Inspect an installed Kiem project through an opt-in local MCP server (#227) ([bf94791f](https://github.com/Kiemlabs/kiem/commit/bf94791f4f7845366c726839ff4b964ab53299c9))
+- Connect editors to the matching Kiem docs and offer project-only agent setup (#225) ([38f12c0c](https://github.com/Kiemlabs/kiem/commit/38f12c0ccfb568590a20e76a839c9ef32dd6c20b))
+- Return complete versioned examples from Docs MCP (#226) ([20e30278](https://github.com/Kiemlabs/kiem/commit/20e30278dcd28555d39bc90dd3a2ce35072c7528))
+- Explain diagnostics against the source of each Kiem release (#224) ([141e9223](https://github.com/Kiemlabs/kiem/commit/141e9223cc034cb6914b45c5eafbf06ab14f33df))
+- Replay pinned Playground builds and validate public snippets via Docs MCP (#220) ([1daff734](https://github.com/Kiemlabs/kiem/commit/1daff734397460920a7b7bbfa66e1135710305fe))
+- Recognize GitHub-signed starter updates and refresh alpha.10 proposals (#223) ([17cfed72](https://github.com/Kiemlabs/kiem/commit/17cfed7279ee0b7141edb767b747635c7dcd56a4))
+- Pin the released alpha.10 Docs MCP catalog (#222) ([cc64b62f](https://github.com/Kiemlabs/kiem/commit/cc64b62f7579c23a1da54973baed6cff92440e09))
+- Allow npm to replicate integration candidates together (#219) ([1dd388f3](https://github.com/Kiemlabs/kiem/commit/1dd388f3724c13caf82b9e054c2ee402a7e245f1))
+- Explain content bindings, edition dependencies and trusted inspection (#218) ([8b3ee3dc](https://github.com/Kiemlabs/kiem/commit/8b3ee3dc8563f0783caa7195c311682e22c1adf3))
+- Rehearse the docs provider against frozen releases and live edits (#217) ([96ea26ed](https://github.com/Kiemlabs/kiem/commit/96ea26ede81a874548fe95794234eeb5e8b39482))
+- Shorten Playground links and retain legacy fragment support (#216) ([c3480aef](https://github.com/Kiemlabs/kiem/commit/c3480aef5c5fb36028284f4d2f68ac23b68529c1))
+- Connect the static guide and Docs MCP to shared Playground examples (#213) ([64b45784](https://github.com/Kiemlabs/kiem/commit/64b45784e77c820565b98b2e7a1e61c00b94ede5))
+- Run release PR checks through a dedicated federated GitHub App (#215) ([99eef6ea](https://github.com/Kiemlabs/kiem/commit/99eef6ea65a9d7d4975af5934df0eb940a65d788))
+- Review and fork a Playground reproduction before opening a bug report (#214) ([bd97c52c](https://github.com/Kiemlabs/kiem/commit/bd97c52cbe5fce40ba63ebb5a64f64a1dd078ec2))
+
 ## 0.0.1-alpha.10
 
 - Preserve article links, exports and cards through a portfolio migration (#212) ([b5644c16](https://github.com/Kiemlabs/kiem/commit/b5644c16815f9464930de3d5bc6663af32d89991))

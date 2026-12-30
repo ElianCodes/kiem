@@ -9,14 +9,14 @@ import { planRedirects, redirectHandler } from './redirects.js'
 import { sourceRoots } from './content-providers.js'
 import { discoverProject, files } from './project.js'
 import { isRead, methodNotAllowed, runEndpoint, supported } from './endpoint.js'
-import { nodeRequest, sendResponse } from './http.js'
+import { matchesSocket, nodeRequest, sendResponse, socketOrigin } from './http.js'
+import { loopback, serverAddresses } from './local-host.js'
 import { match, renderPage } from './route.js'
 import { devError } from './dev-error.js'
 import { tailwind, tailwindPath } from './tailwind.js'
 import { fixLoaderStack } from './reporter.js'
 
 const clientPath = '/_kiem/client.js'
-const host = '127.0.0.1'
 const apiModule = /[/\\]src[/\\]pages[/\\]api[/\\].*\.[cm]?[jt]s$/i
 
 export async function createDevServer(
@@ -24,6 +24,7 @@ export async function createDevServer(
   port: number,
   middlewareMode = false,
   providers?: import('./publication.js').Provider[],
+  host = loopback,
 ): Promise<ViteDevServer> {
   const client = readFileSync(new URL('./client.js', import.meta.url), 'utf8')
   const motionSheets = new Map<string, string>()
@@ -66,9 +67,15 @@ export async function createDevServer(
             emit(message, options)
           }
           vite.middlewares.use(async (req, res, next) => {
+            // Our middleware runs before Vite's host checks. Use the actual
+            // interface and port even when listening on 0.0.0.0 or port 0.
+            const origin = socketOrigin(req, port)
+            if ((!middlewareMode || req.headers.host) && !matchesSocket(req, origin)) {
+              res.writeHead(403).end('Forbidden')
+              return
+            }
             if (req.headers.accept === 'text/x-vite-ping') return next()
             const target = req.url ?? '/'
-            const origin = 'http://' + host + ':' + (req.socket?.localPort ?? port)
             const decoded = decodePathname(target.split('?', 1)[0])
             if (decoded === undefined) {
               res.writeHead(400).end('Bad Request')
@@ -210,11 +217,14 @@ export async function createDevServer(
   })
 }
 
-export async function dev(root: string, port: number): Promise<void> {
-  const vite = await createDevServer(root, port)
+export async function dev(root: string, port: number, host = loopback): Promise<void> {
+  const addresses = serverAddresses('dev', host)
+  const vite = await createDevServer(root, port, false, undefined, host)
   try {
     await vite.listen()
-    vite.printUrls()
+    const address = vite.httpServer?.address()
+    if (host === loopback) vite.printUrls()
+    else addresses.print(address && typeof address === 'object' ? address.port : port)
   } catch (error) {
     await vite.close()
     throw error

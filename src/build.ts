@@ -27,6 +27,7 @@ import { requestGenerator, type GeneratorReport } from './generator.js'
 import { possibleFeatures } from './template.js'
 import { readConfig, readSite } from './scaffold.js'
 import { createApp, serve, type Handler } from './http.js'
+import { loopback, serverAddresses } from './local-host.js'
 
 type Resource = { source: string; bytes: number | null }
 
@@ -446,11 +447,12 @@ export async function buildSite(root: string, providers?: Provider[]): Promise<R
   return reports
 }
 
-export async function preview(root: string, port: number) {
+export async function preview(root: string, port: number, host = loopback) {
   const dir = join(root, 'dist')
   if (!existsSync(join(dir, 'kiem-manifest.json'))) throw issue('BUILD_MISSING', 'server', 'Run kiem build before preview', {
     file: 'dist/kiem-manifest.json', hint: 'Build this project first or select its directory with --root.',
   })
+  const addresses = serverAddresses('preview', host)
   const entry = join(dir, 'server/entry.mjs')
   const workerEntry = join(dir, 'worker.mjs')
   let handler: Handler = async () => undefined
@@ -463,9 +465,7 @@ export async function preview(root: string, port: number) {
     const { redirects } = JSON.parse(readFileSync(join(dir, 'kiem-manifest.json'), 'utf8'))
     if (redirects) handler = redirectHandler(redirects)
   }
-  const app = await serve(join(dir, 'client'), handler, port)
+  const app = await serve(join(dir, 'client'), handler, port, host, undefined, true)
   const address = app.address()
-  console.log(
-    `Kiem preview  http://127.0.0.1:${typeof address === 'object' && address ? address.port : port}/`,
-  )
+  addresses.print(address && typeof address === 'object' ? address.port : port)
 }

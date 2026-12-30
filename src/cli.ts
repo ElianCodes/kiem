@@ -11,6 +11,7 @@ import { issue, suggest, type Diagnostic } from './diagnostic.js'
 import { diagnosticsFor, formatDiagnostics, report } from './reporter.js'
 import { quote, rootFlag, serverOutput, traceServer } from './server-requirements.js'
 import { match } from './route.js'
+import { listenHost } from './local-host.js'
 import { decodePathname } from './path-segments.js'
 import { describeMotion, motionCSS } from './motion.js'
 import { describeClient } from './describe-client.js'
@@ -40,9 +41,9 @@ const help = `Kiem ${pkg.version}   ·   Static HTML with opt-in interactivity
   kiem make page|component|layout|loader|api|action <name>
                                      Create source files without overwriting existing ones
 
-  kiem dev [--port 5173]             Start the development server
+  kiem dev [--port 5173] [--host]    Start the development server
   kiem build                         Write dist/client and, if needed, dist/server
-  kiem preview [--port 4173]         Serve the last production build
+  kiem preview [--port 4173] [--host]  Serve the last production build
 
   kiem routes                        List routes and their rendering modes
   kiem inspect [route]               Show sources, generator metadata and browser JS
@@ -73,8 +74,8 @@ const commands: Record<string, { min?: number; max?: number; options?: string[] 
   lint: { max: Infinity, options: ['fix', 'scripts', 'deny-warnings'] },
   mcp: { options: ['trust-workspace'] },
   lsp: { options: ['stdio'] },
-  dev: { options: ['port'] },
-  preview: { options: ['port'] },
+  dev: { options: ['port', 'host'] },
+  preview: { options: ['port', 'host'] },
   build: {},
   routes: {},
   doctor: {},
@@ -88,6 +89,7 @@ const options = {
   version: { type: 'boolean', short: 'v' },
   root: { type: 'string' },
   port: { type: 'string', short: 'p' },
+  host: { type: 'string', multiple: true },
   json: { type: 'boolean' },
   'trust-workspace': { type: 'boolean' },
   stdio: { type: 'boolean' },
@@ -231,8 +233,10 @@ export async function main(args: string[], wizard?: CreateWizard): Promise<void>
   const print = log.bind(console)
   try {
     if (json) console.log = console.info = console.debug = console.error.bind(console)
+    // parseArgs has no optional string values. A bare --host opens all IPv4 interfaces.
     const { values, positionals } = parseArgs({
-      args,
+      args: args.map((arg, i) => arg === '--host' && (args[i + 1] === undefined || args[i + 1].startsWith('-'))
+        ? '--host=0.0.0.0' : arg),
       allowPositionals: true,
       options,
     })
@@ -421,8 +425,11 @@ export async function main(args: string[], wizard?: CreateWizard): Promise<void>
       const input = values.port ?? (command === 'dev' ? '5173' : '4173')
       if (!/^\d+$/.test(input) || Number(input) > 65535)
         throw new CliError('USAGE', '--port must be an integer from 0 to 65535')
+      const host = values.host && listenHost(values.host[0])
+      if (values.host && (values.host.length !== 1 || !host))
+        throw new CliError('USAGE', 'Use --host once, alone or with a local IP address such as 192.168.1.20.')
       const start = command === 'dev' ? (await import('./dev.js')).dev : (await import('./build.js')).preview
-      await start(root, Number(input))
+      await start(root, Number(input), host)
       return
     }
 

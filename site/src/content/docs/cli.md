@@ -119,6 +119,19 @@ kiem preview --port 4174
 kiem build --root ./my-site
 ```
 
+### Test on a phone
+
+Dev and preview listen on `127.0.0.1` by default. To test on another device, choose the computer's Wi-Fi address. Replace `192.168.1.20` with that address. A bare `--host` listens on **all IPv4 interfaces**, including wired and VPN connections. A single IPv4 or unscoped IPv6 address selects just that address. Use `--port 0` to let the system choose a free port.
+
+> Other devices can reach the server, read development files and invoke handlers. Use a trusted private network and test data. Stop the server with Ctrl+C when finished. These flags apply only to dev and preview.
+
+1. Connect the phone and computer to the same network. Start `kiem dev` without flags. The computer's Wi-Fi address on port 5173 should be unreachable from the phone. Stop the server.
+2. Run `kiem dev --host 192.168.1.20`. Open the printed Wi-Fi URL on the phone. Keep its exact address and port for form submissions. Edit a visible heading in the page template and confirm the phone reloads.
+3. For a working [native form](/docs/forms/#start), run `npm run kiem -- dev --root examples/forms --host` from a built framework checkout. Open `/signup/` at the printed Wi-Fi URL, submit `sam@example.org` and check for `/thanks/`. This example sends no email.
+4. Stop dev. Run `kiem build` then `kiem preview --host 192.168.1.20` in the same project and repeat the form check at the new port. Preview serves the last build. Rebuild to see edits.
+
+If the phone cannot connect, check local firewall rules and Wi-Fi client isolation. A loopback URL points to the device opening it.
+
 ## [Format templates](#format)
 
 Run `kiem fmt` on one file or scan `src` by default. Kiem uses two spaces, preserves literal content and keeps inline text together. Use `--check` to report differences without editing files.

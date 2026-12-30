@@ -144,7 +144,8 @@ async function exercise(run, dev = false) {
 
 test('the native signup, correction and JSON paths work in dev, Node and a Worker with local assets', async t => {
   const root = mkdtempSync(join(tmpdir(), 'kiem-forms-'))
-  t.after(() => rmSync(root, { force: true, recursive: true }))
+  // Vite or a Chrome child can finish a cache write during recursive cleanup.
+  t.after(() => rmSync(root, { force: true, recursive: true, maxRetries: 5 }))
   for (const file of ['src', 'kiem.config.json'])
     cpSync(new URL('../examples/forms/' + file, import.meta.url), join(root, file), { recursive: true })
 

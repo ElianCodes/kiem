@@ -1,0 +1,8 @@
+<main>
+  <h1>{{ title }}</h1>
+  <h2 id="care">Care</h2>
+  <p><strong data-text="plant"></strong> {{ advice }}</p>
+  <div>{{ sourceText }}</div>
+  <div data-text="sourceText"></div>
+  <footer>End of article</footer>
+</main>

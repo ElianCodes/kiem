@@ -45,6 +45,12 @@ export function load({ params }: { params: { slug: string } }) {
 }
 ```
 
+### Overlap independent static loaders
+
+The development checkout can render several static paths at once. For example, merge `"renderConcurrency": 4` into `kiem.config.json` if each page waits for a separate read. The default is `1`. Use an integer from `1` through `16`. Builds and checks wait for each batch to finish and process results in discovery order. The setting leaves `paths()`, dev traffic and request handlers alone.
+
+Keep `1` if loaders rely on earlier writes, mutate shared data or need exclusive access. An upstream service may also limit requests per second. The setting only limits simultaneous page renders, and each loader can make several requests. A failed batch still finishes the loaders that started. Prefer independent reads and put ordered writes outside `load()`.
+
 ## [Read a record](#render)
 
 A single template produces both pages. Run `kiem routes` to confirm the concrete URLs. Inspect `/notes/basil` to find its source file and loader.

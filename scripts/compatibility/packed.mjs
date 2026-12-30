@@ -189,6 +189,9 @@ try {
   run(site, [process.execPath, join(repo, 'node_modules/typescript/bin/tsc'), '--strict', '--noEmit',
     '--skipLibCheck', '--module', 'NodeNext', '--resolveJsonModule', 'imports.mts'])
   run(site, [process.execPath, 'imports.mts'])
+  const tests = readFileSync(join(repo, 'test/testing.test.mjs'), 'utf8')
+  write('testing.test.mjs', tests.replace("'../lib/testing.js'", "'kiem/testing'"))
+  run(site, [process.execPath, '--test', 'testing.test.mjs'])
   const invoke = cli(site, installed)
   fixtures()
   checkExamples(invoke)

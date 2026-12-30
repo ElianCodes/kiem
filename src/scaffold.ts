@@ -35,7 +35,7 @@ export const templatesList = Object.keys(templates)
 const configFile = 'kiem.config.json'
 const json = (object: unknown) => JSON.stringify(object, null, 2) + '\n'
 type Files = Record<string, string | Buffer>
-type Config = Record<string, unknown> & { experimental?: Record<string, unknown>; hostActions?: string[] }
+type Config = Record<string, unknown> & { renderConcurrency?: number; experimental?: Record<string, unknown>; hostActions?: string[] }
 
 // Inspect the whole path, including dangling links, before creating any directories.
 function destination(root: string, file: string): string {
@@ -112,6 +112,11 @@ function parseConfig(text: string): Config {
       file: configFile, ...configLocation(text, text.search(/\S/)), hint: 'Start with {} for the default settings.',
     })
   }
+  const limit = value.renderConcurrency
+  if (limit !== undefined && (!Number.isInteger(limit) || limit < 1 || limit > 16))
+    throw issue('INVALID_CONFIG', 'config', '"renderConcurrency" must be an integer from 1 to 16.', {
+      file: configFile, hint: 'Use "renderConcurrency": 1 to render one static path at a time.',
+    })
   validateDataConfig(value.data)
   for (const name of ['blog', 'docs']) {
     const item = value[name]
@@ -175,6 +180,7 @@ export function readConfig(root: string, options: { inspectOnly?: boolean } = {}
   const generator: NonNullable<ProjectConfig['generator']> = current.generator === 'name' ? 'name' : current.generator !== false
   return {
     ...redirectConfig(current),
+    ...(current.renderConcurrency !== undefined && { renderConcurrency: current.renderConcurrency }),
     generator,
     node: current.node === true,
     ...(current.markdownHeadingIds === true && { markdownHeadingIds: true }),

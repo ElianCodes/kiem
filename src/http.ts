@@ -117,6 +117,9 @@ export async function sendResponse(response: Response, res: ServerResponse, head
     if (!hopHeaders.has(name))
       outgoing[name] = name === 'set-cookie' ? response.headers.getSetCookie() : value
   }
+  // An early 413 leaves unread upload bytes. Reusing the connection can stall
+  // or reset the next request while the incoming Web stream is paused.
+  if (response.status === 413 && !res.req?.complete) res.shouldKeepAlive = false
   res.writeHead(response.status, outgoing)
   if (head) {
     await response.body?.cancel()

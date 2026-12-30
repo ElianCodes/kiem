@@ -20,6 +20,8 @@ export interface CloudflareBindings {
 }
 
 export interface ProjectConfig extends RedirectConfig {
+  /** Maximum simultaneous static page renders per build or analysis. Integer 1–16, default 1. */
+  renderConcurrency?: number
   generator?: boolean | 'name'
   experimental?: { motion?: boolean }
   node?: boolean
@@ -82,6 +84,8 @@ export interface RequestContext<Env = Record<string, unknown>> extends LoadConte
 export type RequestRuntime = Pick<RequestContext, 'env' | 'executionContext'>
 export type { Endpoint } from './endpoint.js'
 export interface Loader extends Handlers {
+  /** Maximum request body in bytes for this action or API route. Defaults to 1 MiB. */
+  bodyLimit?: number
   render?: 'static' | 'request'
   paths?: () => Params[] | Promise<Params[]>
   load?: (context: LoadContext) => Data | Response | Promise<Data | Response>
@@ -90,11 +94,13 @@ export interface ApiRoute {
   pattern: string
   loader: string
   methods: string[]
+  bodyLimit?: number
   actionPaths?: string[]
 }
 export interface Page {
   pattern: string
   methods?: string[]
+  bodyLimit?: number
   template: Template
   components: Record<string, Template>
   loader?: string

@@ -1,4 +1,5 @@
 /// <reference lib="dom.asynciterable" />
+import { decodePathname } from './path-segments.js'
 import { openAsBlob } from 'node:fs'
 import { realpath, stat } from 'node:fs/promises'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
@@ -41,17 +42,6 @@ const types: Record<string, string> = {
 
 const missing = () => new Response('Not Found', { status: 404 })
 
-function safePath(raw: string): string | undefined {
-  try {
-    const path = decodeURIComponent(raw)
-    if (!path.startsWith('/') || path.startsWith('//') || /[\\\x00-\x1f\x7f]/.test(path)) return
-    if (path.split('/').some((s) => s === '.' || s === '..')) return
-    return path
-  } catch {
-    return
-  }
-}
-
 async function staticFile(directory: string, pathname: string): Promise<Response> {
   try {
     const root = await realpath(directory)
@@ -90,7 +80,7 @@ export function createApp(directory: string, handler: Handler): (req: Request) =
   return async (request) => {
     try {
       if (!isRead(request.method) && (!handler.acceptsWrites || !supported(request.method))) return methodNotAllowed()
-      const pathname = safePath(new URL(request.url).pathname)
+      const pathname = decodePathname(new URL(request.url).pathname)
       let response = pathname === undefined ? missing() : await handler(request)
       if (!response) {
         if (!isRead(request.method)) return methodNotAllowed()
@@ -177,7 +167,7 @@ export function createNodeServer(directory: string, handler: Handler, publicOrig
       // Keep the request target relative to the configured origin or socket.
       const ip = req.socket.localAddress ?? '127.0.0.1'
       const authority = (ip.includes(':') ? '[' + ip + ']' : ip) + ':' + req.socket.localPort
-      if (safePath(target.split('?', 1)[0]) === undefined) {
+      if (decodePathname(target.split('?', 1)[0]) === undefined) {
         res.writeHead(400).end('Bad Request')
         return
       }

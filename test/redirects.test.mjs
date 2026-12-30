@@ -130,7 +130,9 @@ test('request patterns own concrete sources and API and action targets stay off-
   assert.throws(() => compile('/api/old', '/author/jo'), /shadows/)
   assert.throws(() => compile('/old', '/api/sam'), /API or form action/)
   assert.throws(() => compile('/old', '/open-source'), /API or form action/)
-  assert.throws(() => compile('/old', '/author/not%20a%20slug'), /no published target/)
+  assert.equal(compile('/old', '/author/two%20words').rules[0].to, '/author/two%20words')
+  assert.throws(() => compile('/author/two%20words', '/author/jo'), /shadows/)
+  assert.throws(() => compile('/old', '/author/two%20%20words'), /no published target/)
   const cf = { ...node, node: false, cloudflare: true }
   assert.throws(() => planRedirects(cf, [request], []), /Worker invocations/)
   assert.throws(() => redirectConfig({ redirectsInWorker: 'true' }), /Invalid redirectsInWorker/)

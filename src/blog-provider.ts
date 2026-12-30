@@ -1,3 +1,4 @@
+import { isPathSegment } from './path-segments.js'
 import { readCollection } from './content-files.js'
 import { issue } from './diagnostic.js'
 import type { MarkdownDocument } from './document.js'
@@ -8,7 +9,6 @@ import type { RedirectConfig } from './redirects.js'
 const index = 'blog/index.kiem'
 const detail = 'blog/[slug].kiem'
 const archive = 'blog/tags/[tag].kiem'
-const segment = /^[\p{L}\p{N}_-]+(?: [\p{L}\p{N}_-]+)*$/u
 const order = (a: string, b: string) => a === b ? 0 : a < b ? -1 : 1
 
 function invalid(message: string): never {
@@ -111,7 +111,7 @@ export async function blogProvider(
     for (const tag of raw) {
       const label = typeof tag === 'string' ? tag.trim().replace(/\s+/g, ' ') : ''
       const key = (aliases.get(label.toLowerCase()) ?? label).toLowerCase()
-      if (!label || !key || (options.tags && !segment.test(key)))
+      if (!label || !key || (options.tags && !isPathSegment(key)))
         throw issue('BLOG_TAG', 'project', 'Invalid tag. Define a tag alias with a safe URL segment.', { file: doc.source })
       if (!names.has(key)) names.set(key, label)
     }

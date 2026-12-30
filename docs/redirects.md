@@ -62,6 +62,13 @@ Expect 303, 422, JSON success and 405 respectively. A GET on `/complete` returns
 
 A concrete destination like `/author/sam/` can match a read-only request page such as `author/[slug].kiem`. Check the final response on the host. A matching pattern cannot guarantee the loader has a record for Sam. Aliases cannot take over a request route or target an API endpoint or a page with a form action.
 
+**Upgrading to alpha.10.** Single spaces between words now match named
+parameters. For example, `author/[slug].kiem` in request mode also owns
+`/author/Jo%20Smith`. An existing redirect from that URL triggers
+`REDIRECT_CONFLICT`. Move the redirect or narrow the request pattern before
+deploying. A redirect to a read-only page at that URL is valid. See
+[named parameters](static-paths.md#named-parameters-in-alpha10).
+
 ### Cloudflare dispatch
 
 For mixed sites, replace the Node flag with `"cloudflare": true`. The Worker checks redirects before application handlers and falls back to the asset binding. The same rules are never emitted into a second asset redirect file. Projects with an API or action already use Worker-first dispatch. For request pages alone, adding redirects or a slash policy requires `"redirectsInWorker": true`. This opts into running the Worker even for static assets and can add billable invocations. Without that opt-in the build stops. Keep existing host rules if this cost is unsuitable.

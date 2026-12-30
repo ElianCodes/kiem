@@ -24,7 +24,11 @@ Before deploying a migrated site, run `kiem routes`. Review each `UNDERSCORE_ROU
 
 ## [Enumerate dynamic paths](#generate)
 
-For a collection of notes or blog posts, generate one static URL per entry. Run `kiem make page 'notes/[slug]'`. For a static route, `paths()` returns one object per URL. Values are non-empty strings made of letters, digits, underscores or hyphens. Kiem calls `load()` for each entry.
+For a collection of notes or blog posts, generate one static URL per entry. Run `kiem make page 'notes/[slug]'`. For a static route, `paths()` returns one object per URL. Each value is one decoded string containing letters, numbers, underscores or hyphens. Kiem calls `load()` for each entry.
+
+The development version targeting alpha.10 also accepts single spaces between words. For example, return `{ slug: 'sweet basil' }` for `/notes/sweet%20basil/`. Read the decoded value in `params.slug` and use the static loader's `path` for links. A request pattern now owns these URLs too. Check for overlapping redirect sources when upgrading.
+
+Use `v1-2` as a slug and `v1.2` as the displayed version. Dots and encoded separators are invalid in named parameters. For deeper URLs, add a second route such as `notes/[slug]/[chapter].kiem`. Kiem does not support `[...slug]`.
 
 ```ts src/pages/notes/[slug].page.ts
 const notes = [

@@ -1,3 +1,4 @@
+import { decodePathname } from './path-segments.js'
 import { parse, type DefaultTreeAdapterTypes as DOM } from 'parse5'
 import { match, type ProjectConfig } from './route.js'
 import { flatPagePaths, pageURL, type RedirectPlan } from './redirects.js'
@@ -186,10 +187,10 @@ export function traceLinks(
       const key = method ? method + ' ' + target : target
       if (seen.has(key)) continue
       seen.add(key)
-      let path, hash
+      const path = url && decodePathname(url.pathname)
+      let hash
       try {
-        if (!url) throw new Error()
-        path = decodeURIComponent(url.pathname)
+        if (!url || !path) throw new Error()
         hash = method ? '' : decodeURIComponent(url.hash.slice(1))
       } catch {
         links.push({ line, target, method, kind: 'broken', problem: 'invalid URL', ...from })

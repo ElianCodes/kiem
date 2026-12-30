@@ -1,3 +1,4 @@
+import { isPathSegment } from './path-segments.js'
 import { issue } from './diagnostic.js'
 import { pageURL, type RedirectConfig } from './redirects.js'
 import type { Data, Params } from './route.js'
@@ -99,7 +100,7 @@ export function planPublication(providers: Provider[], slash?: RedirectConfig['t
       })
       editions.set(key, source)
       if (draft) continue
-      if (path !== '/' && !/^\/[\p{L}\p{N}_-]+(?: [\p{L}\p{N}_-]+)*(?:\/[\p{L}\p{N}_-]+(?: [\p{L}\p{N}_-]+)*)*$/u.test(path))
+      if (path !== '/' && (!path.startsWith('/') || !path.slice(1).split('/').every(isPathSegment)))
         throw issue('CONTENT_PATH', 'project', 'Invalid public path ' + path, { file: source })
       const canonical = path.toLowerCase()
       const previous = paths.get(canonical)

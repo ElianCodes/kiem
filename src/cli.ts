@@ -9,6 +9,7 @@ import { issue, suggest, type Diagnostic } from './diagnostic.js'
 import { diagnosticsFor, formatDiagnostics, report } from './reporter.js'
 import { quote, rootFlag, serverOutput, traceServer } from './server-requirements.js'
 import { match } from './route.js'
+import { decodePathname } from './path-segments.js'
 import { describeMotion, motionCSS } from './motion.js'
 import { describeClient } from './describe-client.js'
 import { describeLink } from './links.js'
@@ -145,8 +146,7 @@ function selectRoutes(routes: Report[], path?: string): Report[] {
   if (path === undefined) return routes
   // Match copied URLs as the server does. Keep the original escaped path
   // for diagnostics and let malformed escapes fall through to ROUTE_NOT_FOUND.
-  let name = path
-  try { name = decodeURIComponent(path) } catch { /* Invalid route. */ }
+  const name = decodePathname(path) ?? path
   const route =
     routes.find((r) => r.path === name) ?? routes.find((r) => r.mode === 'request' && match(r.path, name))
   if (!route) {
